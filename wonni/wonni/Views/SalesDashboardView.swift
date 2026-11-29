@@ -627,6 +627,29 @@ struct SalesDashboardView: View {
     // Iterates web-autofill platform managers in order.
     // Add new platforms here as: await nextPlatformSyncManager.sync(sales: sales)
     // Returns the result message to toast AFTER the sync pill clears (never toasts itself).
+    /// One-shot flag for `withTimeout` (whichever of work / timer finishes first resumes).
+    @MainActor private final class ResumeOnce { var done = false }
+
+    /// Longest one Mercari sale's order / tracking / item pages may take (normally 15-60 s).
+    static let saleReadTimeout: Double = 75
+
+    /// `work`'s result, or nil once `seconds` pass. The work is not cancelled (a WebKit
+    /// call can't be); the caller just stops waiting for it.
+    @MainActor
+    static func withTimeout<T>(_ seconds: Double, _ work: @escaping @MainActor () async -> T?) async -> T? {
+        let once = ResumeOnce()
+        return await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
+            Task { @MainActor in
+                let value = await work()
+                if !once.done { once.done = true; cont.resume(returning: value) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if !once.done { once.done = true; cont.resume(returning: nil) }
+            }
+        }
+    }
+
     private func syncWebPlatforms(fullRescan: Bool = false) async -> (message: String, actionLabel: String?, action: (() -> Void)?)? { // swiftlint:disable:this large_tuple
         // Include deleted (hidden) sales so restored+deleted items never resurface on sync,
         // and everything already waiting in (or hidden from) review: the scan stops at them.
@@ -663,6 +686,21 @@ struct SalesDashboardView: View {
         if !found.isEmpty {
             // Enrich (take-home, real sold date, item-page price: github issue #38), then the
             // server records the id-linked complete rows and parks the rest for review.
+            // Park every found row in review first (no auto-record), straight from the scan.
+            // The per-sale reading below takes 15-60 s a sale; if it hangs or the app is
+            // closed, the sales are already waiting instead of lost (2026-11-29: 10 sales
+            // were found twice and never reached the server). The enriched pass below
+            // merges into these rows and auto-records the linked ones.
+            let quick = found.map { item -> MercariRefreshRow in
+                var row = MercariRefreshRow(id: item.id, title: item.name ?? "", price: item.price)
+                row.takeHome = item.takeHome
+                row.soldAt = item.soldAt
+                row.thumbnailUrl = item.thumbnailUrl
+                return row
+            }
+            if let parked = try? await MercariRefreshService.review(quick, recordLinked: false) {
+                withAnimation { mercariInbox = parked.inbox }
+            }
             var scraped: [MercariRefreshRow] = []
             for (index, item) in found.enumerated() {
                 AppTaskQueue.shared.update(
@@ -670,7 +708,11 @@ struct SalesDashboardView: View {
                     detail: "Reading Mercari sale \(index + 1) of \(found.count)",
                     progress: Double(index) / Double(found.count)
                 )
-                let enrichment = await mercariSaleSyncManager.loadSaleData(itemId: item.id, fetchPhoto: true)
+                // A stuck order page must not block the rest: give up on this one's extras.
+                let manager = mercariSaleSyncManager
+                let enrichment = await Self.withTimeout(Self.saleReadTimeout) {
+                    await manager.loadSaleData(itemId: item.id, fetchPhoto: true)
+                }
                 var row = MercariRefreshRow(id: item.id, title: item.name ?? "", price: enrichment?.price ?? item.price)
                 row.takeHome = enrichment?.takeHome ?? item.takeHome
                 row.soldAt = enrichment?.soldAt ?? item.soldAt
