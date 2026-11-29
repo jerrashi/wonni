@@ -639,7 +639,9 @@ struct SalesDashboardView: View {
         var found: [MercariFoundSaleItem] = []
         var seenIds = Set<String>()
         var reports: [[String: Any]] = []
+        let taskId = salesSyncTaskId
         for tab in MercariSaleTab.allCases {
+            AppTaskQueue.shared.update(id: taskId, detail: tab == .inProgress ? "Checking Mercari · In progress" : "Checking Mercari · Completed")
             let tabItems = await mercariSaleSyncManager.scanForNewSales(
                 knownOrderIds: known,
                 stopBeforeDate: nil,
@@ -662,7 +664,12 @@ struct SalesDashboardView: View {
             // Enrich (take-home, real sold date, item-page price: github issue #38), then the
             // server records the id-linked complete rows and parks the rest for review.
             var scraped: [MercariRefreshRow] = []
-            for item in found {
+            for (index, item) in found.enumerated() {
+                AppTaskQueue.shared.update(
+                    id: taskId,
+                    detail: "Reading Mercari sale \(index + 1) of \(found.count)",
+                    progress: Double(index) / Double(found.count)
+                )
                 let enrichment = await mercariSaleSyncManager.loadSaleData(itemId: item.id, fetchPhoto: true)
                 var row = MercariRefreshRow(id: item.id, title: item.name ?? "", price: enrichment?.price ?? item.price)
                 row.takeHome = enrichment?.takeHome ?? item.takeHome
@@ -671,6 +678,7 @@ struct SalesDashboardView: View {
                 row.trackingNumber = enrichment?.trackingNumber
                 scraped.append(row)
             }
+            AppTaskQueue.shared.update(id: taskId, detail: "Saving \(found.count) Mercari sale\(found.count == 1 ? "" : "s")", progress: 1)
             do {
                 let outcome = try await MercariRefreshService.review(scraped, recordLinked: mercariAutoImport)
                 withAnimation { mercariInbox = outcome.inbox }
