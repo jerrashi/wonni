@@ -19,3 +19,11 @@ excluded:
 
 force_cast: warning
 force_try: warning
+
+# Loop indexes and geometry (PhotoToolsView's crop/split math) read better short.
+identifier_name:
+  excluded: [id, ok, i, j, k, x, y, w, h, x0, x1, y0, y1, xs, ys, px, cg]
+
+# Decodable shapes nest an Item/Variant (and their CodingKeys) inside an Entry.
+nesting:
+  type_level: 3

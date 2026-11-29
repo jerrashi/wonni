@@ -313,8 +313,8 @@ struct BulkEditSheet: View {
                 Section {
                     Toggle("Mark as Out of Stock", isOn: $markOutOfStock)
                         .tint(.red)
-                        .onChange(of: markOutOfStock) { _, on in
-                            if on { quantityMode = .none; quantityAmount = nil }
+                        .onChange(of: markOutOfStock) { _, isOn in
+                            if isOn { quantityMode = .none; quantityAmount = nil }
                         }
                 } header: {
                     Text("Availability")

@@ -25,7 +25,7 @@ final class AppTaskQueue: ObservableObject {
         /// Nil for active tasks.
         var onCancel: (() -> Void)?
         /// "ebay" / "etsy": the Activity row shows that platform's mark.
-        var platform: String? = nil
+        var platform: String?
     }
 
     @Published private(set) var tasks: [AppTask] = []
@@ -57,7 +57,7 @@ final class AppTaskQueue: ObservableObject {
 
     func update(id: UUID, label: String? = nil, detail: String? = nil, progress: Double? = nil, isError: Bool? = nil, onTap: (() -> Void)? = nil) {
         guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }
-        if let t = onTap { tasks[idx].onTap = t }
+        if let tap = onTap { tasks[idx].onTap = tap }
         if let l = label { tasks[idx].label = l }
         if let d = detail { tasks[idx].detail = d }
         if let p = progress { tasks[idx].progress = p }

@@ -56,8 +56,8 @@ struct CrossPostDefaultsView: View {
                     let connected = integration?.isConnected == true
                     Toggle(isOn: Binding(
                         get: { selected.contains(platform.id) },
-                        set: { on in
-                            if on { selected.insert(platform.id) } else { selected.remove(platform.id) }
+                        set: { isOn in
+                            if isOn { selected.insert(platform.id) } else { selected.remove(platform.id) }
                             CrossPostDefaults.remember(selected)
                         }
                     )) {

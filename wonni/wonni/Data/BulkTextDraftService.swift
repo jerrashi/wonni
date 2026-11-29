@@ -606,7 +606,6 @@ final class BulkTextDraftService {
     }
 }
 
-
 // MARK: - Links the web sends to its own importers (2026-11-25)
 
 /// Same routing as the web import box (web/src/pages/Dashboard.jsx ImportBar), so a link
@@ -657,8 +656,8 @@ extension BulkTextDraftService {
     struct ImportJob: Equatable {
         let url: String
         let productId: String
-        var saleId: String? = nil
-        var title: String? = nil
+        var saleId: String?
+        var title: String?
     }
 
     struct ImportOutcome {
@@ -736,12 +735,12 @@ extension BulkTextDraftService {
     }
 
     static func readableReason(_ error: Error) -> String {
-        let ns = error as NSError
+        let nsError = error as NSError
         // URL-level drops, or the Functions SDK's deadline-exceeded (code 4).
-        if ns.domain == NSURLErrorDomain || (ns.domain == FunctionsErrorDomain && ns.code == FunctionsErrorCode.deadlineExceeded.rawValue) {
+        if nsError.domain == NSURLErrorDomain || (nsError.domain == FunctionsErrorDomain && nsError.code == FunctionsErrorCode.deadlineExceeded.rawValue) {
             return "The connection dropped before Weverse answered"
         }
-        return ns.userInfo["NSLocalizedDescription"] as? String ?? error.localizedDescription
+        return nsError.userInfo["NSLocalizedDescription"] as? String ?? error.localizedDescription
     }
 
     /// One Weverse sale or AliExpress item link.

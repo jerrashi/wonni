@@ -268,9 +268,9 @@ struct CrossPostSheet: View {
         if let price = candidate.price {
             parts.append(String(format: "$%.2f", price))
         }
-        let on = candidate.postedPlatforms.sorted().map(CrossPostPlan.displayName)
-        if !on.isEmpty {
-            parts.append(on.joined(separator: ", "))
+        let postedOn = candidate.postedPlatforms.sorted().map(CrossPostPlan.displayName)
+        if !postedOn.isEmpty {
+            parts.append(postedOn.joined(separator: ", "))
         }
         return parts.isEmpty ? "No price" : parts.joined(separator: " · ")
     }

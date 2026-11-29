@@ -661,7 +661,7 @@ struct DraftCard: View {
     /// The "Choose photos" badge (list-made drafts with a weak or empty photo match).
     var onChoosePhotos: () -> Void = {}
     /// Phone / PC tag next to the title; nil = don't show (see DraftsView.showsOriginTag).
-    var originTag: Bool? = nil
+    var originTag: Bool?
 
     @Environment(\.modelContext) private var modelContext
     @State private var localTitle = ""

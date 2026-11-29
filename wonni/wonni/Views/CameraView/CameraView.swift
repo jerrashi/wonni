@@ -83,9 +83,9 @@ final class SellRouter: ObservableObject {
         let pending = (try? modelContext.fetch(FetchDescriptor<PendingDraftEdit>(
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
         ))) ?? []
-        let um = UploadManager.shared
+        let uploads = UploadManager.shared
         path = SellResume.initialPath(
-            drafts: items.map { SellDraftState($0, failedIDs: um.processingFailedIDs, publishingIDs: um.publishingIDs) },
+            drafts: items.map { SellDraftState($0, failedIDs: uploads.processingFailedIDs, publishingIDs: uploads.publishingIDs) },
             pendingEditDraftID: pending.first?.draftID
         )
     }

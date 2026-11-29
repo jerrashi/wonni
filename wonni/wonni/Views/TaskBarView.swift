@@ -35,7 +35,7 @@ struct PlatformMark: View {
             ["e", "b", "a", "y"].enumerated().reduce(Text("")) { acc, pair in
                 let colors: [Color] = [
                     Color(red: 0.90, green: 0.20, blue: 0.22), Color(red: 0.0, green: 0.39, blue: 0.82),
-                    Color(red: 0.96, green: 0.69, blue: 0.01), Color(red: 0.53, green: 0.72, blue: 0.09),
+                    Color(red: 0.96, green: 0.69, blue: 0.01), Color(red: 0.53, green: 0.72, blue: 0.09)
                 ]
                 return acc + Text(pair.element).foregroundColor(colors[pair.offset])
             }

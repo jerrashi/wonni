@@ -57,8 +57,8 @@ struct MercariRefreshReviewSheet: View {
     }
 
     private var title: String {
-        let n = plan.importable.count
-        return n == 1 ? "1 Mercari sale" : "\(n) Mercari sales"
+        let count = plan.importable.count
+        return count == 1 ? "1 Mercari sale" : "\(count) Mercari sales"
     }
 
     // MARK: Review list
@@ -194,7 +194,7 @@ struct MercariRefreshReviewSheet: View {
 
     private func thumbnail(_ row: MercariRefreshRow) -> some View {
         Group {
-            if let s = row.thumbnailUrl, let url = URL(string: s) {
+            if let urlText = row.thumbnailUrl, let url = URL(string: urlText) {
                 AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color(.systemGray5) }
             } else {
                 Color(.systemGray5)
@@ -310,12 +310,12 @@ struct MercariSaleEditSheet: View {
     }
 
     private var edited: MercariRefreshRow {
-        var r = row
-        r.price = Double(priceText.replacingOccurrences(of: "$", with: ""))
-        r.takeHome = Double(takeHomeText.replacingOccurrences(of: "$", with: ""))
-        r.takeHomeEstimated = !takeHomeTouched
-        r.soldAt = hasDate ? date : nil
-        return r
+        var copy = row
+        copy.price = Double(priceText.replacingOccurrences(of: "$", with: ""))
+        copy.takeHome = Double(takeHomeText.replacingOccurrences(of: "$", with: ""))
+        copy.takeHomeEstimated = !takeHomeTouched
+        copy.soldAt = hasDate ? date : nil
+        return copy
     }
 
     private var productLine: (text: String, canChange: Bool) {
@@ -340,8 +340,10 @@ struct MercariSaleEditSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Link("Open on Mercari", destination: URL(string: "https://www.mercari.com/us/item/\(row.id)/")!)
-                        .font(.footnote)
+                    if let url = URL(string: "https://www.mercari.com/us/item/\(row.id)/") {
+                        Link("Open on Mercari", destination: url)
+                            .font(.footnote)
+                    }
                 } footer: {
                     Text("Mercari item \(row.id)")
                 }
@@ -455,9 +457,9 @@ struct MercariLinkPickerSheet: View {
                 }
                 if let chosen, !chosen.variants.isEmpty {
                     Section("Which version sold?") {
-                        ForEach(chosen.variants) { v in
-                            Button(v.label) {
-                                onLink(.init(productId: chosen.id, variantSku: v.sku, productTitle: chosen.title, variantLabel: v.label))
+                        ForEach(chosen.variants) { variant in
+                            Button(variant.label) {
+                                onLink(.init(productId: chosen.id, variantSku: variant.sku, productTitle: chosen.title, variantLabel: variant.label))
                                 dismiss()
                             }
                         }
@@ -467,19 +469,19 @@ struct MercariLinkPickerSheet: View {
                         if isLoading {
                             ProgressView()
                         } else {
-                            ForEach(MercariRefreshService.filter(candidates, query: query)) { c in
+                            ForEach(MercariRefreshService.filter(candidates, query: query)) { candidate in
                                 Button {
-                                    if c.variants.isEmpty {
-                                        onLink(.init(productId: c.id, variantSku: nil, productTitle: c.title, variantLabel: nil))
+                                    if candidate.variants.isEmpty {
+                                        onLink(.init(productId: candidate.id, variantSku: nil, productTitle: candidate.title, variantLabel: nil))
                                         dismiss()
                                     } else {
-                                        chosen = c
+                                        chosen = candidate
                                     }
                                 } label: {
                                     HStack {
-                                        Text(c.title).lineLimit(2)
+                                        Text(candidate.title).lineLimit(2)
                                         Spacer()
-                                        if !c.variants.isEmpty {
+                                        if !candidate.variants.isEmpty {
                                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                                         }
                                     }

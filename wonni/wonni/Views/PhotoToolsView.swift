@@ -39,12 +39,12 @@ enum PhotoToolsGeometry {
         }
     }
 
-    static func rows(_ n: Int) -> [CGRect] { grid(rows: n, cols: 1) }
+    static func rows(_ count: Int) -> [CGRect] { grid(rows: count, cols: 1) }
 
     /// Inner cut positions (0–1) that split one axis into `pieces` equal parts.
     static func evenCuts(_ pieces: Int) -> [CGFloat] {
-        let n = max(1, pieces)
-        return (1..<n).map { CGFloat($0) / CGFloat(n) }
+        let count = max(1, pieces)
+        return (1..<count).map { CGFloat($0) / CGFloat(count) }
     }
 
     /// Pieces between the cut lines, row-major. Cuts are sorted inner positions (0–1).
@@ -73,37 +73,37 @@ enum PhotoToolsGeometry {
     static func rect(fromGeminiBox box: [Double]) -> CGRect? {
         guard box.count == 4 else { return nil }
         let (y0, x0, y1, x1) = (box[0] / 1000, box[1] / 1000, box[2] / 1000, box[3] / 1000)
-        let r = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
+        let rect = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
         // Size check BEFORE clamp: clamp grows tiny boxes to minSide, which would keep junk.
-        guard r.width >= 0.01, r.height >= 0.01 else { return nil }
-        return clamp(r)
+        guard rect.width >= 0.01, rect.height >= 0.01 else { return nil }
+        return clamp(rect)
     }
 
     /// Keeps a rect inside the image and at least `minSide` wide/tall.
-    static func clamp(_ r: CGRect) -> CGRect {
-        let w = min(max(r.width, minSide), 1), h = min(max(r.height, minSide), 1)
-        let x = min(max(r.minX, 0), 1 - w), y = min(max(r.minY, 0), 1 - h)
+    static func clamp(_ rect: CGRect) -> CGRect {
+        let w = min(max(rect.width, minSide), 1), h = min(max(rect.height, minSide), 1)
+        let x = min(max(rect.minX, 0), 1 - w), y = min(max(rect.minY, 0), 1 - h)
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
     /// Normalized rect → pixel rect, rounded to whole pixels and kept inside the image.
-    static func pixelRect(_ r: CGRect, imageSize: CGSize) -> CGRect {
-        let px = CGRect(x: r.minX * imageSize.width, y: r.minY * imageSize.height,
-                        width: r.width * imageSize.width, height: r.height * imageSize.height).integral
+    static func pixelRect(_ rect: CGRect, imageSize: CGSize) -> CGRect {
+        let px = CGRect(x: rect.minX * imageSize.width, y: rect.minY * imageSize.height,
+                        width: rect.width * imageSize.width, height: rect.height * imageSize.height).integral
         return px.intersection(CGRect(origin: .zero, size: imageSize))
     }
 
     /// Resizes from the bottom-right corner; `aspect` (width / height in PIXELS) locks the shape.
-    static func resized(_ r: CGRect, by delta: CGSize, aspect: CGFloat?, imageSize: CGSize) -> CGRect {
-        var w = r.width + delta.width, h = r.height + delta.height
+    static func resized(_ rect: CGRect, by delta: CGSize, aspect: CGFloat?, imageSize: CGSize) -> CGRect {
+        var w = rect.width + delta.width, h = rect.height + delta.height
         if let aspect, imageSize.width > 0, imageSize.height > 0 {
             // height in normalized units for a given normalized width at this pixel aspect
             h = w * imageSize.width / imageSize.height / aspect
         }
-        w = min(max(w, minSide), 1 - r.minX)
-        h = min(max(h, minSide), 1 - r.minY)
+        w = min(max(w, minSide), 1 - rect.minX)
+        h = min(max(h, minSide), 1 - rect.minY)
         if let aspect, imageSize.width > 0 { w = min(w, h * imageSize.height * aspect / imageSize.width) }
-        return CGRect(x: r.minX, y: r.minY, width: w, height: h)
+        return CGRect(x: rect.minX, y: rect.minY, width: w, height: h)
     }
 
     /// The photo order after replacing `assetId` with `pieces`, in its place.
@@ -191,7 +191,7 @@ struct PhotoToolsView: View {
     /// One step back: restore these photos (bytes + uploaded path) in this order.
     struct UndoStep {
         let order: [String]
-        let removed: [(assetId: String, data: Data?, path: String?)]
+        let removed: [(assetId: String, data: Data?, path: String?)] // swiftlint:disable:this large_tuple
         let added: [String]
         let focus: String
     }
@@ -290,23 +290,23 @@ struct PhotoToolsView: View {
 
     private func fittedRect(_ size: CGSize, in bounds: CGSize) -> CGRect {
         guard size.width > 0, size.height > 0 else { return .zero }
-        let s = min(bounds.width / size.width, bounds.height / size.height)
-        let w = size.width * s, h = size.height * s
+        let scale = min(bounds.width / size.width, bounds.height / size.height)
+        let w = size.width * scale, h = size.height * scale
         return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
     }
 
-    private func onScreen(_ r: CGRect, fit: CGRect) -> CGRect {
-        CGRect(x: fit.minX + r.minX * fit.width, y: fit.minY + r.minY * fit.height, width: r.width * fit.width, height: r.height * fit.height)
+    private func onScreen(_ rect: CGRect, fit: CGRect) -> CGRect {
+        CGRect(x: fit.minX + rect.minX * fit.width, y: fit.minY + rect.minY * fit.height, width: rect.width * fit.width, height: rect.height * fit.height)
     }
 
     private var boxesEditable: Bool { mode == .crop || mode == .identify || (mode == .split && splitKind == .boxes) }
 
     @ViewBuilder
     private func boxView(_ i: Int, fit: CGRect) -> some View {
-        let r = boxes[i]
+        let rect = boxes[i]
         let color: Color = mode == .crop ? .white : .orange
         let label = mode == .identify ? (i < labels.count ? labels[i] : nil) : (mode == .split && splitKind == .boxes ? "\(i + 1)" : nil)
-        boxShape(r, fit: fit, label: label, color: color)
+        boxShape(rect, fit: fit, label: label, color: color)
             .gesture(boxesEditable ? moveGesture(i, fit: fit) : nil)
             .onTapGesture {
                 // Tap a box to remove it (Split › Boxes and Identify).
@@ -315,16 +315,16 @@ struct PhotoToolsView: View {
                 if i < labels.count { labels.remove(at: i) }
             }
         if boxesEditable {
-            let s = onScreen(r, fit: fit)
+            let frame = onScreen(rect, fit: fit)
             Circle().fill(color).frame(width: 22, height: 22)
-                .position(x: s.maxX, y: s.maxY)
+                .position(x: frame.maxX, y: frame.maxY)
                 .gesture(resizeGesture(i, fit: fit))
                 .accessibilityLabel("Resize")
         }
     }
 
-    private func boxShape(_ r: CGRect, fit: CGRect, label: String?, color: Color) -> some View {
-        let s = onScreen(r, fit: fit)
+    private func boxShape(_ rect: CGRect, fit: CGRect, label: String?, color: Color) -> some View {
+        let frame = onScreen(rect, fit: fit)
         return ZStack(alignment: .topLeading) {
             Rectangle().strokeBorder(color, lineWidth: 2)
                 .background(Color.white.opacity(0.001))
@@ -334,30 +334,30 @@ struct PhotoToolsView: View {
                     .background(color).foregroundStyle(.black)
             }
         }
-        .frame(width: s.width, height: s.height)
-        .position(x: s.midX, y: s.midY)
+        .frame(width: frame.width, height: frame.height)
+        .position(x: frame.midX, y: frame.midY)
     }
 
     @State private var dragStart: CGRect?
 
     private func moveGesture(_ i: Int, fit: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 4)
-            .onChanged { v in
+            .onChanged { value in
                 guard i < boxes.count else { return }
                 if dragStart == nil { dragStart = boxes[i] }
                 guard let start = dragStart else { return }
-                boxes[i] = PhotoToolsGeometry.clamp(start.offsetBy(dx: v.translation.width / fit.width, dy: v.translation.height / fit.height))
+                boxes[i] = PhotoToolsGeometry.clamp(start.offsetBy(dx: value.translation.width / fit.width, dy: value.translation.height / fit.height))
             }
             .onEnded { _ in dragStart = nil }
     }
 
     private func resizeGesture(_ i: Int, fit: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 1)
-            .onChanged { v in
+            .onChanged { value in
                 guard i < boxes.count, let image else { return }
                 if dragStart == nil { dragStart = boxes[i] }
                 guard let start = dragStart else { return }
-                boxes[i] = PhotoToolsGeometry.resized(start, by: CGSize(width: v.translation.width / fit.width, height: v.translation.height / fit.height),
+                boxes[i] = PhotoToolsGeometry.resized(start, by: CGSize(width: value.translation.width / fit.width, height: value.translation.height / fit.height),
                                                       aspect: mode == .crop ? cropShape.aspect : nil, imageSize: image.pixelSize)
             }
             .onEnded { _ in dragStart = nil }
@@ -366,14 +366,14 @@ struct PhotoToolsView: View {
     /// Split › Boxes: drag on empty space to draw a new box.
     private func drawGesture(fit: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 8)
-            .onChanged { v in
+            .onChanged { value in
                 guard mode == .split, splitKind == .boxes, fit.width > 0 else { return }
-                let a = CGPoint(x: (v.startLocation.x - fit.minX) / fit.width, y: (v.startLocation.y - fit.minY) / fit.height)
-                let b = CGPoint(x: (v.location.x - fit.minX) / fit.width, y: (v.location.y - fit.minY) / fit.height)
-                drawing = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
+                let from = CGPoint(x: (value.startLocation.x - fit.minX) / fit.width, y: (value.startLocation.y - fit.minY) / fit.height)
+                let end = CGPoint(x: (value.location.x - fit.minX) / fit.width, y: (value.location.y - fit.minY) / fit.height)
+                drawing = CGRect(x: min(from.x, end.x), y: min(from.y, end.y), width: abs(end.x - from.x), height: abs(end.y - from.y))
             }
             .onEnded { _ in
-                if let d = drawing, d.width > 0.03, d.height > 0.03 { boxes.append(PhotoToolsGeometry.clamp(d)) }
+                if let rect = drawing, rect.width > 0.03, rect.height > 0.03 { boxes.append(PhotoToolsGeometry.clamp(rect)) }
                 drawing = nil
             }
     }
@@ -471,10 +471,10 @@ struct PhotoToolsView: View {
 
     // MARK: Actions
 
-    private func enter(_ m: Mode) {
-        mode = m
+    private func enter(_ newMode: Mode) {
+        mode = newMode
         labels = []
-        switch m {
+        switch newMode {
         case .crop: boxes = [CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)]; cropShape = .free
         case .split: splitKind = .grid; gridRows = 2; gridCols = 2; gridFrame = PhotoToolsGeometry.full; layoutSplit()
         case .identify: boxes = []; identify()
@@ -509,29 +509,29 @@ struct PhotoToolsView: View {
     /// Split › Grid: drag inside to move the whole grid, the corner dot to resize it.
     @ViewBuilder
     private func gridFrameHandles(fit: CGRect) -> some View {
-        let s = onScreen(gridFrame, fit: fit)
+        let frame = onScreen(gridFrame, fit: fit)
         Rectangle().strokeBorder(Color.white, lineWidth: 2)
             .background(Color.white.opacity(0.001))
-            .frame(width: s.width, height: s.height)
-            .position(x: s.midX, y: s.midY)
+            .frame(width: frame.width, height: frame.height)
+            .position(x: frame.midX, y: frame.midY)
             .gesture(gridFrameGesture(fit: fit, resize: false))
             .accessibilityLabel("Grid area")
         Circle().fill(Color.white).frame(width: 22, height: 22)
-            .position(x: s.maxX, y: s.maxY)
+            .position(x: frame.maxX, y: frame.maxY)
             .gesture(gridFrameGesture(fit: fit, resize: true))
             .accessibilityLabel("Resize grid")
     }
 
     private func gridFrameGesture(fit: CGRect, resize: Bool) -> some Gesture {
         DragGesture(minimumDistance: resize ? 1 : 4)
-            .onChanged { v in
+            .onChanged { value in
                 guard fit.width > 0, fit.height > 0, let image else { return }
                 if gridFrameDragStart == nil { gridFrameDragStart = gridFrame }
                 guard let start = gridFrameDragStart else { return }
-                let d = CGSize(width: v.translation.width / fit.width, height: v.translation.height / fit.height)
+                let delta = CGSize(width: value.translation.width / fit.width, height: value.translation.height / fit.height)
                 gridFrame = resize
-                    ? PhotoToolsGeometry.resized(start, by: d, aspect: nil, imageSize: image.pixelSize)
-                    : PhotoToolsGeometry.clamp(start.offsetBy(dx: d.width, dy: d.height))
+                    ? PhotoToolsGeometry.resized(start, by: delta, aspect: nil, imageSize: image.pixelSize)
+                    : PhotoToolsGeometry.clamp(start.offsetBy(dx: delta.width, dy: delta.height))
                 boxes = PhotoToolsGeometry.grid(rows: gridRows, cols: gridCols, in: gridFrame)
             }
             .onEnded { _ in gridFrameDragStart = nil }
@@ -568,12 +568,12 @@ struct PhotoToolsView: View {
 
     private func cutGesture(horizontal: Bool, index: Int, fit: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 1)
-            .onChanged { v in
+            .onChanged { value in
                 let cuts = horizontal ? rowCuts : colCuts
                 guard cuts.indices.contains(index), fit.width > 0, fit.height > 0 else { return }
                 if cutDragStart == nil { cutDragStart = cuts[index] }
                 guard let start = cutDragStart else { return }
-                let delta = horizontal ? v.translation.height / fit.height : v.translation.width / fit.width
+                let delta = horizontal ? value.translation.height / fit.height : value.translation.width / fit.width
                 let moved = PhotoToolsGeometry.movedCut(cuts, index: index, to: start + delta)
                 if horizontal { rowCuts = moved } else { colCuts = moved }
                 boxes = PhotoToolsGeometry.grid(rowCuts: rowCuts, colCuts: colCuts)
@@ -593,11 +593,11 @@ struct PhotoToolsView: View {
                     .call(["imageBase64": data.base64EncodedString()])
                 let objects = ((result.data as? [String: Any])?["objects"] as? [[String: Any]]) ?? []
                 var found: [CGRect] = [], names: [String] = []
-                for o in objects {
-                    let raw = (o["box"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? []
-                    if let r = PhotoToolsGeometry.rect(fromGeminiBox: raw) {
-                        found.append(r)
-                        names.append(o["label"] as? String ?? "")
+                for object in objects {
+                    let raw = (object["box"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? []
+                    if let rect = PhotoToolsGeometry.rect(fromGeminiBox: raw) {
+                        found.append(rect)
+                        names.append(object["label"] as? String ?? "")
                     }
                 }
                 guard mode == .identify else { return }
@@ -622,8 +622,8 @@ struct PhotoToolsView: View {
         let before = item.sourceAssetIdentifiers
         let removed = item.removePhoto(assetId: assetId)
         let newIds = pieces.map { _ in UUID().uuidString }
-        let at = before.firstIndex(of: assetId) ?? before.count
-        for (k, data) in pieces.enumerated() { item.insertPhoto(assetId: newIds[k], data: data, at: at + k) }
+        let insertAt = before.firstIndex(of: assetId) ?? before.count
+        for (k, data) in pieces.enumerated() { item.insertPhoto(assetId: newIds[k], data: data, at: insertAt + k) }
         commit(UndoStep(order: before, removed: [(assetId, removed.data, removed.firebasePhotoPath)], added: newIds, focus: assetId), message: message)
         assetId = newIds[0]
     }
@@ -662,7 +662,7 @@ struct PhotoToolsView: View {
     private func performUndo() {
         guard let step = undo else { return }
         for id in step.added { _ = item.removePhoto(assetId: id) }
-        for r in step.removed { item.insertPhoto(assetId: r.assetId, data: r.data, at: item.sourceAssetIdentifiers.count, firebasePhotoPath: r.path) }
+        for photo in step.removed { item.insertPhoto(assetId: photo.assetId, data: photo.data, at: item.sourceAssetIdentifiers.count, firebasePhotoPath: photo.path) }
         item.reorderPhotos(to: step.order.filter { item.sourceAssetIdentifiers.contains($0) })
         undo = nil
         try? modelContext.save()
@@ -690,10 +690,10 @@ private struct CropDim: View {
 
     var body: some View {
         Canvas { ctx, size in
-            var p = Path(CGRect(origin: .zero, size: size))
-            p.addRect(CGRect(x: fit.minX + box.minX * fit.width, y: fit.minY + box.minY * fit.height,
+            var path = Path(CGRect(origin: .zero, size: size))
+            path.addRect(CGRect(x: fit.minX + box.minX * fit.width, y: fit.minY + box.minY * fit.height,
                              width: box.width * fit.width, height: box.height * fit.height))
-            ctx.fill(p, with: .color(.black.opacity(0.55)), style: FillStyle(eoFill: true))
+            ctx.fill(path, with: .color(.black.opacity(0.55)), style: FillStyle(eoFill: true))
         }
     }
 }

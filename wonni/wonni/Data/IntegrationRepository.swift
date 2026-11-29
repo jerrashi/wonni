@@ -194,7 +194,7 @@ public class IntegrationRepository: ObservableObject {
     /// Loads the seller's saved Mercari shipping preferences from Firestore so they sync across
     /// devices. Returns nil if the user has never configured them (caller should collect them).
     /// Stored at `users/{uid}/settings/mercariShipping`.
-    public func loadMercariShippingPreferences() async -> (acceptSuggestions: Bool, mode: String, carriers: [String], keepSmartPricing: Bool, soldOutAction: String)? {
+    public func loadMercariShippingPreferences() async -> (acceptSuggestions: Bool, mode: String, carriers: [String], keepSmartPricing: Bool, soldOutAction: String)? { // swiftlint:disable:this large_tuple
         guard let uid = userId else { return nil }
         do {
             let doc = try await db.collection(usersCollection)

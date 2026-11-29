@@ -13,8 +13,6 @@ import UIKit
 import FirebaseFirestore
 import FirebaseAuth
 
-
-
 struct DraftsStackIcon: View {
     var drafts: [Item]
     var cache: CachedImageManager
@@ -552,8 +550,8 @@ struct DraftEditSheet: View {
                 Section("Title & Price") {
                     TextField("Title", text: $fields.title)
                         .font(.body.weight(.medium))
-                        .onChange(of: fields.title) { _, v in
-                            if v.count > 140 { fields.title = String(v.prefix(140)) }
+                        .onChange(of: fields.title) { _, newTitle in
+                            if newTitle.count > 140 { fields.title = String(newTitle.prefix(140)) }
                         }
                     TitleCharCountView(count: fields.title.count, showPlatformMessage: false)
                     HStack {
@@ -807,11 +805,10 @@ struct DraftEditSheet: View {
         }
     }
 
-
     private func applyTemplateToDraft(_ template: ListingTemplate) {
-        if let t = template.title, !t.isEmpty { fields.title = t }
-        if let d = template.customDescription, !d.isEmpty { fields.description = d }
-        if let c = template.condition, let cond = ItemCondition(rawValue: c) { fields.condition = cond }
+        if let title = template.title, !title.isEmpty { fields.title = title }
+        if let text = template.customDescription, !text.isEmpty { fields.description = text }
+        if let raw = template.condition, let cond = ItemCondition(rawValue: raw) { fields.condition = cond }
         if let free = template.isFreeShipping { fields.buyerPaysShipping = !free }
         if let w = template.weightLbs { fields.weightText = String(format: "%.2f", w) }
         if let dims = template.packageDimensions {
@@ -849,7 +846,6 @@ struct DraftEditSheet: View {
         UploadManager.shared.syncProductData(item)
     }
 }
-
 
 // MARK: - DescriptionEditorSheet
 private struct DescriptionEditorSheet: View {
@@ -931,7 +927,6 @@ struct DraftFocusField: Hashable {
 enum DraftFocusSubfield: Hashable { case title, price, description }
 
 // MARK: - ProcessResultsOverviewView
-
 
 /// Review: a step of the Sell stack (`CameraRoute.review`). ‹ Back pops to Drafts;
 /// Continue pushes Publish with the selected drafts; a row's pencil pushes Edit.
@@ -1244,7 +1239,7 @@ struct CrossPostStatusView: View {
     @State private var apiStatuses: [String: [String: String]] = [:]
     @State private var apiErrors: [String: [String: String]] = [:]
     @State private var listeners: [ListenerRegistration] = []
-    @State private var retryJob: CrossPostJob? = nil
+    @State private var retryJob: CrossPostJob?
     @AppStorage("hasSeenEbayEditingNotice") private var hasSeenEbayEditingNotice = false
     @State private var showEbayNoticeAlert = false
     @EnvironmentObject private var uploadManager: UploadManager
@@ -1417,14 +1412,14 @@ struct CrossPostStatusView: View {
                 guard let data = snap?.data() else { return }
                 let status = data["crossPostStatus"] as? [String: Any] ?? [:]
                 let errors = data["crossPostErrors"] as? [String: Any] ?? [:]
-                var s: [String: String] = [:], e: [String: String] = [:]
-                for p in ["ebay", "etsy"] {
-                    if let v = status[p] as? String { s[p] = v }
-                    if let v = errors[p] as? String { e[p] = v }
+                var statuses: [String: String] = [:], errorTexts: [String: String] = [:]
+                for platform in ["ebay", "etsy"] {
+                    if let value = status[platform] as? String { statuses[platform] = value }
+                    if let value = errors[platform] as? String { errorTexts[platform] = value }
                 }
-                apiStatuses[item.id] = s
-                apiErrors[item.id] = e
-                if !hasSeenEbayEditingNotice && s["ebay"] == "active" {
+                apiStatuses[item.id] = statuses
+                apiErrors[item.id] = errorTexts
+                if !hasSeenEbayEditingNotice && statuses["ebay"] == "active" {
                     showEbayNoticeAlert = true
                 }
             }
@@ -1610,10 +1605,10 @@ struct ResultDraftRow: View, Equatable {
     /// row's description slot, not a direct tap — is dismissed. Lets the keyboard toolbar's
     /// up/down arrows continue on to the next field instead of stopping dead at description,
     /// which (unlike title/price) isn't a real focusable text field.
-    var onDescriptionAutoAdvance: (() -> Void)? = nil
+    var onDescriptionAutoAdvance: (() -> Void)?
     /// The pencil. Review pushes the Edit screen onto the Sell stack; without a handler
     /// the row falls back to presenting Edit as a sheet.
-    var onEdit: (() -> Void)? = nil
+    var onEdit: (() -> Void)?
 
     init(
         item: Item,
@@ -1688,16 +1683,16 @@ struct ResultDraftRow: View, Equatable {
     @State private var showPhotoChooser = false
     @State private var showDescriptionEditor = false
     @State private var descriptionEditorOpenedViaFocus = false
-    @State private var undoneAITitle: String? = nil
-    @State private var undoneAIDescription: String? = nil
-    @State private var toastMessage: String? = nil
-    @State private var toastRestoreAction: (() -> Void)? = nil
+    @State private var undoneAITitle: String?
+    @State private var undoneAIDescription: String?
+    @State private var toastMessage: String?
+    @State private var toastRestoreAction: (() -> Void)?
     /// While an AI-edited title shows as a word-diff, tapping it (or arrow-keying into
     /// it) swaps in the editable field. Leaving the field decides the diff's fate:
     /// text changed → the user has taken ownership, drop `originalUserTitleBeforeAI`
     /// (row becomes a normal title permanently); unchanged → the diff comes back.
     @State private var isEditingAITitle = false
-    @State private var aiTitleAtEditStart: String? = nil
+    @State private var aiTitleAtEditStart: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -2149,8 +2144,6 @@ struct PublishedRow: View {
     }
 }
 
-
-
 /// `CameraRoute.edit` destination: looks the draft up by id so the route stays a plain
 /// value on the Sell tab's path.
 struct DraftEditRoute: View {
@@ -2168,7 +2161,6 @@ struct DraftEditRoute: View {
         }
     }
 }
-
 
 /// The AI's 1-3 suggested tags under the Tags field: + keeps one (adds it to the tags),
 /// x dismisses it. Kept apart from the seller's tags (2026-11-28, mock

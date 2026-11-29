@@ -84,18 +84,18 @@ struct MercariRefreshRow: Identifiable, Equatable {
     /// (MercariScrapeItemSchema). Optional fields are omitted when empty so a bad
     /// thumbnail never fails the whole row's schema check.
     var scrapeDictionary: [String: Any] {
-        var d: [String: Any] = ["mercariItemId": id]
-        if let price, price > 0 { d["priceSoldFor"] = price }
-        if let orderId, !orderId.isEmpty { d["mercariOrderId"] = orderId }
-        if !title.isEmpty { d["title"] = title }
-        if let takeHome { d["takeHome"] = takeHome }
-        if let soldAt { d["soldAt"] = ISO8601DateFormatter().string(from: soldAt) }
-        if quantity > 1 { d["quantity"] = quantity }
+        var dict: [String: Any] = ["mercariItemId": id]
+        if let price, price > 0 { dict["priceSoldFor"] = price }
+        if let orderId, !orderId.isEmpty { dict["mercariOrderId"] = orderId }
+        if !title.isEmpty { dict["title"] = title }
+        if let takeHome { dict["takeHome"] = takeHome }
+        if let soldAt { dict["soldAt"] = ISO8601DateFormatter().string(from: soldAt) }
+        if quantity > 1 { dict["quantity"] = quantity }
         if let url = thumbnailUrl, let parsed = URL(string: url), parsed.scheme?.hasPrefix("http") == true {
-            d["thumbnailUrl"] = url
+            dict["thumbnailUrl"] = url
         }
-        if let trackingNumber, !trackingNumber.isEmpty { d["trackingNumber"] = trackingNumber }
-        return d
+        if let trackingNumber, !trackingNumber.isEmpty { dict["trackingNumber"] = trackingNumber }
+        return dict
     }
 
     /// Mercari US fees as of 2025: 10% selling + 2.9% + $0.50 processing. Estimate only.
@@ -138,29 +138,29 @@ struct MercariInbox: Decodable, Equatable {
             }
 
             init(from decoder: Decoder) throws {
-                let c = try decoder.container(keyedBy: CodingKeys.self)
-                mercariItemId = try c.decode(String.self, forKey: .mercariItemId)
-                mercariOrderId = try? c.decodeIfPresent(String.self, forKey: .mercariOrderId)
-                title = try? c.decodeIfPresent(String.self, forKey: .title)
-                priceSoldFor = try? c.decodeIfPresent(Double.self, forKey: .priceSoldFor)
-                takeHome = try? c.decodeIfPresent(Double.self, forKey: .takeHome)
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                mercariItemId = try container.decode(String.self, forKey: .mercariItemId)
+                mercariOrderId = try? container.decodeIfPresent(String.self, forKey: .mercariOrderId)
+                title = try? container.decodeIfPresent(String.self, forKey: .title)
+                priceSoldFor = try? container.decodeIfPresent(Double.self, forKey: .priceSoldFor)
+                takeHome = try? container.decodeIfPresent(Double.self, forKey: .takeHome)
                 // soldAt is an ISO string (app) or epoch ms; the extension sends soldDate "mm/dd/yy".
-                soldAtText = try? c.decodeIfPresent(String.self, forKey: .soldAt)
-                soldAtMillis = try? c.decodeIfPresent(Double.self, forKey: .soldAt)
-                soldDate = (try? c.decodeIfPresent(String.self, forKey: .soldDate))
-                    ?? (try? c.decodeIfPresent(String.self, forKey: .soldDateText))
-                quantity = try? c.decodeIfPresent(Int.self, forKey: .quantity)
-                thumbnailUrl = try? c.decodeIfPresent(String.self, forKey: .thumbnailUrl)
-                trackingNumber = try? c.decodeIfPresent(String.self, forKey: .trackingNumber)
+                soldAtText = try? container.decodeIfPresent(String.self, forKey: .soldAt)
+                soldAtMillis = try? container.decodeIfPresent(Double.self, forKey: .soldAt)
+                soldDate = (try? container.decodeIfPresent(String.self, forKey: .soldDate))
+                    ?? (try? container.decodeIfPresent(String.self, forKey: .soldDateText))
+                quantity = try? container.decodeIfPresent(Int.self, forKey: .quantity)
+                thumbnailUrl = try? container.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+                trackingNumber = try? container.decodeIfPresent(String.self, forKey: .trackingNumber)
             }
 
             var soldAt: Date? {
                 if let soldAtMillis { return Date(timeIntervalSince1970: soldAtMillis / 1000) }
                 if let soldAtText {
-                    let f = ISO8601DateFormatter()
-                    if let d = f.date(from: soldAtText) { return d }
-                    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                    if let d = f.date(from: soldAtText) { return d }
+                    let formatter = ISO8601DateFormatter()
+                    if let date = formatter.date(from: soldAtText) { return date }
+                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    if let date = formatter.date(from: soldAtText) { return date }
                 }
                 return soldDate.flatMap { MercariDateParsing.parseSoldDate($0) }
             }
@@ -186,14 +186,14 @@ struct MercariInbox: Decodable, Equatable {
 
 extension MercariRefreshRow {
     init(entry: MercariInbox.Entry, kind: Kind) {
-        let it = entry.item
-        self.init(id: it.mercariItemId, title: it.title ?? "", price: it.priceSoldFor, kind: kind)
-        orderId = it.mercariOrderId
-        takeHome = it.takeHome
-        soldAt = it.soldAt
-        quantity = max(1, it.quantity ?? 1)
-        thumbnailUrl = it.thumbnailUrl
-        trackingNumber = it.trackingNumber
+        let item = entry.item
+        self.init(id: item.mercariItemId, title: item.title ?? "", price: item.priceSoldFor, kind: kind)
+        orderId = item.mercariOrderId
+        takeHome = item.takeHome
+        soldAt = item.soldAt
+        quantity = max(1, item.quantity ?? 1)
+        thumbnailUrl = item.thumbnailUrl
+        trackingNumber = item.trackingNumber
         productId = entry.productId
         variantSku = entry.variantSku
         productTitle = entry.productTitle
@@ -335,11 +335,11 @@ struct MercariRefreshPlan: Equatable {
     func discardPayload(ids: [String], discarded: Bool) -> [String: Any] {
         let items: [[String: Any]] = ids.compactMap { id in
             guard let row = rows.first(where: { $0.id == id }) else { return nil }
-            var d: [String: Any] = ["mercariItemId": id]
-            if let price = row.price, price > 0 { d["priceSoldFor"] = price }
-            if let orderId = row.orderId { d["mercariOrderId"] = orderId }
-            if !row.title.isEmpty { d["title"] = row.title }
-            return d
+            var dict: [String: Any] = ["mercariItemId": id]
+            if let price = row.price, price > 0 { dict["priceSoldFor"] = price }
+            if let orderId = row.orderId { dict["mercariOrderId"] = orderId }
+            if !row.title.isEmpty { dict["title"] = row.title }
+            return dict
         }
         return ["items": items, "discarded": discarded]
     }
@@ -435,9 +435,9 @@ enum MercariRefreshService {
             let data = doc.data()
             guard let title = data["title"] as? String, !title.isEmpty else { return nil }
             if data["isDeleted"] as? Bool == true { return nil }
-            let variants: [LinkCandidate.Variant] = (data["variants"] as? [[String: Any]] ?? []).compactMap { v in
-                guard let sku = v["sku"] as? String, !sku.isEmpty else { return nil }
-                let values = (v["optionValues"] as? [String: Any])?.values.compactMap { $0 as? String } ?? []
+            let variants: [LinkCandidate.Variant] = (data["variants"] as? [[String: Any]] ?? []).compactMap { variant in
+                guard let sku = variant["sku"] as? String, !sku.isEmpty else { return nil }
+                let values = (variant["optionValues"] as? [String: Any])?.values.compactMap { $0 as? String } ?? []
                 return .init(sku: sku, label: values.isEmpty ? sku : values.sorted().joined(separator: " / "))
             }
             return LinkCandidate(id: doc.documentID, title: title, variants: variants)
@@ -449,6 +449,6 @@ enum MercariRefreshService {
     static func filter(_ candidates: [LinkCandidate], query: String) -> [LinkCandidate] {
         let words = query.lowercased().split(separator: " ").map(String.init)
         guard !words.isEmpty else { return candidates }
-        return candidates.filter { c in words.allSatisfy { c.title.lowercased().contains($0) } }
+        return candidates.filter { candidate in words.allSatisfy { candidate.title.lowercased().contains($0) } }
     }
 }

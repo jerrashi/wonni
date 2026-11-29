@@ -192,7 +192,7 @@ struct SalesDashboardView: View {
             .onChange(of: mercariSaleSyncManager.needsLogin) { _, needs in
                 if needs { showMercariLogin = true }
             }
-            .sheet(isPresented: $showRefreshReview, onDismiss: { Task { await reload() } }) {
+            .sheet(isPresented: $showRefreshReview, onDismiss: { Task { await reload() } }, content: {
                 if let plan = refreshPlan {
                     MercariRefreshReviewSheet(
                         plan: plan,
@@ -203,7 +203,7 @@ struct SalesDashboardView: View {
                         onInboxChanged: { Task { await loadMercariInbox() } }
                     )
                 }
-            }
+            })
             .sheet(isPresented: $showAddSale, onDismiss: { Task { await reload() } }) {
                 AddSaleSheet()
             }
@@ -548,9 +548,9 @@ struct SalesDashboardView: View {
 
     /// "N Mercari sales waiting for review" — floats above the list, board and empty state.
     private var mercariBanner: some View {
-        let n = mercariInbox.pending.count
+        let count = mercariInbox.pending.count
         return HStack(spacing: 12) {
-            Text("**\(n) Mercari sale\(n == 1 ? "" : "s")** waiting for review")
+            Text("**\(count) Mercari sale\(count == 1 ? "" : "s")** waiting for review")
                 .font(.subheadline)
             Spacer()
             Button("Review") {
@@ -627,7 +627,7 @@ struct SalesDashboardView: View {
     // Iterates web-autofill platform managers in order.
     // Add new platforms here as: await nextPlatformSyncManager.sync(sales: sales)
     // Returns the result message to toast AFTER the sync pill clears (never toasts itself).
-    private func syncWebPlatforms(fullRescan: Bool = false) async -> (message: String, actionLabel: String?, action: (() -> Void)?)? {
+    private func syncWebPlatforms(fullRescan: Bool = false) async -> (message: String, actionLabel: String?, action: (() -> Void)?)? { // swiftlint:disable:this large_tuple
         // Include deleted (hidden) sales so restored+deleted items never resurface on sync,
         // and everything already waiting in (or hidden from) review: the scan stops at them.
         var known = Set((sales + hiddenSales).compactMap { $0.platform == "mercari" ? $0.platformOrderId : nil })

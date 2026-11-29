@@ -67,7 +67,7 @@ struct CrossPostJob: Identifiable {
     /// Mercari only: Smart Pricing for this post — the listing's own value if the user
     /// set one, else the Post menu's toggle. Nil = the account setting decides
     /// (`MercariFormJS.resolveSmartPricing`).
-    var smartPricing: Bool? = nil
+    var smartPricing: Bool?
 
     /// The city from the user's Selling Settings default location (the same source eBay/
     /// Etsy shipping already uses — `SellingSettingsRepository`), or nil if unset. Every
@@ -1957,7 +1957,7 @@ struct MercariAutoPosterView: View {
     /// Fired once, only when `headless == true`, with the terminal outcome of this
     /// attempt (a captured Mercari listing id, or a failure message). The queue uses
     /// this instead of `onDismiss` to know whether to advance or retry.
-    var onOutcome: ((MercariPostOutcome) -> Void)? = nil
+    var onOutcome: ((MercariPostOutcome) -> Void)?
     @EnvironmentObject private var uploadManager: UploadManager
     @StateObject private var state = MercariPostingState()
     @State private var hasInjected = false
@@ -2688,8 +2688,6 @@ struct MercariListingEditSheet: View {
 
 // MARK: - Mercari Sync (Level 1)
 
-
-
 /// Sync Level 1 UI: pulls the Mercari item's current price/availability, diffs it against the
 /// Wonni listing, and offers to apply the changes. Declining just closes — the diff is shown again
 /// on the next sync. (eBay revise/end from a sync is a follow-up.)
@@ -2723,7 +2721,6 @@ struct MercariSyncSheet: View {
         return m != listing.customDescription
     }
     private var hasChanges: Bool { priceDiffers || soldDiffers || titleDiffers || descriptionDiffers }
-
 
     var body: some View {
         NavigationStack {
@@ -3214,8 +3211,6 @@ struct MercariProfileSyncSheet: View {
         .task { await reload() }
     }
 
-
-
     @ViewBuilder private func pendingRow(_ listing: UserListing) -> some View {
         let isDeactivate = listing.pendingMercariDeactivation == true
         let listingId = listing.id ?? ""
@@ -3525,8 +3520,8 @@ struct MercariTransactionLoader: UIViewRepresentable {
                     """
                 webView.evaluateJavaScript(js) { [weak self, weak webView] result, _ in
                     guard let self, let webView else { return }
-                    var takeHome: Double? = nil
-                    var trackingHref: String? = nil
+                    var takeHome: Double?
+                    var trackingHref: String?
                     if let dict = result as? [String: Any] {
                         if let text = dict["takeHome"] as? String {
                             let cleaned = text.trimmingCharacters(in: .whitespaces)
@@ -3559,8 +3554,8 @@ struct MercariTransactionLoader: UIViewRepresentable {
                 guard let self, let webView, !self.extracted else { return }
                 webView.evaluateJavaScript(MercariTakeHomeScraper.trackingPageJS) { [weak self] result, _ in
                     guard let self else { return }
-                    var trackingNumber: String? = nil
-                    var carrier: String? = nil
+                    var trackingNumber: String?
+                    var carrier: String?
                     if let dict = result as? [String: Any] {
                         trackingNumber = dict["trackingNumber"] as? String
                         carrier = dict["carrier"] as? String
@@ -3693,10 +3688,10 @@ final class MercariTakeHomeScraper: NSObject, WKNavigationDelegate {
                 """
             webView.evaluateJavaScript(js) { [weak self, weak webView] result, _ in
                 guard let self, let webView else { return }
-                var takeHome: Double? = nil
-                var soldPrice: Double? = nil
-                var trackingHref: String? = nil
-                var soldDate: Date? = nil
+                var takeHome: Double?
+                var soldPrice: Double?
+                var trackingHref: String?
+                var soldDate: Date?
                 if let dict = result as? [String: Any] {
                     if let text = dict["takeHome"] as? String {
                         let cleaned = text.trimmingCharacters(in: .whitespaces)
@@ -3746,8 +3741,8 @@ final class MercariTakeHomeScraper: NSObject, WKNavigationDelegate {
             guard let self, let webView, !self.extracted else { return }
             webView.evaluateJavaScript(MercariTakeHomeScraper.trackingPageJS) { [weak self] result, _ in
                 guard let self else { return }
-                var trackingNumber: String? = nil
-                var carrier: String? = nil
+                var trackingNumber: String?
+                var carrier: String?
                 if let dict = result as? [String: Any] {
                     trackingNumber = dict["trackingNumber"] as? String
                     carrier = dict["carrier"] as? String
@@ -4581,8 +4576,6 @@ struct MercariAutoEditSheet: View {
 //  wonni
 //
 
-
-
 @MainActor
 final class MercariItemLoader: ObservableObject {
     enum Phase: Equatable { case loading, loaded, failed }
@@ -4946,10 +4939,10 @@ final class MercariSaleSyncManager: ObservableObject {
     /// One-line summary of what the last scanForNewSales pass saw (page URL, anchor/row
     /// counts, sample hrefs). Surfaced in the UI so a TestFlight user can screenshot why a
     /// scan found nothing — console logs aren't visible outside Xcode.
-    @Published var lastScanDiagnostics: String? = nil
+    @Published var lastScanDiagnostics: String?
     /// What the last `scanForNewSales` saw, saved by the sales dashboard after each Refresh
     /// (`users/{uid}/sellingSettings/mercariLastScan`) so an empty scan can be diagnosed.
-    var lastScanReport: [String: Any]? = nil
+    var lastScanReport: [String: Any]?
     /// Refresh stops after this many already-recorded rows in a row.
     static let knownRunToStop = 10
 
@@ -5363,7 +5356,7 @@ final class MercariSaleSyncManager: ObservableObject {
         var lastCount = 0
         var noChangeStreak = 0
         var stopped = false
-        var lastDiag: String? = nil
+        var lastDiag: String?
         var knownStreak = 0
         var knownHits = 0
         defer {

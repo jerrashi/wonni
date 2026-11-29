@@ -192,14 +192,14 @@ final class BulkTextDraftRunner: ObservableObject {
         var decisions: [ListingDecision] = []
         var decisionTask: Task<[Remaining], Never>?
 
-        func report(_ s: RunStatus) {
-            status = s
-            phase = .working(s)
-            let total = max(s.total, s.created)
+        func report(_ next: RunStatus) {
+            status = next
+            phase = .working(next)
+            let total = max(next.total, next.created)
             AppTaskQueue.shared.update(
                 id: taskId,
-                detail: total > 0 ? "\(s.created) of \(total) · \(s.step)" : s.step,
-                progress: total > 0 ? Double(s.created) / Double(total) : -1
+                detail: total > 0 ? "\(next.created) of \(total) · \(next.step)" : next.step,
+                progress: total > 0 ? Double(next.created) / Double(total) : -1
             )
         }
 
@@ -389,14 +389,15 @@ final class BulkTextDraftRunner: ObservableObject {
             // Weverse sales go a few to a call (the bulk importer); AliExpress one by one.
             let batch: [BulkTextDraftService.ImportJob]
             let result: BulkTextDraftService.ImportOutcome
-            if ImportLinkRouter.isWeverseSale(remaining.first!.url) {
+            guard let first = remaining.first else { break }
+            if ImportLinkRouter.isWeverseSale(first.url) {
                 batch = Array(remaining.prefix { ImportLinkRouter.isWeverseSale($0.url) }.prefix(BulkTextDraftService.weverseBatchSize))
                 status.step = "Importing from Weverse…"
                 status.detail = "\(batch.count) item\(batch.count == 1 ? "" : "s")"
                 report()
                 result = await service.importWeverseSales(batch)
             } else {
-                batch = [remaining.first!]
+                batch = [first]
                 status.step = "Importing from AliExpress…"
                 report()
                 result = await service.importOne(batch[0])
@@ -436,8 +437,11 @@ final class BulkTextDraftRunner: ObservableObject {
         var reasons: [(reason: String, count: Int)] = []
         for failure in outcome.failures {
             let reason = failure.reason.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-            if let i = reasons.firstIndex(where: { $0.reason == reason }) { reasons[i].count += 1 }
-            else { reasons.append((reason, 1)) }
+            if let i = reasons.firstIndex(where: { $0.reason == reason }) {
+                reasons[i].count += 1
+            } else {
+                reasons.append((reason, 1))
+            }
         }
         for entry in reasons {
             summary.importLines.append(entry.count == 1

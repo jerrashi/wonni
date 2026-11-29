@@ -57,8 +57,8 @@ enum DraftsSettings {
         return snap.data()?[field] as? Bool ?? false
     }
 
-    static func saveShowPcDrafts(_ on: Bool) async throws {
-        try await doc()?.setData([field: on], merge: true)
+    static func saveShowPcDrafts(_ isOn: Bool) async throws {
+        try await doc()?.setData([field: isOn], merge: true)
     }
 }
 
@@ -131,12 +131,12 @@ struct CloudDraftCard: View {
     let onOpen: () -> Void
 
     private var title: String {
-        let t = (data["title"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
-        return t.isEmpty ? "Untitled" : t
+        let trimmed = (data["title"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return trimmed.isEmpty ? "Untitled" : trimmed
     }
     private var priceText: String {
-        if let p = data["listingPrice"] as? Double { return p.formatted(.currency(code: "USD")) }
-        if let p = data["listingPrice"] as? Int { return Double(p).formatted(.currency(code: "USD")) }
+        if let price = data["listingPrice"] as? Double { return price.formatted(.currency(code: "USD")) }
+        if let price = data["listingPrice"] as? Int { return Double(price).formatted(.currency(code: "USD")) }
         return "No price"
     }
     private var images: [URL] {
@@ -171,8 +171,11 @@ struct CloudDraftCard: View {
                                 if index == 0 {
                                     ZStack {
                                         RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.5))
-                                        if isDownloading { ProgressView().tint(.white) }
-                                        else { Image(systemName: "icloud.and.arrow.down").font(.title3).foregroundStyle(.white) }
+                                        if isDownloading {
+                                            ProgressView().tint(.white)
+                                        } else {
+                                            Image(systemName: "icloud.and.arrow.down").font(.title3).foregroundStyle(.white)
+                                        }
                                     }
                                 }
                             }
@@ -212,8 +215,11 @@ struct ShowPcDraftsToggle: View {
             .onChange(of: isOn) { old, new in
                 guard loaded, old != new else { return }
                 Task {
-                    do { try await DraftsSettings.saveShowPcDrafts(new) }
-                    catch { isOn = old }
+                    do {
+                        try await DraftsSettings.saveShowPcDrafts(new)
+                    } catch {
+                        isOn = old
+                    }
                 }
             }
             .accessibilityIdentifier("showPcDraftsToggle")

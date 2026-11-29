@@ -39,9 +39,9 @@ struct ProfileView: View {
     @State private var showBulkPost = false
     @State private var searchText = ""
     @State private var selectedSort: ListingSortOption = .newest
-    @State private var crossPostErrorMessage: String? = nil
+    @State private var crossPostErrorMessage: String?
     @State private var showCrossPostError = false
-    @State private var deleteErrorMessage: String? = nil
+    @State private var deleteErrorMessage: String?
     @State private var showDeleteError = false
     @State private var showImportSheet = false
     @State private var showBulkImportSheet = false
@@ -1012,8 +1012,8 @@ struct EditProfileSheet: View {
         } catch {
             print("Failed to update profile: \(error)")
             // The usernames rule refuses a name someone else already holds.
-            let ns = error as NSError
-            saveError = ns.domain == "FIRFirestoreErrorDomain" && ns.code == 7
+            let nsError = error as NSError
+            saveError = nsError.domain == "FIRFirestoreErrorDomain" && nsError.code == 7
                 ? "That username is taken. Try another one."
                 : error.localizedDescription
         }
@@ -1040,8 +1040,6 @@ enum EditPhotoItem: Identifiable, Hashable {
         hasher.combine(id)
     }
 }
-
-
 
 // MARK: - Edit Listing Sheet
 
@@ -1076,7 +1074,7 @@ struct EditListingSheet: View {
     @StateObject private var integrationRepo = IntegrationRepository.shared
     @State private var selectedPlatforms: Set<String> = []
     @State private var initialPlatforms: Set<String> = []
-    @State private var crossPostErrorMessage: String? = nil
+    @State private var crossPostErrorMessage: String?
     @State private var showCrossPostError = false
     @AppStorage("hasSeenEbayEditingNotice") private var hasSeenEbayEditingNotice = false
     @State private var showEbayNoticeAlert = false
@@ -2828,7 +2826,7 @@ struct SettingsSheet: View {
             } message: {
                 let items = [
                     etsySetupMissingShipping ? "a shipping profile" : nil,
-                    etsySetupMissingReturn   ? "a return policy"    : nil,
+                    etsySetupMissingReturn   ? "a return policy"    : nil
                 ].compactMap { $0 }.joined(separator: " and ")
                 Text("Before you can post to Etsy, your shop needs \(items). Tap below to set them up on Etsy.")
             }
@@ -2880,7 +2878,6 @@ struct SettingsSheet: View {
             print("[SettingsSheet] Error: Could not construct eBay auth URL")
             return
         }
-        
         
         let session = ASWebAuthenticationSession(
             url: authURL,
@@ -3135,7 +3132,6 @@ struct PlatformStatusBadge: View {
     }
 }
 
-
 struct SellingSettings: Codable {
     struct DefaultLocation: Codable {
         var addressLine1: String
@@ -3237,7 +3233,7 @@ class SellingSettingsRepository: ObservableObject {
     static let shared = SellingSettingsRepository()
     private let db = Firestore.firestore()
 
-    @Published var settings: SellingSettings? = nil
+    @Published var settings: SellingSettings?
     @Published var isLoading = false
 
     private init() {}
@@ -3301,7 +3297,7 @@ class LocationHelper: NSObject, CLLocationManagerDelegate, ObservableObject {
     private let geocoder = CLGeocoder()
     
     @Published var isLocating = false
-    @Published var error: Error? = nil
+    @Published var error: Error?
     
     private var completion: ((AddressComponents?) -> Void)?
     
@@ -3668,5 +3664,4 @@ struct RestockSheet: View {
         min(999, max(1, listing.quantityBeforeSoldOut ?? listing.quantity ?? 1))
     }
 }
-
 
