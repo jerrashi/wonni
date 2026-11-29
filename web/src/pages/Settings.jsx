@@ -15,7 +15,7 @@ function sendToExtension(msg) {
 const ALIEXPRESS_APP_KEY = import.meta.env.VITE_ALIEXPRESS_APP_KEY ?? "REPLACE_ME";
 // TikTok Shop authorizes by service id (the "ID" under the app name in Partner
 // Center), not app key. Public identifier, like the app key.
-const TIKTOK_SERVICE_ID = import.meta.env.VITE_TIKTOK_SERVICE_ID ?? "7648225262445987597";
+const TIKTOK_SERVICE_ID = import.meta.env.VITE_TIKTOK_SERVICE_ID ?? "7713354312744879885";
 const EBAY_CLIENT_ID = import.meta.env.VITE_EBAY_CLIENT_ID ?? "REPLACE_ME";
 const EBAY_RU_NAME = import.meta.env.VITE_EBAY_RU_NAME ?? "REPLACE_ME";
 const EBAY_AUTH_HOST = import.meta.env.VITE_EBAY_ENV === "production"
