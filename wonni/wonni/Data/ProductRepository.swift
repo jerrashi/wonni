@@ -227,17 +227,62 @@ class ProductRepository: ObservableObject {
     /// to clear a `pendingMercariDeactivation`/`pendingMercariRelist` flag or record a
     /// fresh `crossPostListingIds.mercari` after a successful re-list.
     func updateVariant(productId: String, variantId: String, transform: (Variant) -> Variant) async throws {
-        guard let product = try await fetchProductVariants(productId: productId) else { return }
-        var variants = product.variants ?? []
-        guard let idx = variants.firstIndex(where: { $0.id == variantId }) else { return }
-        variants[idx] = transform(variants[idx])
-        try await syncVariants(
-            productId: productId,
-            options: VariantLogic.options(from: product),
-            variants: variants,
-            hasVariants: product.hasVariants ?? true,
-            quantityVariesByVariant: product.quantityVariesByVariant ?? false
-        )
+        // Raw read-modify-write of the ONE variant (2026-11-29). It used to decode the
+        // product as ProductDoc and write every variant back through the 13-field
+        // `Variant` contract, which dropped every other per-variant field on the doc
+        // (ebayOfferId / ebayVariantSku: eBay offer reuse, sourceStock, …), and a
+        // web-imported variant missing a required field failed the decode, so the
+        // write silently did nothing. Now only the contract fields `transform` changed
+        // are written; everything else on every variant stays as stored.
+        let ref = db.collection(productsCollection).document(productId)
+        let snap = try await ref.getDocument()
+        guard var variants = snap.data()?["variants"] as? [[String: Any]],
+              let idx = variants.firstIndex(where: { $0["id"] as? String == variantId }) else { return }
+        guard let merged = try Self.applyingVariantTransform(to: variants[idx], transform) else { return }
+        variants[idx] = merged
+        try await ref.setData(["variants": variants, "updatedAt": Timestamp(date: Date())], merge: true)
+    }
+
+    /// The `Variant` contract's keys — the only ones `applyingVariantTransform` writes.
+    static let variantContractKeys = [
+        "active", "crossPostListingIds", "crossPostStatus", "id", "mercariUrl", "optionValues",
+        "pendingMercariDeactivation", "pendingMercariRelist", "price", "quantity", "sku",
+        "sourcePrice", "sourceVariantId"
+    ]
+
+    /// `raw` with `transform`'s changes applied, or nil when nothing changed. Missing
+    /// required contract fields are filled only for decoding, never written unless the
+    /// transform changed them. Pure, so it is unit-tested (ProductRepositoryVariantTests).
+    static func applyingVariantTransform(to raw: [String: Any], _ transform: (Variant) -> Variant) throws -> [String: Any]? {
+        var filled = raw.filter { variantContractKeys.contains($0.key) }
+        if filled["active"] == nil { filled["active"] = true }
+        if filled["crossPostListingIds"] == nil { filled["crossPostListingIds"] = [String: Any]() }
+        if filled["crossPostStatus"] == nil { filled["crossPostStatus"] = [String: Any]() }
+        if filled["optionValues"] == nil { filled["optionValues"] = [String: String]() }
+        if filled["quantity"] == nil { filled["quantity"] = 0 }
+        let data = try JSONSerialization.data(withJSONObject: filled)
+        let before = try JSONDecoder().decode(Variant.self, from: data)
+        let after = transform(before)
+        guard after != before else { return nil }
+        let beforeDict = try Self.jsonDict(before), afterDict = try Self.jsonDict(after)
+        var out = raw
+        for key in variantContractKeys {
+            let old = beforeDict[key], new = afterDict[key]
+            if let new, let old, NSDictionary(dictionary: [key: new]).isEqual(to: [key: old]) { continue }
+            if old == nil && new == nil { continue }
+            if let newMap = new as? [String: Any], key == "crossPostStatus" || key == "crossPostListingIds" {
+                // Per-platform maps merge, so a platform outside the contract survives.
+                out[key] = (raw[key] as? [String: Any] ?? [:]).merging(newMap) { _, fresh in fresh }
+                continue
+            }
+            out[key] = new // nil removes it (a flag the transform cleared)
+        }
+        return out
+    }
+
+    private static func jsonDict(_ variant: Variant) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(variant)
+        return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
 
     // MARK: Edits → API platforms

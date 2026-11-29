@@ -1788,6 +1788,14 @@ class UploadManager: ObservableObject {
         pendingWebPlatforms = []
         pendingWebJobItems = []
         pendingMercariSmartPricing = nil
+        // A product with sizes posts to Mercari as one listing per size (reads each
+        // Mercari job's product first, so the queue starts a moment later).
+        Task { @MainActor in
+            startPublishWebJobs(await Self.expandingMercariVariants(jobs), apiTriggers: apiTriggers, modelContext: modelContext)
+        }
+    }
+
+    private func startPublishWebJobs(_ jobs: [CrossPostJob], apiTriggers: [PendingAPITrigger], modelContext: ModelContext) {
         webAutofillQueue = jobs
         pendingAutofillJobsCount = jobs.count
         // Write the whole run to disk before any of it starts, so leaving the app

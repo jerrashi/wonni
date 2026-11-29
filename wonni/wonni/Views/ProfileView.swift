@@ -854,6 +854,12 @@ struct ProfileView: View {
     /// Hands jobs to UploadManager's shared web-autofill queue (pill/sheet presented
     /// globally by MainView) and refreshes this tab's listings once the queue drains.
     private func enqueueWebJobs(_ jobs: [CrossPostJob]) {
+        // A product with sizes posts to Mercari as one listing per size.
+        Task { @MainActor in enqueueExpandedWebJobs(await UploadManager.expandingMercariVariants(jobs)) }
+    }
+
+    private func enqueueExpandedWebJobs(_ jobs: [CrossPostJob]) {
+        guard !jobs.isEmpty else { return }
         uploadManager.webAutofillQueue.append(contentsOf: jobs)
         uploadManager.pendingAutofillJobsCount = uploadManager.webAutofillQueue.count
         // Durable record of the run, so leaving the app mid-queue can be resumed.
