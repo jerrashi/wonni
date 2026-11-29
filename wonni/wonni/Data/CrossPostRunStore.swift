@@ -52,6 +52,7 @@ struct PersistedCrossPostJob: Codable, Equatable, Identifiable {
     var facebookLocation: String?
     var suggestedFacebookCategory: String?
     var smartPricing: Bool?
+    var mercariSize: String?
     /// The attempt finished (posted, failed, or closed by the user) while the app was
     /// alive. False = never started, or cut off mid-attempt.
     var ended = false
@@ -198,7 +199,8 @@ extension PersistedCrossPostJob {
             variantId: job.variantId,
             facebookLocation: job.facebookLocation,
             suggestedFacebookCategory: job.suggestedFacebookCategory,
-            smartPricing: job.smartPricing
+            smartPricing: job.smartPricing,
+            mercariSize: job.mercariSize
         )
     }
 
@@ -224,6 +226,6 @@ extension PersistedCrossPostJob {
             facebookLocation: facebookLocation,
             suggestedFacebookCategory: suggestedFacebookCategory,
             smartPricing: smartPricing
-        )
+        ).withMercariSize(mercariSize)
     }
 }

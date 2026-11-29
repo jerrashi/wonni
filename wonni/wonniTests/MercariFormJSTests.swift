@@ -340,3 +340,75 @@ final class MercariListingControlJSTests: XCTestCase {
         XCTAssertEqual(clicked, "yes")
     }
 }
+
+/// MercariFormJS.selectSize against small stand-in forms.
+@MainActor
+final class MercariSizeJSTests: XCTestCase {
+    private var window: UIWindow!
+    private var webView: WKWebView!
+
+    override func setUp() async throws {
+        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        webView = WKWebView(frame: window.bounds)
+        window.rootViewController!.view.addSubview(webView)
+    }
+
+    override func tearDown() async throws {
+        webView.removeFromSuperview()
+        window.isHidden = true
+        webView = nil
+        window = nil
+    }
+
+    private func loadFixture(_ html: String) async throws {
+        webView.loadHTMLString(html, baseURL: URL(string: "https://www.mercari.com/sell/")!)
+        for _ in 0..<300 {
+            if let probe = try? await webView.callJS("return window.location.href + '|' + document.readyState;") as? String,
+               probe.contains("mercari.com"), probe.hasSuffix("complete") { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTFail("Fixture never finished loading")
+    }
+
+    // MARK: - Size (markup not captured from Mercari yet: these pin the three shapes the
+    // script handles, so a real capture can replace one without breaking the others)
+
+    private func sizeResult() async throws -> String {
+        try await webView.callJS(MercariFormJS.selectSize, args: ["size": "M"]) as? String ?? "nil"
+    }
+
+    func test_size_plainSelect_picksMedium() async throws {
+        try await loadFixture("""
+        <html><body><div class="Field"><label>Size</label>
+        <select id="s"><option value="">Select</option><option value="1">S</option><option value="2">Medium</option><option value="3">L</option></select>
+        </div></body></html>
+        """)
+        let result = try await sizeResult()
+        XCTAssertEqual(result, "selected:Medium")
+        let value = try await webView.callJS("return document.getElementById('s').value") as? String
+        XCTAssertEqual(value, "2")
+    }
+
+    func test_size_chips_clickTheExactOne() async throws {
+        try await loadFixture("""
+        <html><body><div data-testid="SizeSection"><button>XS</button><button>S</button><button onclick="window.picked='M'">M</button><button>XL</button></div></body></html>
+        """)
+        let result = try await sizeResult()
+        XCTAssertEqual(result, "selected:M")
+        let picked = try await webView.callJS("return window.picked || null") as? String
+        XCTAssertEqual(picked, "M")
+    }
+
+    func test_size_dropdown_opensAndPicks() async throws {
+        try await loadFixture("""
+        <html><body><div class="Field"><p>Size</p><button id="t" onclick="document.getElementById('l').hidden=false">Select size</button></div>
+        <ul id="l" hidden><li onclick="window.picked='S'">S (4-6)</li><li onclick="window.picked='M'">M (8-10)</li></ul></body></html>
+        """)
+        let result = try await sizeResult()
+        XCTAssertEqual(result, "selected:M (8-10)")
+        let picked = try await webView.callJS("return window.picked || null") as? String
+        XCTAssertEqual(picked, "M")
+    }
+}

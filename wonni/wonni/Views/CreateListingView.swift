@@ -1452,8 +1452,10 @@ struct CrossPostStatusView: View {
                 buyerPaysShipping: item.buyerPaysShipping,
                 condition: item.condition
             )
-            uploadManager.globalMercariJob = job
-            uploadManager.onMercariJobComplete = nil
+            // Through the queue, so a product with sizes posts one listing per size.
+            uploadManager.webAutofillQueue.append(job)
+            uploadManager.trackCrossPostJobs(web: [job])
+            uploadManager.checkAndStartNextWebJob(modelContext: modelContext)
         case "facebook":
             // Facebook requires a visible full-screen sheet.
             retryJob = CrossPostJob(

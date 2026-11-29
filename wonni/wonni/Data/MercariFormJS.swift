@@ -129,6 +129,119 @@ enum MercariFormJS {
     })();
     """#
 
+    // MARK: Size
+
+    /// Picks `size` (callJS arg) in the sell form's Size field. Mercari only renders the
+    /// field once a category that has sizes is chosen, so this waits for it. The markup
+    /// has NOT been captured yet (2026-11-29), so it looks for the field three ways: a
+    /// data-testid containing "Size", a <select> labelled Size, or a control next to a
+    /// "Size" label that opens a list. Results: `selected:<text>` | `already:<text>` |
+    /// `no-size-field` | `no-match:<options seen>` | `error:<msg>`. Never throws.
+    static let selectSize = #"""
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    async function waitFor(fn, timeout) {
+        var start = Date.now();
+        while (Date.now() - start < timeout) {
+            var r = null; try { r = fn(); } catch (e) {}
+            if (r) return r;
+            await sleep(250);
+        }
+        return null;
+    }
+    function realClick(el) {
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (type) {
+            el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+        });
+    }
+    function visible(el) { return !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length)); }
+    function text(el) { return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim(); }
+    var ALIASES = { xxs: ['2xs'], xs: ['extra small', 'x-small'], s: ['small'], m: ['medium', 'med'],
+        l: ['large'], xl: ['extra large', 'x-large', '1xl'], xxl: ['2xl', 'xx-large'], xxxl: ['3xl', 'xxx-large'],
+        '2xl': ['xxl'], '3xl': ['xxxl'], os: ['one size', 'onesize', 'free size'] };
+    function norm(s) { return String(s).toLowerCase().replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim(); }
+    var want = norm(size);
+    var wants = [want].concat(ALIASES[want] || []);
+    // Exact first ("M" or "Medium"), then an option that starts with it ("M (8-10)"),
+    // then one whose words include it ("Men's M").
+    function score(label) {
+        var t = norm(label);
+        if (!t) return 0;
+        for (var i = 0; i < wants.length; i++) if (t === wants[i]) return 3;
+        for (var j = 0; j < wants.length; j++) if (t.indexOf(wants[j] + ' ') === 0) return 2;
+        var words = t.split(/[^a-z0-9.\-]+/);
+        for (var k = 0; k < wants.length; k++) if (wants[k].indexOf(' ') < 0 && words.indexOf(wants[k]) >= 0) return 1;
+        return 0;
+    }
+    function best(els, labelOf) {
+        var top = null, topScore = 0;
+        els.forEach(function (el) { var s = score(labelOf(el)); if (s > topScore) { top = el; topScore = s; } });
+        return top;
+    }
+    function sizeLabelNode() {
+        var nodes = document.querySelectorAll('label, legend, h3, h4, p, span, div');
+        for (var i = 0; i < nodes.length; i++) {
+            var n = nodes[i];
+            if (n.children.length <= 1 && /^size\b/i.test(text(n)) && text(n).length < 20 && visible(n)) return n;
+        }
+        return null;
+    }
+    try {
+        var field = await waitFor(function () {
+            var byId = Array.from(document.querySelectorAll('[data-testid*="Size"]')).filter(function (el) {
+                return visible(el) && !/shipping|package|box|font/i.test(el.getAttribute('data-testid'));
+            });
+            if (byId.length) return byId[0];
+            var label = sizeLabelNode();
+            return label ? (label.closest('[class*="Field"], [class*="Section"], fieldset') || label.parentElement) : null;
+        }, 10000);
+        if (!field) return 'no-size-field';
+
+        // A plain <select>.
+        var select = field.tagName === 'SELECT' ? field : field.querySelector('select');
+        if (select) {
+            var opt = best(Array.from(select.options), function (o) { return o.textContent; });
+            if (!opt) return 'no-match:' + Array.from(select.options).map(function (o) { return text(o); }).join('|').slice(0, 200);
+            var setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+            setter.call(select, opt.value);
+            select.dispatchEvent(new Event('input', { bubbles: true }));
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            return 'selected:' + text(opt);
+        }
+
+        // Chips / radio buttons already on the page.
+        var inline = Array.from(field.querySelectorAll('button, label, [role="radio"], [role="option"]')).filter(visible);
+        var chip = best(inline, text);
+        if (chip && score(text(chip)) >= 2) {
+            if (chip.getAttribute('aria-checked') === 'true' || chip.getAttribute('aria-pressed') === 'true') return 'already:' + text(chip);
+            realClick(chip);
+            return 'selected:' + text(chip);
+        }
+
+        // A control that opens a list (dropdown or full-screen picker).
+        var trigger = field.querySelector('button, [role="button"], [role="combobox"], input') || field;
+        realClick(trigger);
+        var option = await waitFor(function () {
+            var opts = Array.from(document.querySelectorAll('[role="option"], [role="radio"], li, [data-testid*="SizeOption"], [data-testid*="Size-"] , button, label'))
+                .filter(function (el) { return visible(el) && text(el).length && text(el).length < 40 && !field.contains(el); });
+            return best(opts, text);
+        }, 5000);
+        if (!option) {
+            var seen = Array.from(document.querySelectorAll('[role="option"], li')).filter(visible).map(text).slice(0, 15);
+            return 'no-match:' + seen.join('|').slice(0, 200);
+        }
+        realClick(option);
+        await sleep(400);
+        // Some pickers need a Done / Save tap.
+        var done = Array.from(document.querySelectorAll('button')).filter(function (b) {
+            return visible(b) && /^(done|save|apply|select)$/i.test(text(b));
+        })[0];
+        if (done) realClick(done);
+        return 'selected:' + text(option);
+    } catch (e) {
+        return 'error:' + (e && e.message ? e.message : String(e));
+    }
+    """#
+
     /// True when a `disableSmartPricing` result means the form can be submitted.
     /// Shown after a $10+ listing posts with Smart Pricing still on although the seller
     /// wanted it off (the post goes ahead; this is the warning the user asked for).

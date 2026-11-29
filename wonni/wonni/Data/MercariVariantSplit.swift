@@ -24,6 +24,8 @@ enum MercariVariantSplit {
         let price: Double
         /// Storage paths for this variant's photos (shared + its own), nil = use the job's.
         let photoPaths: [String]?
+        /// The value of the variant's size option ("Size", "Sizes", "Shoe size"…), if any.
+        var size: String?
     }
 
     /// The listings to post for `product`, or nil when it posts as one listing (no
@@ -52,9 +54,15 @@ enum MercariVariantSplit {
             let title = String((suffix.isEmpty ? baseTitle : "\(baseTitle) - \(suffix)").prefix(80))
             let price = number(variant["price"]).flatMap { $0 > 0 ? $0 : nil } ?? basePrice
             out.append(Target(variantId: id, title: title, price: price,
-                              photoPaths: photoPaths(values: values, assets: assets, pathFromURL: pathFromURL)))
+                              photoPaths: photoPaths(values: values, assets: assets, pathFromURL: pathFromURL),
+                              size: sizeValue(values)))
         }
         return out
+    }
+
+    /// The size option's value: an option whose name says "size".
+    static func sizeValue(_ values: [String: String]) -> String? {
+        values.first { $0.key.lowercased().contains("size") }?.value
     }
 
     /// A variant already posted (or being posted) to Mercari is never posted again.
@@ -118,7 +126,14 @@ extension CrossPostJob {
             variantProductId: productId,
             variantId: target.variantId,
             smartPricing: smartPricing
-        )
+        ).withMercariSize(target.size)
+    }
+
+    /// A copy with `mercariSize` set (it is not an init parameter).
+    func withMercariSize(_ size: String?) -> CrossPostJob {
+        var job = self
+        job.mercariSize = size
+        return job
     }
 }
 

@@ -68,6 +68,9 @@ struct CrossPostJob: Identifiable {
     /// set one, else the Post menu's toggle. Nil = the account setting decides
     /// (`MercariFormJS.resolveSmartPricing`).
     var smartPricing: Bool?
+    /// Mercari only: the size to pick in the sell form's Size field (a per-size listing
+    /// from MercariVariantSplit). Nil = leave Size alone.
+    var mercariSize: String?
 
     /// The city from the user's Selling Settings default location (the same source eBay/
     /// Etsy shipping already uses — `SellingSettingsRepository`), or nil if unset. Every
@@ -267,6 +270,8 @@ class MercariPostingState: NSObject, ObservableObject, WKNavigationDelegate {
     /// switched off. The listing still posts; the flag drives the post-listing warning
     /// (task detail, `listings/{id}.mercariSmartPricingOn`, the Mercari row highlight).
     @Published var smartPricingLeftOn = false
+    /// Size to pick (set from the job before autofill starts). Nil = skip the Size step.
+    var sizeToSelect: String?
     /// True once the List button is enabled (all required fields are filled).
     @Published var isListingComplete: Bool = false
     /// Mercari item ID extracted from the post-success URL (e.g. "m1234567890").
@@ -495,6 +500,12 @@ class MercariPostingState: NSObject, ObservableObject, WKNavigationDelegate {
 
         if hasDetectedSuccess { return }  // posted mid-autofill; stop touching the page
         let _ = await selectShippingPayer(buyerPays: buyerPaysShipping)
+
+        if hasDetectedSuccess { return }  // posted mid-autofill; stop touching the page
+        if let size = sizeToSelect {
+            injectionStep = "Selecting size…"
+            print("[MercariPostingState] Size resume: \(await selectSize(size))")
+        }
 
         // Last step before List: shipping re-renders the pricing section, so this is the
         // only place the Smart Pricing state is trustworthy.
@@ -855,6 +866,14 @@ class MercariPostingState: NSObject, ObservableObject, WKNavigationDelegate {
         // wouldn't catch is a photo-upload error, so that's the sole hold — and it's re-checked,
         // because Mercari shows a transient "Something wrong happened" that resolves on upload retry.
         //
+        // 5c. Size — Mercari only shows the Size field once title, price and category are
+        //     set, so it is one of the last steps (user, 2026-11-29).
+        if hasDetectedSuccess { return }  // posted mid-autofill; stop touching the page
+        if let size = sizeToSelect {
+            injectionStep = "Selecting size…"
+            print("[MercariPostingState] Size: \(await selectSize(size))")
+        }
+
         // 6. Smart Pricing — LAST, after shipping (which re-renders the pricing section). Under
         //    $10 a still-on toggle makes Mercari reject the listing, so that case holds submit.
         if hasDetectedSuccess { return }  // posted mid-autofill; stop touching the page
@@ -1185,6 +1204,12 @@ class MercariPostingState: NSObject, ObservableObject, WKNavigationDelegate {
     /// - Tier 1: Use the first chip from Mercari's server-suggested brand list.
     /// - Tier 2: Type the AI-suggested brand into the search field and select the top match.
     /// - Tier 3: Select "No brand / Not sure".
+    /// Picks `size` in the sell form's Size field (MercariFormJS.selectSize). Never blocks
+    /// submit: Mercari's List button stays disabled if Size is required and still empty.
+    private func selectSize(_ size: String) async -> String {
+        (try? await webView.callJS(MercariFormJS.selectSize, args: ["size": size])) as? String ?? "error"
+    }
+
     private func selectBrand(suggestedBrand: String?) async -> String {
         let js = """
         function waitFor(fn, timeout, interval) {
@@ -2451,6 +2476,7 @@ struct MercariAutoPosterView: View {
             keepSmartPricing: job.smartPricing ?? keepSmartPricing
         )
 
+        state.sizeToSelect = job.mercariSize
         await state.injectFields(
             title: job.title,
             description: job.description,
@@ -2512,6 +2538,7 @@ struct MercariAutoPosterView: View {
             keepSmartPricing: job.smartPricing ?? keepSmartPricing
         )
 
+        state.sizeToSelect = job.mercariSize
         await state.resumeInjection(
             title: job.title,
             description: job.description,

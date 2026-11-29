@@ -1903,6 +1903,11 @@ class UploadManager: ObservableObject {
     /// kept alive so the jobs could read their photos, and hands off to CrossPostStatusView.
     /// Called from MainView (both on Mercari pill completion and Facebook sheet dismissal),
     /// so the queue keeps advancing even if Review & Publish has already been dismissed.
+    /// Mercari jobs already checked for sizes (a job that stays one listing keeps its id).
+    private var splitCheckedJobIDs: Set<UUID> = []
+    /// True while a Mercari job's product is being read for sizes; the queue waits.
+    private var isSplittingMercariJob = false
+
     func checkAndStartNextWebJob(modelContext: ModelContext) {
         guard activeAutofillJob == nil, globalMercariJob == nil else { return }
         // The visible-sheet job (Facebook) that was up has been dismissed: its attempt is over.
@@ -1910,9 +1915,29 @@ class UploadManager: ObservableObject {
             presentedAutofillJobID = nil
             markCrossPostEnded { $0.id == finished }
         }
+        guard !isSplittingMercariJob else { return }
         if !webAutofillQueue.isEmpty {
             let nextJob = webAutofillQueue.removeFirst()
             pendingAutofillJobsCount = webAutofillQueue.count + 1
+            // Every Mercari job passes here, whichever screen queued it: a product with
+            // sizes becomes one job per size before anything posts (MercariVariantSplit).
+            if nextJob.platform == "mercari", nextJob.variantId == nil, !splitCheckedJobIDs.contains(nextJob.id) {
+                splitCheckedJobIDs.insert(nextJob.id)
+                isSplittingMercariJob = true
+                Task { @MainActor [weak self] in
+                    let expanded = await Self.expandingMercariVariants([nextJob])
+                    guard let self else { return }
+                    if expanded.map(\.id) != [nextJob.id] {
+                        self.markCrossPostEnded { $0.id == nextJob.id }
+                        self.trackCrossPostJobs(web: expanded)
+                    }
+                    self.webAutofillQueue.insert(contentsOf: expanded, at: 0)
+                    self.pendingAutofillJobsCount = self.webAutofillQueue.count
+                    self.isSplittingMercariJob = false
+                    self.checkAndStartNextWebJob(modelContext: modelContext)
+                }
+                return
+            }
             if nextJob.platform == "mercari" {
                 // Mercari runs headlessly — folded into the one global AppTaskQueue pill
                 // (Q1/Q2) instead of its own separate pill. Tapping it requests the
