@@ -204,3 +204,29 @@ final class ListingEditProductPatchTests: XCTestCase {
         XCTAssertEqual(patch["images"] as? [String], [])
     }
 }
+
+/// iOS photo writes keep `imageAssets` + `listingImages` in step with `images`
+/// (the eBay push read a stale Weverse `imageAssets` and posted deleted photos).
+final class ProductPhotoFieldsTests: XCTestCase {
+    func testKeptPhotoKeepsItsAssetAndNewPhotoGetsWebShape() {
+        let kept: [String: Any] = ["id": "w3", "url": "https://x/3.png", "kind": "detail",
+                                   "variantTags": [["optionName": "Member", "value": "Jin"]]]
+        let dropped: [String: Any] = ["id": "w0", "url": "https://x/0.png", "kind": "thumbnail"]
+        let fields = ProductRepository.photoFields(images: ["https://x/new.jpg", "https://x/3.png"],
+                                                   existingAssets: [dropped, kept])
+        let assets = fields["imageAssets"] as? [[String: Any]] ?? []
+        XCTAssertEqual(assets.map { $0["url"] as? String }, ["https://x/new.jpg", "https://x/3.png"])
+        XCTAssertEqual(assets[0]["kind"] as? String, "catalog")
+        XCTAssertEqual(assets[0]["id"] as? String, "https://x/new.jpg-0")
+        XCTAssertEqual(assets[1]["id"] as? String, "w3")
+        XCTAssertEqual((assets[1]["variantTags"] as? [[String: String]])?.first?["value"], "Jin")
+        XCTAssertEqual(fields["listingImages"] as? [String], ["https://x/new.jpg", "https://x/3.png"])
+    }
+
+    func testDuplicateUrlsEachGetTheirOwnAsset() {
+        let a: [String: Any] = ["id": "a", "url": "u"]
+        let fields = ProductRepository.photoFields(images: ["u", "u"], existingAssets: [a])
+        let ids = (fields["imageAssets"] as? [[String: Any]] ?? []).map { $0["id"] as? String }
+        XCTAssertEqual(ids, ["a", "u-1"])
+    }
+}

@@ -108,8 +108,35 @@ class ProductRepository: ObservableObject {
     /// overwriting — safe to call repeatedly as a draft is edited, regardless of
     /// whether the doc already exists.
     func syncProduct(productId: String, data: [String: Any]) async throws {
+        var data = data
+        // A photo write must keep the three photo fields in step, like web's saveMedia.
+        // Every reader (web, eBay/Etsy/TikTok pushes) prefers listingImages, then
+        // imageAssets, over images — so an iOS edit that wrote only `images` left a
+        // web/Weverse-imported product posting its OLD photos (eBay showed broken
+        // images once the replaced files were deleted, 2026-11-30).
+        if let images = data["images"] as? [String], data["imageAssets"] == nil {
+            let existing = (try? await fetchProduct(productId: productId))?["imageAssets"] as? [Any] ?? []
+            data.merge(Self.photoFields(images: images, existingAssets: existing)) { _, new in new }
+        }
         try await db.collection(productsCollection).document(productId)
             .setData(data, merge: true)
+    }
+
+    /// `imageAssets` + `listingImages` for a new `images` list. A photo that stays keeps
+    /// its asset (id, kind, size, sourceUrl, variantTags); a new one gets web's
+    /// `buildImagePayload` shape. Pure, so it is unit-tested.
+    static func photoFields(images: [String], existingAssets: [Any]) -> [String: Any] {
+        var unused = existingAssets.compactMap { $0 as? [String: Any] }
+        let assets: [[String: Any]] = images.enumerated().map { index, url in
+            if let i = unused.firstIndex(where: { ($0["url"] as? String) == url }) {
+                return unused.remove(at: i)
+            }
+            return [
+                "id": "\(url)-\(index)", "url": url, "sourceUrl": url,
+                "width": NSNull(), "height": NSNull(), "kind": "catalog", "variantTags": [Any](),
+            ]
+        }
+        return ["imageAssets": assets, "listingImages": images]
     }
 
     /// Raw-dictionary fetch — `products` docs carry wonni_dropship's own schema, and no
