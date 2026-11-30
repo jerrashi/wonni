@@ -133,7 +133,7 @@ class ProductRepository: ObservableObject {
             }
             return [
                 "id": "\(url)-\(index)", "url": url, "sourceUrl": url,
-                "width": NSNull(), "height": NSNull(), "kind": "catalog", "variantTags": [Any](),
+                "width": NSNull(), "height": NSNull(), "kind": "catalog", "variantTags": [Any]()
             ]
         }
         return ["imageAssets": assets, "listingImages": images]
