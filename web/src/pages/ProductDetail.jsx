@@ -17,6 +17,7 @@ import { SplitListingChip, PostJobChip } from "../components/ListingChips";
 import { resolveListingPrice, variantPrice, suggestedListingPrice, productCost } from "../lib/pricing";
 import { deleteProductEverywhere, isLiveOnMercari, platformNoteFor } from "../lib/deleteProduct";
 import { extensionError } from "../lib/extensionError";
+import { gridBoxes, moveFrame, resizeFrame, frameHit, FULL_FRAME } from "../lib/gridSplit";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -865,6 +866,8 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
   const [splitMethod, setSplitMethod] = useState("custom"); // "custom" | "grid" | "horizontal"
   const [gridRows, setGridRows] = useState(3);
   const [gridCols, setGridCols] = useState(3);
+  // Grid: the area the grid covers; dragged and resized as one (lib/gridSplit.js).
+  const [gridFrame, setGridFrame] = useState(FULL_FRAME);
   const [boxes, setBoxes] = useState([]);
   const [horizontalCutPcts, setHorizontalCutPcts] = useState([]);
   const [selectedLineIndex, setSelectedLineIndex] = useState(null);
@@ -898,28 +901,8 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedBoxId, selectedLineIndex, splitMethod]);
 
-  function generateGridBoxes(r, c) {
-    const rows = Math.max(1, parseInt(r, 10) || 1);
-    const cols = Math.max(1, parseInt(c, 10) || 1);
-    const newBoxes = [];
-    const cellW = Math.floor(1000 / cols);
-    const cellH = Math.floor(1000 / rows);
-
-    let count = 1;
-    for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < cols; j++) {
-        const ymin = i * cellH;
-        const xmin = j * cellW;
-        const ymax = i === rows - 1 ? 1000 : (i + 1) * cellH;
-        const xmax = j === cols - 1 ? 1000 : (j + 1) * cellW;
-        newBoxes.push({
-          id: `box-${i}-${j}-${Date.now()}`,
-          label: `Item #${count++}`,
-          box: [ymin, xmin, ymax, xmax],
-        });
-      }
-    }
-    setBoxes(newBoxes);
+  function generateGridBoxes(r, c, frame = gridFrame) {
+    setBoxes(gridBoxes(r, c, frame));
     setSelectedBoxId(null);
   }
 
@@ -1069,6 +1052,25 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
           }
         });
 
+        if (splitMethod === "grid") {
+          // One frame around the whole grid: drag inside to move, a corner to resize.
+          const [fy0, fx0, fy1, fx1] = gridFrame;
+          const gx = (fx0 / 1000) * w, gy = (fy0 / 1000) * h;
+          const gw = ((fx1 - fx0) / 1000) * w, gh = ((fy1 - fy0) / 1000) * h;
+          ctx.strokeStyle = "#4f46e5";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(gx, gy, gw, gh);
+          [[gx, gy], [gx + gw, gy], [gx, gy + gh], [gx + gw, gy + gh]].forEach(([hx, hy]) => {
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = "#4f46e5";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+        }
+
         if (drawingBox) {
           const drawX = Math.min(drawingBox.startX, drawingBox.currentX);
           const drawY = Math.min(drawingBox.startY, drawingBox.currentY);
@@ -1100,7 +1102,7 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
 
     img.crossOrigin = "anonymous";
     img.src = corsImageUrl(image.url);
-  }, [image.url, boxes, horizontalCutPcts, splitMethod, selectedBoxId, drawingBox]);
+  }, [image.url, boxes, horizontalCutPcts, splitMethod, selectedBoxId, drawingBox, gridFrame]);
 
   function getCanvasCoords(e) {
     const canvas = canvasRef.current;
@@ -1179,6 +1181,13 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
       return;
     }
 
+    if (splitMethod === "grid") {
+      // Cells never move on their own; the whole grid does.
+      const handle = frameHit(gridFrame, x, y, w, h, Math.max(16, w / 50));
+      if (handle) setDragState({ type: "grid", handle, startX: x, startY: y, startFrame: gridFrame });
+      return;
+    }
+
     const activeBox = selectedBoxId ? boxes.find((b) => b.id === selectedBoxId) : null;
     if (activeBox) {
       const activeHit = testBoxHit(activeBox, x, y, w, h, true);
@@ -1246,6 +1255,17 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
 
     const dx = x - dragState.startX;
     const dy = y - dragState.startY;
+
+    if (dragState.type === "grid") {
+      const du = (dx / w) * 1000;
+      const dv = (dy / h) * 1000;
+      const next = dragState.handle === "move"
+        ? moveFrame(dragState.startFrame, du, dv)
+        : resizeFrame(dragState.startFrame, dragState.handle, du, dv);
+      setGridFrame(next);
+      setBoxes(gridBoxes(gridRows, gridCols, next));
+      return;
+    }
 
     const [startYmin, startXmin, startYmax, startXmax] = dragState.startBox;
 
@@ -1364,7 +1384,7 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
           </button>
         </div>
 
-        {splitMethod !== "horizontal" && (
+        {splitMethod === "custom" && (
           <div style={{ display: "flex", gap: 6 }}>
             <button className="btn btn-ghost" style={{ fontSize: 11, padding: "3px 8px" }} onClick={addBox}>
               + Add Box
@@ -1412,6 +1432,16 @@ function SplitEditor({ image, productId, onSave, onCancel, saving }) {
               }}
             />
             <span>cols</span>
+            <span style={{ color: "var(--text-secondary)" }}>Drag the grid to move it, a corner to resize.</span>
+            {gridFrame.join() !== FULL_FRAME.join() && (
+              <button
+                className="btn btn-ghost"
+                style={{ fontSize: 11, padding: "3px 8px" }}
+                onClick={() => { setGridFrame(FULL_FRAME); generateGridBoxes(gridRows, gridCols, FULL_FRAME); }}
+              >
+                Whole photo
+              </button>
+            )}
           </div>
         )}
 

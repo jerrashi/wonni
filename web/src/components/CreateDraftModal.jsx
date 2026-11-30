@@ -3,6 +3,7 @@ import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { db, auth, callFunction, uploadFileToStorage } from "../firebase";
 import { corsImageUrl } from "../lib/media";
+import { gridBoxes, moveFrame, resizeFrame, frameHit, FULL_FRAME } from "../lib/gridSplit";
 
 // Helper to convert a File object to Data URL
 function fileToDataUrl(file) {
@@ -53,6 +54,8 @@ export default function CreateDraftModal({ onClose, onCreated }) {
   const [splitMethod, setSplitMethod] = useState("custom"); // "custom" | "grid" | "horizontal"
   const [gridRows, setGridRows] = useState(3);
   const [gridCols, setGridCols] = useState(3);
+  // Grid: the area the grid covers; dragged and resized as one (lib/gridSplit.js).
+  const [gridFrame, setGridFrame] = useState(FULL_FRAME);
   const [horizontalCutPcts, setHorizontalCutPcts] = useState([]); // Percentages 0..100
   const [selectedLineIndex, setSelectedLineIndex] = useState(null);
   const [evenSliceCount, setEvenSliceCount] = useState(2);
@@ -137,30 +140,11 @@ export default function CreateDraftModal({ onClose, onCreated }) {
   }
 
   // ── Split Grid Generator ─────────────────────────────────────────────────────
-  function generateGridBoxes(rows = gridRows, cols = gridCols) {
+  function generateGridBoxes(rows = gridRows, cols = gridCols, frame = gridFrame) {
     const r = Math.max(1, Math.min(10, parseInt(rows) || 1));
     const c = Math.max(1, Math.min(10, parseInt(cols) || 1));
-    const rowH = 1000 / r;
-    const colW = 1000 / c;
-    const newBoxes = [];
-    let count = 1;
-
-    for (let i = 0; i < r; i++) {
-      for (let j = 0; j < c; j++) {
-        const ymin = Math.round(i * rowH);
-        const ymax = Math.round((i + 1) * rowH);
-        const xmin = Math.round(j * colW);
-        const xmax = Math.round((j + 1) * colW);
-        const id = `box-${count}`;
-        newBoxes.push({
-          id,
-          label: `Item #${count}`,
-          box: [ymin, xmin, ymax, xmax],
-        });
-        count++;
-      }
-    }
-    setBoxes(newBoxes);
+    setBoxes(gridBoxes(r, c, frame));
+    setSelectedBoxId(null);
   }
 
   // Generate boxes on mode switch or initial grid load
@@ -277,7 +261,7 @@ export default function CreateDraftModal({ onClose, onCreated }) {
     return () => {
       isCancelled = true;
     };
-  }, [mode, activePhotoUrl, boxes, horizontalCutPcts, splitMethod, selectedBoxId, selectedLineIndex, drawingBox]);
+  }, [mode, activePhotoUrl, boxes, horizontalCutPcts, splitMethod, selectedBoxId, selectedLineIndex, drawingBox, gridFrame]);
 
   function drawCanvasContent(ctx, canvas, img, boxList, cutPcts, currentMethod, activeBoxId) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -385,6 +369,25 @@ export default function CreateDraftModal({ onClose, onCreated }) {
         }
       });
 
+      if (splitMethod === "grid") {
+        // One frame around the whole grid: drag inside to move, a corner to resize.
+        const [fy0, fx0, fy1, fx1] = gridFrame;
+        const gx = (fx0 / 1000) * w, gy = (fy0 / 1000) * h;
+        const gw = ((fx1 - fx0) / 1000) * w, gh = ((fy1 - fy0) / 1000) * h;
+        ctx.strokeStyle = "#4f46e5";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(gx, gy, gw, gh);
+        [[gx, gy], [gx + gw, gy], [gx, gy + gh], [gx + gw, gy + gh]].forEach(([hx, hy]) => {
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = "#4f46e5";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+      }
+
       // Render live drawing box rectangle
       if (drawingBox) {
         const drawX = Math.min(drawingBox.startX, drawingBox.currentX);
@@ -490,6 +493,13 @@ export default function CreateDraftModal({ onClose, onCreated }) {
       return;
     }
 
+    if (splitMethod === "grid") {
+      // Cells never move on their own; the whole grid does.
+      const handle = frameHit(gridFrame, x, y, w, h, Math.max(16, w / 50));
+      if (handle) setDragState({ type: "grid", handle, startX: x, startY: y, startFrame: gridFrame });
+      return;
+    }
+
     // STEP 1: PRIORITIZE CURRENTLY SELECTED BOX if present
     const activeBox = selectedBoxId ? boxes.find((b) => b.id === selectedBoxId) : null;
     if (activeBox) {
@@ -559,6 +569,15 @@ export default function CreateDraftModal({ onClose, onCreated }) {
 
     const dxNorm = ((x - dragState.startX) / w) * 1000;
     const dyNorm = ((y - dragState.startY) / h) * 1000;
+
+    if (dragState.type === "grid") {
+      const next = dragState.handle === "move"
+        ? moveFrame(dragState.startFrame, dxNorm, dyNorm)
+        : resizeFrame(dragState.startFrame, dragState.handle, dxNorm, dyNorm);
+      setGridFrame(next);
+      generateGridBoxes(gridRows, gridCols, next);
+      return;
+    }
 
     const [ymin, xmin, ymax, xmax] = dragState.startBox;
     let nyMin = ymin,
@@ -1205,7 +1224,7 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                   </button>
                 </div>
 
-                {splitMethod !== "horizontal" && (
+                {splitMethod === "custom" && (
                   <div style={{ display: "flex", gap: 6 }}>
                     <button
                       className="btn btn-ghost"
@@ -1257,6 +1276,16 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                       }}
                     />
                     <span>cols</span>
+                    <span style={{ color: "var(--text-secondary)" }}>Drag the grid to move it, a corner to resize.</span>
+                    {gridFrame.join() !== FULL_FRAME.join() && (
+                      <button
+                        className="btn btn-ghost"
+                        style={{ fontSize: 11, padding: "3px 8px" }}
+                        onClick={() => { setGridFrame(FULL_FRAME); generateGridBoxes(gridRows, gridCols, FULL_FRAME); }}
+                      >
+                        Whole photo
+                      </button>
+                    )}
                   </div>
                 )}
 
