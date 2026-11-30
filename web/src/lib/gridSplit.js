@@ -69,3 +69,38 @@ export function frameHit(frame, x, y, canvasW, canvasH, tolerancePx = 16) {
   if (x >= left && x <= right && y >= top && y <= bottom) return "move";
   return null;
 }
+
+// ── Several grids (Duplicate grid, 2026-11-30, mock
+// https://claude.ai/artifact/YK9C2cndEmMvc23XccoUrZ: two photocard sheets in one photo).
+// A grid is { frame, rows, cols }; the steppers and Delete act on the selected one.
+
+/** Every grid's cells in grid order, labelled "Item #1"… across all of them. */
+export function gridsBoxes(grids) {
+  const out = [];
+  grids.forEach((g, gi) => {
+    for (const cell of gridBoxes(g.rows, g.cols, g.frame, `grid${gi}`)) {
+      out.push({ ...cell, label: `Item #${out.length + 1}` });
+    }
+  });
+  return out;
+}
+
+/** Where a copy of `frame` goes: beside it on the right, else below, else left, else
+ *  above (small gap); if none fits, nudged down-right inside the image. Same rule as
+ *  iOS PhotoToolsGeometry.duplicated. */
+export function duplicateFrame(frame) {
+  const [ymin, xmin, ymax, xmax] = frame;
+  const h = ymax - ymin;
+  const w = xmax - xmin;
+  const gap = 20;
+  const candidates = [
+    [ymin, xmax + gap],
+    [ymax + gap, xmin],
+    [ymin, xmin - gap - w],
+    [ymin - gap - h, xmin],
+  ];
+  for (const [y, x] of candidates) {
+    if (y >= 0 && x >= 0 && y + h <= 1000 && x + w <= 1000) return [y, x, y + h, x + w];
+  }
+  return moveFrame(frame, 50, 50);
+}

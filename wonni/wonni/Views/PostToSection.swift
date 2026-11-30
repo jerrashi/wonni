@@ -17,7 +17,8 @@
 import SwiftUI
 
 struct PostToChip: Equatable {
-    enum Tint: Equatable { case live, busy, warning }
+    /// live = green; partial = yellow (some sizes posted, not all); busy / warning = orange.
+    enum Tint: Equatable { case live, partial, busy, warning }
     let text: String
     let tint: Tint
 }
@@ -114,6 +115,7 @@ struct PostToSection: View {
     private func chipView(_ chip: PostToChip) -> some View {
         let color: Color = switch chip.tint {
         case .live: .green
+        case .partial: .yellow
         case .busy: .orange
         case .warning: .orange
         }
@@ -191,7 +193,9 @@ struct PostToSection: View {
                 circleButton("pencil", label: "Edit Mercari ID") { startEditing(key, current: mercariId) }
                 circleButton("minus", label: "Unlink Mercari ID", tint: .red) { unlinkKey = key }
             } else {
-                Text("No ID").font(.subheadline).foregroundStyle(.secondary)
+                // Blank on purpose: unposted sizes stand out at a glance (user, 2026-11-30).
+                Text("—").font(.subheadline).foregroundStyle(.tertiary)
+                    .accessibilityLabel("Not on Mercari")
                 Spacer()
                 circleButton("plus", label: "Add Mercari ID") { startEditing(key, current: "") }
             }

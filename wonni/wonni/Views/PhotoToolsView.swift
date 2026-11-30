@@ -39,6 +39,33 @@ enum PhotoToolsGeometry {
         }
     }
 
+    /// Split › Grid: one grid. A photo can carry several (Duplicate grid, 2026-11-30, mock
+    /// https://claude.ai/artifact/YK9C2cndEmMvc23XccoUrZ: two photocard sheets in one photo).
+    struct GridSpec: Equatable {
+        var frame: CGRect
+        var rows: Int
+        var cols: Int
+    }
+
+    /// Every grid's cells, grid by grid, each row-major.
+    static func cells(_ grids: [GridSpec]) -> [CGRect] {
+        grids.flatMap { grid(rows: $0.rows, cols: $0.cols, in: $0.frame) }
+    }
+
+    /// Where a copy of `rect` goes: beside it on the right, else below, else left, else
+    /// above, with a small gap; if none fits, nudged down-right inside the image.
+    static func duplicated(_ rect: CGRect) -> CGRect {
+        let gap: CGFloat = 0.02
+        let candidates = [
+            rect.offsetBy(dx: rect.width + gap, dy: 0),
+            rect.offsetBy(dx: 0, dy: rect.height + gap),
+            rect.offsetBy(dx: -(rect.width + gap), dy: 0),
+            rect.offsetBy(dx: 0, dy: -(rect.height + gap))
+        ]
+        if let fits = candidates.first(where: { full.contains($0) }) { return fits }
+        return clamp(rect.offsetBy(dx: 0.05, dy: 0.05))
+    }
+
     static func rows(_ count: Int) -> [CGRect] { grid(rows: count, cols: 1) }
 
     /// Inner cut positions (0–1) that split one axis into `pieces` equal parts.
@@ -169,16 +196,21 @@ struct PhotoToolsView: View {
     @State private var boxes: [CGRect] = []
     @State private var labels: [String] = []
     @State private var splitKind: SplitKind = .grid
+    /// Split › Rows: how many pieces.
     @State private var gridRows = 2
-    @State private var gridCols = 2
     /// Split › Grid / Rows: where the cut lines are (0–1). In Rows a line can be dragged;
     /// the stepper resets them to even spacing (user, 2026-11-26: rows couldn't be moved).
     @State private var rowCuts: [CGFloat] = []
     @State private var colCuts: [CGFloat] = []
     @State private var cutDragStart: CGFloat?
-    /// Split › Grid: the area the grid covers; moved and resized like the crop box.
-    @State private var gridFrame = PhotoToolsGeometry.full
+    /// Split › Grid: the grids on this photo, each moved and resized like the crop box;
+    /// the steppers and Delete act on `selectedGrid`.
+    @State private var grids = [PhotoToolsView.defaultGrid]
+    @State private var selectedGrid = 0
     @State private var gridFrameDragStart: CGRect?
+    /// Split › Boxes: the box Duplicate / Delete act on (tap a box to select it).
+    @State private var selectedBox: Int?
+    private static let defaultGrid = PhotoToolsGeometry.GridSpec(frame: PhotoToolsGeometry.full, rows: 2, cols: 2)
     @State private var cropShape: CropShape = .free
     @State private var drawing: CGRect?
     @State private var isWorking = false
@@ -304,13 +336,18 @@ struct PhotoToolsView: View {
     @ViewBuilder
     private func boxView(_ i: Int, fit: CGRect) -> some View {
         let rect = boxes[i]
-        let color: Color = mode == .crop ? .white : .orange
+        let isSelectedBox = mode == .split && splitKind == .boxes && selectedBox == i
+        let color: Color = mode == .crop || isSelectedBox ? .white : .orange
         let label = mode == .identify ? (i < labels.count ? labels[i] : nil) : (mode == .split && splitKind == .boxes ? "\(i + 1)" : nil)
         boxShape(rect, fit: fit, label: label, color: color)
             .gesture(boxesEditable ? moveGesture(i, fit: fit) : nil)
             .onTapGesture {
-                // Tap a box to remove it (Split › Boxes and Identify).
-                guard mode == .identify || (mode == .split && splitKind == .boxes) else { return }
+                // Split › Boxes: tap selects (Duplicate / Delete below). Identify: tap removes.
+                if mode == .split && splitKind == .boxes {
+                    selectedBox = i
+                    return
+                }
+                guard mode == .identify else { return }
                 boxes.remove(at: i)
                 if i < labels.count { labels.remove(at: i) }
             }
@@ -344,6 +381,7 @@ struct PhotoToolsView: View {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
                 guard i < boxes.count else { return }
+                if mode == .split && splitKind == .boxes { selectedBox = i }
                 if dragStart == nil { dragStart = boxes[i] }
                 guard let start = dragStart else { return }
                 boxes[i] = PhotoToolsGeometry.clamp(start.offsetBy(dx: value.translation.width / fit.width, dy: value.translation.height / fit.height))
@@ -373,7 +411,10 @@ struct PhotoToolsView: View {
                 drawing = CGRect(x: min(from.x, end.x), y: min(from.y, end.y), width: abs(end.x - from.x), height: abs(end.y - from.y))
             }
             .onEnded { _ in
-                if let rect = drawing, rect.width > 0.03, rect.height > 0.03 { boxes.append(PhotoToolsGeometry.clamp(rect)) }
+                if let rect = drawing, rect.width > 0.03, rect.height > 0.03 {
+                    boxes.append(PhotoToolsGeometry.clamp(rect))
+                    selectedBox = boxes.count - 1
+                }
                 drawing = nil
             }
     }
@@ -403,17 +444,19 @@ struct PhotoToolsView: View {
                     .onChange(of: splitKind) { _, _ in layoutSplit() }
                     HStack {
                         switch splitKind {
-                        case .boxes: Text("Drag to draw a box. Tap a box to remove it.")
+                        case .boxes:
+                            Text("Drag to draw a box. Tap one to select it.")
                         case .grid:
-                            Stepper("Rows \(gridRows)", value: $gridRows, in: 1...6).onChange(of: gridRows) { _, _ in layoutSplit() }
-                            Stepper("Cols \(gridCols)", value: $gridCols, in: 1...6).onChange(of: gridCols) { _, _ in layoutSplit() }
+                            Stepper("Rows \(currentGrid.rows)", value: gridValue(\.rows), in: 1...6)
+                            Stepper("Cols \(currentGrid.cols)", value: gridValue(\.cols), in: 1...6)
                         case .rows:
                             Stepper("Pieces \(gridRows)", value: $gridRows, in: 2...8).onChange(of: gridRows) { _, _ in layoutSplit() }
                         }
                     }
                     .font(.footnote)
+                    if splitKind != .rows { duplicateRow }
                     Text(splitKind == .rows ? "Drag the lines to move the cuts. Replaces this photo with \(boxes.count)"
-                         : splitKind == .grid ? "Drag the grid to move it, the corner to resize. Replaces this photo with \(boxes.count)"
+                         : splitKind == .grid ? "Drag a grid to move it, the corner to resize. Replaces this photo with \(boxes.count)"
                          : "Replaces this photo with \(boxes.count)")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -476,7 +519,13 @@ struct PhotoToolsView: View {
         labels = []
         switch newMode {
         case .crop: boxes = [CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)]; cropShape = .free
-        case .split: splitKind = .grid; gridRows = 2; gridCols = 2; gridFrame = PhotoToolsGeometry.full; layoutSplit()
+        case .split:
+            splitKind = .grid
+            gridRows = 2
+            grids = [Self.defaultGrid]
+            selectedGrid = 0
+            selectedBox = nil
+            layoutSplit()
         case .identify: boxes = []; identify()
         case .menu: boxes = []
         }
@@ -486,11 +535,13 @@ struct PhotoToolsView: View {
 
     private func layoutSplit() {
         switch splitKind {
-        case .boxes: boxes = []
+        case .boxes:
+            boxes = []
+            selectedBox = nil
         case .grid:
             rowCuts = []
             colCuts = []
-            boxes = PhotoToolsGeometry.grid(rows: gridRows, cols: gridCols, in: gridFrame)
+            boxes = PhotoToolsGeometry.cells(grids)
         case .rows:
             if gridRows < 2 { gridRows = 2 }
             rowCuts = PhotoToolsGeometry.evenCuts(gridRows)
@@ -506,35 +557,106 @@ struct PhotoToolsView: View {
 
     // MARK: Grid frame
 
-    /// Split › Grid: drag inside to move the whole grid, the corner dot to resize it.
+    /// Split › Grid: each grid's frame. Drag inside to move it, the corner dot to resize
+    /// it; a tap or a drag selects it (blue).
     @ViewBuilder
     private func gridFrameHandles(fit: CGRect) -> some View {
-        let frame = onScreen(gridFrame, fit: fit)
-        Rectangle().strokeBorder(Color.white, lineWidth: 2)
-            .background(Color.white.opacity(0.001))
-            .frame(width: frame.width, height: frame.height)
-            .position(x: frame.midX, y: frame.midY)
-            .gesture(gridFrameGesture(fit: fit, resize: false))
-            .accessibilityLabel("Grid area")
-        Circle().fill(Color.white).frame(width: 22, height: 22)
-            .position(x: frame.maxX, y: frame.maxY)
-            .gesture(gridFrameGesture(fit: fit, resize: true))
-            .accessibilityLabel("Resize grid")
+        ForEach(grids.indices, id: \.self) { index in
+            let frame = onScreen(grids[index].frame, fit: fit)
+            let isSelected = index == selectedGrid && grids.count > 1
+            Rectangle().strokeBorder(isSelected ? Color.accentColor : Color.white, lineWidth: isSelected ? 3 : 2)
+                .background(Color.white.opacity(0.001))
+                .frame(width: frame.width, height: frame.height)
+                .position(x: frame.midX, y: frame.midY)
+                .onTapGesture { selectedGrid = index }
+                .gesture(gridFrameGesture(index, fit: fit, resize: false))
+                .accessibilityLabel("Grid \(index + 1)")
+            Circle().fill(Color.white).frame(width: 22, height: 22)
+                .position(x: frame.maxX, y: frame.maxY)
+                .gesture(gridFrameGesture(index, fit: fit, resize: true))
+                .accessibilityLabel("Resize grid \(index + 1)")
+        }
     }
 
-    private func gridFrameGesture(fit: CGRect, resize: Bool) -> some Gesture {
+    private func gridFrameGesture(_ index: Int, fit: CGRect, resize: Bool) -> some Gesture {
         DragGesture(minimumDistance: resize ? 1 : 4)
             .onChanged { value in
-                guard fit.width > 0, fit.height > 0, let image else { return }
-                if gridFrameDragStart == nil { gridFrameDragStart = gridFrame }
+                guard fit.width > 0, fit.height > 0, let image, grids.indices.contains(index) else { return }
+                selectedGrid = index
+                if gridFrameDragStart == nil { gridFrameDragStart = grids[index].frame }
                 guard let start = gridFrameDragStart else { return }
                 let delta = CGSize(width: value.translation.width / fit.width, height: value.translation.height / fit.height)
-                gridFrame = resize
+                grids[index].frame = resize
                     ? PhotoToolsGeometry.resized(start, by: delta, aspect: nil, imageSize: image.pixelSize)
                     : PhotoToolsGeometry.clamp(start.offsetBy(dx: delta.width, dy: delta.height))
-                boxes = PhotoToolsGeometry.grid(rows: gridRows, cols: gridCols, in: gridFrame)
+                boxes = PhotoToolsGeometry.cells(grids)
             }
             .onEnded { _ in gridFrameDragStart = nil }
+    }
+
+    private var currentGrid: PhotoToolsGeometry.GridSpec {
+        grids.indices.contains(selectedGrid) ? grids[selectedGrid] : Self.defaultGrid
+    }
+
+    /// The selected grid's rows / cols; a change re-lays its cells.
+    private func gridValue(_ keyPath: WritableKeyPath<PhotoToolsGeometry.GridSpec, Int>) -> Binding<Int> {
+        Binding(
+            get: { currentGrid[keyPath: keyPath] },
+            set: { value in
+                guard grids.indices.contains(selectedGrid) else { return }
+                grids[selectedGrid][keyPath: keyPath] = value
+                boxes = PhotoToolsGeometry.cells(grids)
+            }
+        )
+    }
+
+    /// Duplicate / Delete for the selected grid (Grid) or box (Boxes).
+    private var duplicateRow: some View {
+        HStack(spacing: 10) {
+            Button(splitKind == .grid ? "Duplicate grid" : "Duplicate") { duplicateSelection() }
+                .disabled(splitKind == .boxes && selectedBox == nil)
+                .accessibilityIdentifier("photoToolsDuplicate")
+            Button("Delete", role: .destructive) { deleteSelection() }
+                .disabled(splitKind == .grid ? grids.count < 2 : selectedBox == nil)
+                .accessibilityIdentifier("photoToolsDeleteSelection")
+            Spacer()
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .font(.footnote.weight(.semibold))
+    }
+
+    private func duplicateSelection() {
+        switch splitKind {
+        case .grid:
+            var copy = currentGrid
+            copy.frame = PhotoToolsGeometry.duplicated(copy.frame)
+            grids.append(copy)
+            selectedGrid = grids.count - 1
+            boxes = PhotoToolsGeometry.cells(grids)
+        case .boxes:
+            guard let index = selectedBox, boxes.indices.contains(index) else { return }
+            boxes.append(PhotoToolsGeometry.duplicated(boxes[index]))
+            selectedBox = boxes.count - 1
+        case .rows:
+            break
+        }
+    }
+
+    private func deleteSelection() {
+        switch splitKind {
+        case .grid:
+            guard grids.count > 1, grids.indices.contains(selectedGrid) else { return }
+            grids.remove(at: selectedGrid)
+            selectedGrid = grids.count - 1
+            boxes = PhotoToolsGeometry.cells(grids)
+        case .boxes:
+            guard let index = selectedBox, boxes.indices.contains(index) else { return }
+            boxes.remove(at: index)
+            selectedBox = nil
+        case .rows:
+            break
+        }
     }
 
     /// A draggable line per row cut. The visible line is thin; the hit area is 44 pt.

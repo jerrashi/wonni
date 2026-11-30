@@ -3,7 +3,8 @@ import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { db, auth, callFunction, uploadFileToStorage } from "../firebase";
 import { corsImageUrl } from "../lib/media";
-import { gridBoxes, moveFrame, resizeFrame, frameHit, FULL_FRAME } from "../lib/gridSplit";
+import { useGridSplit, drawGridFrames } from "./useGridSplit";
+import { duplicateFrame } from "../lib/gridSplit";
 
 // Helper to convert a File object to Data URL
 function fileToDataUrl(file) {
@@ -52,14 +53,12 @@ export default function CreateDraftModal({ onClose, onCreated }) {
 
   // ── Photo Split State ───────────────────────────────────────────────────────
   const [splitMethod, setSplitMethod] = useState("custom"); // "custom" | "grid" | "horizontal"
-  const [gridRows, setGridRows] = useState(3);
-  const [gridCols, setGridCols] = useState(3);
-  // Grid: the area the grid covers; dragged and resized as one (lib/gridSplit.js).
-  const [gridFrame, setGridFrame] = useState(FULL_FRAME);
   const [horizontalCutPcts, setHorizontalCutPcts] = useState([]); // Percentages 0..100
   const [selectedLineIndex, setSelectedLineIndex] = useState(null);
   const [evenSliceCount, setEvenSliceCount] = useState(2);
   const [boxes, setBoxes] = useState([]); // [{ id, label, price, box: [ymin, xmin, ymax, xmax] }] (0..1000 scale)
+  // Grid: one or more grids, each moved / resized as a whole (useGridSplit).
+  const grid = useGridSplit(setBoxes);
   const [selectedBoxId, setSelectedBoxId] = useState(null);
   const [drawingBox, setDrawingBox] = useState(null); // { startX, startY, currentX, currentY }
   const [aiLoading, setAiLoading] = useState(false);
@@ -140,17 +139,15 @@ export default function CreateDraftModal({ onClose, onCreated }) {
   }
 
   // ── Split Grid Generator ─────────────────────────────────────────────────────
-  function generateGridBoxes(rows = gridRows, cols = gridCols, frame = gridFrame) {
-    const r = Math.max(1, Math.min(10, parseInt(rows) || 1));
-    const c = Math.max(1, Math.min(10, parseInt(cols) || 1));
-    setBoxes(gridBoxes(r, c, frame));
+  function generateGridBoxes() {
+    grid.apply();
     setSelectedBoxId(null);
   }
 
   // Generate boxes on mode switch or initial grid load
   useEffect(() => {
     if (mode === "split" && boxes.length === 0 && filePreviews.length > 0) {
-      generateGridBoxes(gridRows, gridCols);
+      generateGridBoxes();
     }
   }, [mode, filePreviews]);
 
@@ -261,7 +258,7 @@ export default function CreateDraftModal({ onClose, onCreated }) {
     return () => {
       isCancelled = true;
     };
-  }, [mode, activePhotoUrl, boxes, horizontalCutPcts, splitMethod, selectedBoxId, selectedLineIndex, drawingBox, gridFrame]);
+  }, [mode, activePhotoUrl, boxes, horizontalCutPcts, splitMethod, selectedBoxId, selectedLineIndex, drawingBox, grid.grids, grid.selectedGrid]);
 
   function drawCanvasContent(ctx, canvas, img, boxList, cutPcts, currentMethod, activeBoxId) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -370,22 +367,8 @@ export default function CreateDraftModal({ onClose, onCreated }) {
       });
 
       if (splitMethod === "grid") {
-        // One frame around the whole grid: drag inside to move, a corner to resize.
-        const [fy0, fx0, fy1, fx1] = gridFrame;
-        const gx = (fx0 / 1000) * w, gy = (fy0 / 1000) * h;
-        const gw = ((fx1 - fx0) / 1000) * w, gh = ((fy1 - fy0) / 1000) * h;
-        ctx.strokeStyle = "#4f46e5";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(gx, gy, gw, gh);
-        [[gx, gy], [gx + gw, gy], [gx, gy + gh], [gx + gw, gy + gh]].forEach(([hx, hy]) => {
-          ctx.fillStyle = "#ffffff";
-          ctx.strokeStyle = "#4f46e5";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(hx, hy, 7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        });
+        // Each grid has one frame: drag inside to move it, a corner to resize.
+        drawGridFrames(ctx, grid.grids, grid.selectedGrid, w, h);
       }
 
       // Render live drawing box rectangle
@@ -495,8 +478,8 @@ export default function CreateDraftModal({ onClose, onCreated }) {
 
     if (splitMethod === "grid") {
       // Cells never move on their own; the whole grid does.
-      const handle = frameHit(gridFrame, x, y, w, h, Math.max(16, w / 50));
-      if (handle) setDragState({ type: "grid", handle, startX: x, startY: y, startFrame: gridFrame });
+      const hit = grid.hit(x, y, w, h, Math.max(16, w / 50));
+      if (hit) setDragState({ type: "grid", startX: x, startY: y, hit });
       return;
     }
 
@@ -571,11 +554,7 @@ export default function CreateDraftModal({ onClose, onCreated }) {
     const dyNorm = ((y - dragState.startY) / h) * 1000;
 
     if (dragState.type === "grid") {
-      const next = dragState.handle === "move"
-        ? moveFrame(dragState.startFrame, dxNorm, dyNorm)
-        : resizeFrame(dragState.startFrame, dragState.handle, dxNorm, dyNorm);
-      setGridFrame(next);
-      generateGridBoxes(gridRows, gridCols, next);
+      grid.drag(dragState.hit, dxNorm, dyNorm);
       return;
     }
 
@@ -653,6 +632,21 @@ export default function CreateDraftModal({ onClose, onCreated }) {
       return next;
     });
   }
+
+  function duplicateBox() {
+
+    const src = boxes.find((b) => b.id === selectedBoxId);
+
+    if (!src) return;
+
+    const id = `box-${Date.now()}`;
+
+    setBoxes((prev) => [...prev, { ...src, id, label: `Item #${prev.length + 1}`, box: duplicateFrame(src.box) }]);
+
+    setSelectedBoxId(id);
+
+  }
+
 
   function addBox() {
     const id = `box-${Date.now()}`;
@@ -1210,7 +1204,7 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                     style={{ fontSize: 12, padding: "4px 10px" }}
                     onClick={() => {
                       setSplitMethod("grid");
-                      generateGridBoxes(gridRows, gridCols);
+                      generateGridBoxes();
                     }}
                   >
                     田 Uniform Grid
@@ -1233,6 +1227,11 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                     >
                       + Add Box
                     </button>
+                    {selectedBoxId && (
+                      <button className="btn btn-ghost" style={{ fontSize: 11, padding: "3px 8px" }} onClick={duplicateBox}>
+                        Duplicate
+                      </button>
+                    )}
                     {boxes.length > 0 && (
                       <button
                         className="btn btn-ghost"
@@ -1252,36 +1251,30 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                       type="number"
                       min="1"
                       max="10"
-                      value={gridRows}
+                      value={grid.current.rows}
                       style={{ width: 40, padding: 4 }}
                       className="input"
-                      onChange={(e) => {
-                        const r = e.target.value;
-                        setGridRows(r);
-                        generateGridBoxes(r, gridCols);
-                      }}
+                      onChange={(e) => grid.update({ rows: Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)) })}
                     />
                     <span>rows ×</span>
                     <input
                       type="number"
                       min="1"
                       max="10"
-                      value={gridCols}
+                      value={grid.current.cols}
                       style={{ width: 40, padding: 4 }}
                       className="input"
-                      onChange={(e) => {
-                        const c = e.target.value;
-                        setGridCols(c);
-                        generateGridBoxes(gridRows, c);
-                      }}
+                      onChange={(e) => grid.update({ cols: Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)) })}
                     />
                     <span>cols</span>
-                    <span style={{ color: "var(--text-secondary)" }}>Drag the grid to move it, a corner to resize.</span>
-                    {gridFrame.join() !== FULL_FRAME.join() && (
+                    <button className="btn btn-ghost" style={{ fontSize: 11, padding: "3px 8px" }} onClick={grid.duplicate}>Duplicate grid</button>
+                    {grid.grids.length > 1 && (<button className="btn btn-ghost" style={{ fontSize: 11, padding: "3px 8px", color: "var(--danger)" }} onClick={grid.remove}>Delete grid</button>)}
+                    <span style={{ color: "var(--text-secondary)" }}>Drag a grid to move it, a corner to resize.</span>
+                    {!grid.isWholePhoto && (
                       <button
                         className="btn btn-ghost"
                         style={{ fontSize: 11, padding: "3px 8px" }}
-                        onClick={() => { setGridFrame(FULL_FRAME); generateGridBoxes(gridRows, gridCols, FULL_FRAME); }}
+                        onClick={grid.reset}
                       >
                         Whole photo
                       </button>

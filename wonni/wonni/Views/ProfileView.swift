@@ -1426,8 +1426,9 @@ struct EditListingSheet: View {
             return PostToChip(text: "In progress", tint: .busy)
         }
         if platform == "mercari" {
-            let count = PostToPlan.mercariLiveCount(listingMercariId: linkedMercariId, sizes: sizes)
-            return PostToChip(text: count > 1 ? "Live · \(count)" : "Live", tint: .live)
+            // Green when every size is on Mercari, yellow when only some are.
+            let partial = !sizes.isEmpty && sizes.contains { !$0.isOnMercari }
+            return PostToChip(text: "Live", tint: partial ? .partial : .live)
         }
         return PostToChip(text: "Live", tint: .live)
     }
@@ -1535,10 +1536,10 @@ struct EditListingSheet: View {
                         Text((size.price ?? price ?? listing.price ?? 0), format: .currency(code: "USD"))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                        Text(size.isOnMercari ? "Live" : "Not posted")
+                        Text(size.isOnMercari ? "Live" : "—")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(size.isOnMercari ? .green : .secondary)
-                            .frame(minWidth: 70, alignment: .trailing)
+                            .frame(minWidth: 40, alignment: .trailing)
                             .accessibilityLabel(size.isOnMercari ? "Live on Mercari" : "Not on Mercari")
                     }
                 }

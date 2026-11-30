@@ -304,3 +304,28 @@ final class ImportLinkRouterTests: XCTestCase {
         XCTAssertEqual(ImportLinkRouter.route(""), .text)
     }
 }
+
+final class PhotoToolsDuplicateTests: XCTestCase {
+    func test_duplicated_goesBesideThenBelowThenNudges() {
+        let left = CGRect(x: 0.05, y: 0.1, width: 0.4, height: 0.3)
+        XCTAssertEqual(PhotoToolsGeometry.duplicated(left).minX, 0.47, accuracy: 0.0001)
+        XCTAssertEqual(PhotoToolsGeometry.duplicated(left).minY, 0.1, accuracy: 0.0001)
+
+        let wide = CGRect(x: 0, y: 0, width: 0.8, height: 0.4)
+        XCTAssertEqual(PhotoToolsGeometry.duplicated(wide).minY, 0.42, accuracy: 0.0001)
+
+        let whole = PhotoToolsGeometry.full
+        XCTAssertTrue(PhotoToolsGeometry.full.contains(PhotoToolsGeometry.duplicated(whole)))
+    }
+
+    func test_cells_areEveryGridInOrder() {
+        let grids = [
+            PhotoToolsGeometry.GridSpec(frame: CGRect(x: 0, y: 0, width: 0.5, height: 1), rows: 2, cols: 4),
+            PhotoToolsGeometry.GridSpec(frame: CGRect(x: 0.5, y: 0, width: 0.5, height: 1), rows: 2, cols: 4)
+        ]
+        let cells = PhotoToolsGeometry.cells(grids)
+        XCTAssertEqual(cells.count, 16)
+        XCTAssertEqual(cells[0].width, 0.125, accuracy: 0.0001)
+        XCTAssertEqual(cells[8].minX, 0.5, accuracy: 0.0001)
+    }
+}

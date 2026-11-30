@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gridBoxes, moveFrame, resizeFrame, frameHit, FULL_FRAME, MIN_FRAME_SIDE } from "./gridSplit.js";
+import { gridBoxes, gridsBoxes, duplicateFrame, moveFrame, resizeFrame, frameHit, FULL_FRAME, MIN_FRAME_SIDE } from "./gridSplit.js";
 
 test("gridBoxes splits the frame into rows × cols even cells", () => {
   const boxes = gridBoxes(2, 4, [100, 200, 500, 600]);
@@ -36,4 +36,22 @@ test("frameHit: corners first, then inside, else nothing", () => {
   assert.equal(frameHit(frame, 598, 296, 800, 400), "br");
   assert.equal(frameHit(frame, 400, 200, 800, 400), "move");
   assert.equal(frameHit(frame, 50, 50, 800, 400), null);
+});
+
+test("gridsBoxes numbers cells across every grid", () => {
+  const boxes = gridsBoxes([
+    { frame: [0, 0, 1000, 500], rows: 2, cols: 4 },
+    { frame: [0, 500, 1000, 1000], rows: 2, cols: 4 },
+  ]);
+  assert.equal(boxes.length, 16);
+  assert.equal(boxes[15].label, "Item #16");
+  assert.deepEqual(boxes[8].box, [0, 500, 500, 625]);
+  assert.equal(new Set(boxes.map((b) => b.id)).size, 16);
+});
+
+test("duplicateFrame goes beside, then below, then nudges", () => {
+  assert.deepEqual(duplicateFrame([100, 50, 400, 450]), [100, 470, 400, 870]);
+  assert.deepEqual(duplicateFrame([0, 0, 400, 800]), [420, 0, 820, 800]);
+  const whole = duplicateFrame([0, 0, 1000, 1000]);
+  assert.deepEqual(whole, [0, 0, 1000, 1000]);
 });
