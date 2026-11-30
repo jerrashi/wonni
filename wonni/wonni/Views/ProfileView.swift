@@ -170,6 +170,9 @@ struct ProfileView: View {
                 await loadSaleSummary()
             }
             // A finished sold-out run moves listings into the Sold Out section.
+            .onReceive(PlatformRemovalRunner.shared.$lastFinished.dropFirst()) { _ in
+                Task { await loadListings() }
+            }
             .onReceive(SoldOutRunner.shared.$finishedRunCount.dropFirst()) { _ in
                 Task { await loadListings() }
             }
@@ -1079,22 +1082,20 @@ struct EditListingSheet: View {
     
     @StateObject private var integrationRepo = IntegrationRepository.shared
     @State private var selectedPlatforms: Set<String> = []
-    @State private var initialPlatforms: Set<String> = []
     @State private var crossPostErrorMessage: String?
     @State private var showCrossPostError = false
-    @AppStorage("hasSeenEbayEditingNotice") private var hasSeenEbayEditingNotice = false
-    @State private var showEbayNoticeAlert = false
-    /// Platforms with a repost in flight from `repostToPlatform`, so the status badge can show
-    /// "In progress" immediately — `listing` here is a `let` snapshot that won't reflect the
-    /// Firestore write until the parent reloads and re-presents this sheet.
-    @State private var repostingPlatforms: Set<String> = []
-
-    // Manual Mercari-link entry: lets the seller attach a Mercari item ID to a listing whose ID
-    // wasn't captured automatically (older posts, or a run where capture missed).
-    @State private var mercariLinkInput = ""
+    /// The listing's Mercari id when it has no sizes (sizes keep theirs on the variant).
     @State private var linkedMercariId: String?
-    @State private var isLinkingMercari = false
-    @State private var mercariLinkError: String?
+    /// Post to (Views/PostToSection.swift): sizes off products/{id}, platforms taken off
+    /// with the trash can this session, and the platform waiting on the remove confirm.
+    @State private var sizes: [PostToSizeRow] = []
+    @State private var perSizeQuantity = false
+    @State private var removedHere: Set<String> = []
+    @State private var removeTarget: String?
+    @State private var removalNote: String?
+    @State private var showVariantsEditor = false
+    @State private var showConnectMore = false
+    @ObservedObject private var removalRunner = PlatformRemovalRunner.shared
     @State private var showMercariSync = false
     @State private var showTemplatePicker = false
     @State private var showMercariEdit = false
@@ -1111,18 +1112,6 @@ struct EditListingSheet: View {
     @State private var reconnectSession: ASWebAuthenticationSession?
     @State private var reconnectAnchor = WebAuthPresentationAnchor()
     @State private var showMercariReconnect = false
-    /// Set when the user unlinks Mercari in this edit session. The change is kept local until
-    /// "Save" so cancelling discards it; on save the Mercari fields are deleted from Firestore.
-    @State private var mercariCleared = false
-    @State private var showUnlinkMercariConfirm = false
-
-    // Mercari ID inline editing (Feature 4)
-    @State private var isEditingMercariId = false
-    @State private var mercariIdDraft: String = ""
-    @State private var showDeleteMercariConfirm = false
-    @State private var isSavingMercariId = false
-
-    // Mark as Sold Out
 
     // Photo Editing
     @State private var editPhotos: [EditPhotoItem]
@@ -1147,11 +1136,9 @@ struct EditListingSheet: View {
         _heightIn = State(initialValue: ship?.packageDimensions?.heightIn)
         _handlingTimeDaysOverride = State(initialValue: ship?.handlingTimeDays)
 
-        let posted = listing.crossPostStatus?
-            .filter { $1 == "posted" || $1 == "pending" }
-            .map { $0.key } ?? []
-        _selectedPlatforms = State(initialValue: Set(posted))
-        _initialPlatforms = State(initialValue: Set(posted))
+        // Toggles are only for platforms the listing is NOT on; posted ones show a
+        // status chip and a trash can instead (PostToSection).
+        _selectedPlatforms = State(initialValue: [])
         _linkedMercariId = State(initialValue: listing.crossPostListingIds?["mercari"])
         _listingSmartPricing = State(initialValue: listing.mercariSmartPricing)
         _editPhotos = State(initialValue: listing.photoPaths.map { .existing(path: $0) })
@@ -1168,15 +1155,52 @@ struct EditListingSheet: View {
                 }
                 photosSection
                 detailsSection
+                sizesSection
                 shippingSection
-                marketplacesSection
-                crossPostStatusSection
+                postToSection
                 markSoldOutSection
             }
             .task {
+                await reloadSizes()
                 await integrationRepo.loadIntegrations()
                 await SellingSettingsRepository.shared.loadSettings()
                 await clearStaleMercariPending()
+            }
+            .onChange(of: removalRunner.lastFinished) { _, finished in
+                guard let finished, finished.listingId == listing.id else { return }
+                removalNote = finished.message
+                guard !finished.failed else { return }
+                removedHere.insert(finished.platform)
+                if finished.platform == "mercari" {
+                    linkedMercariId = nil
+                    Task { await reloadSizes() }
+                }
+            }
+            .confirmationDialog(
+                removeTarget.map { PostToPlan.removeConfirmTitle(platform: $0, mercariCount: mercariTargets.count, action: SoldOutRunner.mercariAction) } ?? "",
+                isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
+                titleVisibility: .visible,
+                presenting: removeTarget
+            ) { platform in
+                Button(PostToPlan.removeConfirmButton(platform: platform, action: SoldOutRunner.mercariAction), role: .destructive) {
+                    startRemoval(platform)
+                }
+            } message: { platform in
+                Text(PostToPlan.removeConfirmMessage(
+                    platform: platform,
+                    sizeCount: platform == "mercari" ? mercariTargets.count : sizes.count
+                ) ?? "")
+            }
+            .sheet(isPresented: $showVariantsEditor, onDismiss: reloadSizesInBackground, content: {
+                if let id = listing.id {
+                    VariantsEditorView(productId: id, listingPrice: price ?? listing.price)
+                }
+            })
+            .sheet(isPresented: $showConnectMore, onDismiss: reloadIntegrationsInBackground, content: {
+                SettingsSheet()
+            })
+            .sheet(isPresented: $showMercariReconnect) {
+                MercariConnectSheet()
             }
             .navigationTitle("Edit Listing")
             .navigationBarTitleDisplayMode(.inline)
@@ -1196,16 +1220,7 @@ struct EditListingSheet: View {
                     if isSaving {
                         ProgressView()
                     } else if hasChanges {
-                        Button("Save") {
-                            // Clearing the Mercari ID requires a confirmation before saving.
-                            if isEditingMercariId
-                                && mercariIdDraft.trimmingCharacters(in: .whitespaces).isEmpty
-                                && linkedMercariId != nil {
-                                showDeleteMercariConfirm = true
-                            } else {
-                                Task { await saveListing() }
-                            }
-                        }
+                        Button("Save") { Task { await saveListing() } }
                         .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
@@ -1256,22 +1271,6 @@ struct EditListingSheet: View {
                     }
                 }
             }
-            .confirmationDialog("Unlink Mercari listing?", isPresented: $showUnlinkMercariConfirm, titleVisibility: .visible) {
-                Button("Unlink", role: .destructive) { clearMercariLocally() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes the Mercari link from this listing when you Save. You can paste a new link to replace it.")
-            }
-            .confirmationDialog("Remove Mercari listing?", isPresented: $showDeleteMercariConfirm, titleVisibility: .visible) {
-                Button("Remove", role: .destructive) {
-                    mercariCleared = true
-                    isEditingMercariId = false
-                    Task { await saveListing() }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes the Mercari link. The listing stays live on Mercari but won't be tracked here.")
-            }
             .alert("Shipping Profile", isPresented: $showShippingProfileAlert) {
                 Button("Got it", role: .cancel) {}
             } message: {
@@ -1293,13 +1292,6 @@ struct EditListingSheet: View {
                 }
             } message: { message in
                 Text(message)
-            }
-            .alert("Managing Your eBay Listing", isPresented: $showEbayNoticeAlert) {
-                Button("Got It", role: .cancel) {
-                    hasSeenEbayEditingNotice = true
-                }
-            } message: {
-                Text("Your item is now live on eBay!\n\n• To edit details: Update your listing right here in Wonni, and changes will push to eBay automatically.\n• Direct eBay edits: eBay locks the standard consumer edit page for API listings. To edit on eBay, use eBay Seller Hub (ebay.com/sh/lst/active).")
             }
         }
     }
@@ -1339,64 +1331,225 @@ struct EditListingSheet: View {
         dismiss()
     }
 
-    // MARK: Cross-post status + manual Mercari linking
+    // MARK: Post to (PostToSection) + Sizes
 
-    @ViewBuilder private var crossPostStatusSection: some View {
+    /// Platforms this listing is on, minus what the trash can took off this session.
+    private var listedPlatforms: Set<String> {
+        let status = (listing.crossPostStatus ?? [:]).filter { !removedHere.contains($0.key) }
+        return PostToPlan.listedPlatforms(listingStatus: status, listingMercariId: linkedMercariId, sizes: sizes)
+    }
+
+    /// Connected platforms (autofill ones are always available) plus any the listing is on.
+    private var postToPlatforms: [String] {
+        let apiPlatforms: Set<String> = ["ebay", "etsy", "tiktok"]
+        let available = integrationRepo.integrations
+            .filter { !apiPlatforms.contains($0.platform) || $0.isConnected }
+            .map(\.platform)
+        let all = Set(available).union(listedPlatforms)
+        let order = ["ebay", "etsy", "tiktok", "mercari", "facebook"]
+        return order.filter(all.contains) + all.subtracting(order).sorted()
+    }
+
+    private var mercariTargets: [MercariRemovalTarget] {
+        PostToPlan.mercariTargets(listingMercariId: linkedMercariId, sizes: sizes)
+    }
+
+    @ViewBuilder private var postToSection: some View {
         Section {
-            let statusMap = listing.crossPostStatus ?? [:]
-            let platforms = Set(statusMap.keys)
-                .union(linkedMercariId != nil ? ["mercari"] : [])
-                // Hide Mercari immediately when unlinked this session (persisted on Save).
-                .subtracting(mercariCleared ? ["mercari"] : [])
-                .sorted()
-
-            if platforms.isEmpty {
-                Text("Not cross-posted yet.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                ForEach(platforms, id: \.self) { platform in
-                    crossPostPlatformRow(platform: platform, statusMap: statusMap)
+            PostToSection(
+                platforms: postToPlatforms,
+                platformsListed: listedPlatforms,
+                selected: $selectedPlatforms,
+                chip: postToChip,
+                onChipTap: postToChipTapped,
+                canTurnOn: canTurnOnPlatform,
+                onRemove: { removeTarget = $0 },
+                mercariIds: PostToMercariIds(sizes: sizes, listingId: linkedMercariId) { variantId, input in
+                    await saveMercariId(variantId: variantId, input: input)
+                },
+                onConnectMore: { showConnectMore = true }
+            )
+            if listedPlatforms.contains("mercari"), let id = linkedMercariId, !id.isEmpty, sizes.isEmpty {
+                mercariSmartPricingRow
+                Menu {
+                    Button { showMercariEdit = true } label: { Label("Edit on Mercari", systemImage: "square.and.pencil") }
+                    Button { showMercariSync = true } label: { Label("Sync from Mercari", systemImage: "arrow.triangle.2.circlepath") }
+                } label: {
+                    Label("Mercari", systemImage: "ellipsis.circle").font(.subheadline)
                 }
-            }
-
-            // Manual Mercari link input when no Mercari ID is saved.
-            if linkedMercariId == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("Paste Mercari listing link", text: $mercariLinkInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    if let err = mercariLinkError {
-                        Text(err).font(.caption).foregroundStyle(.red)
-                    }
-                    HStack {
-                        // The field's own edit menu only offered AutoFill on device, never
-                        // Paste (2026-11-28). PasteButton reads the clipboard with no prompt
-                        // and links straight away. Mercari's Share › Copy Link puts a URL
-                        // (not text) on the clipboard, so accept both.
-                        PasteButton(supportedContentTypes: [.url, .plainText]) { providers in
-                            Task { @MainActor in
-                                guard let text = await Self.pastedText(providers) else { return }
-                                mercariLinkInput = text
-                                linkMercari()
-                            }
-                        }
-                        .labelStyle(.titleAndIcon)
-                        .buttonBorderShape(.capsule)
-                        .disabled(isLinkingMercari)
-                        Spacer()
-                        Button {
-                            linkMercari()
-                        } label: {
-                            if isLinkingMercari { ProgressView() } else { Text("Link Mercari listing") }
-                        }
-                        .disabled(mercariLinkInput.trimmingCharacters(in: .whitespaces).isEmpty || isLinkingMercari)
-                    }
-                }
+                .padding(.leading, 16)
             }
         } header: {
-            Text("Cross-post status")
-                .textCase(nil)
+            Text("Post to").textCase(nil)
+        } footer: {
+            if let removalNote { Text(removalNote) }
+        }
+    }
+
+    /// Indented Smart Pricing control (decided 2026-11-02). Changing it re-runs the Mercari
+    /// edit flow with the new value and stores the choice.
+    @ViewBuilder private var mercariSmartPricingRow: some View {
+        let underFloor = (price ?? listing.price ?? 0) < MercariFormJS.smartPricingForceOffBelow
+        Toggle(isOn: Binding(
+            get: { listingSmartPricing ?? accountSmartPricing },
+            set: { newValue in
+                listingSmartPricing = newValue
+                Task { await saveSmartPricingChoice(newValue) }
+            }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Smart Pricing").font(.subheadline)
+                if underFloor {
+                    Text("Always off under $10.").font(.caption2).foregroundStyle(.secondary)
+                } else if listing.mercariSmartPricingOn == true, listingSmartPricing != true {
+                    Text("Still on at Mercari — Mercari may lower this price.")
+                        .font(.caption).foregroundStyle(.orange)
+                        .accessibilityIdentifier("mercariSmartPricingWarning")
+                }
+            }
+        }
+        .padding(.leading, 16)
+        .disabled(underFloor)
+        .accessibilityIdentifier("listingSmartPricingToggle")
+    }
+
+    private func postToChip(_ platform: String) -> PostToChip? {
+        if let id = listing.id, let job = removalRunner.job(listingId: id, platform: platform) {
+            let text = job.total > 1 ? "Removing · \(min(job.done + 1, job.total)) of \(job.total)" : "Removing…"
+            return PostToChip(text: text, tint: .busy)
+        }
+        let isAPI = ["ebay", "etsy", "tiktok"].contains(platform)
+        if isAPI, integrationRepo.integrations.first(where: { $0.platform == platform })?.isConnected == false {
+            return PostToChip(text: "Disconnected", tint: .warning)
+        }
+        if platform != "mercari", listing.crossPostStatus?[platform] == "pending" {
+            return PostToChip(text: "In progress", tint: .busy)
+        }
+        if platform == "mercari" {
+            let count = PostToPlan.mercariLiveCount(listingMercariId: linkedMercariId, sizes: sizes)
+            return PostToChip(text: count > 1 ? "Live · \(count)" : "Live", tint: .live)
+        }
+        return PostToChip(text: "Live", tint: .live)
+    }
+
+    /// Disconnected → reconnect; Live → open the listing on the platform.
+    private func postToChipTapped(_ platform: String) {
+        if postToChip(platform)?.text == "Disconnected" {
+            reconnectPlatform(platform)
+            return
+        }
+        let url: URL? = switch platform {
+        case "ebay": listing.crossPostListingIds?["ebay"].flatMap { URL(string: "https://www.ebay.com/itm/\($0)") }
+        case "mercari": (linkedMercariId ?? sizes.first(where: \.isOnMercari)?.mercariId)
+            .flatMap { URL(string: "https://www.mercari.com/us/item/\($0)/") }
+        default: nil
+        }
+        if let url { UIApplication.shared.open(url) }
+    }
+
+    /// eBay / Etsy need a ship-from address first; the setup sheet turns the toggle on after.
+    private func canTurnOnPlatform(_ platform: String) -> Bool {
+        let isAPI = platform == "ebay" || platform == "etsy"
+        guard isAPI, SellingSettingsRepository.shared.settings?.defaultLocation.postalCode.isEmpty != false else { return true }
+        platformToEnableAfterAddressSetup = platform
+        showAddressSetupSheet = true
+        return false
+    }
+
+    private func startRemoval(_ platform: String) {
+        guard let id = listing.id else { return }
+        removalNote = nil
+        removalRunner.remove(
+            listingId: id,
+            title: title.isEmpty ? (listing.customTitle ?? "") : title,
+            platform: platform,
+            mercariTargets: platform == "mercari" ? mercariTargets : []
+        )
+    }
+
+    private func reloadSizesInBackground() { Task { await reloadSizes() } }
+    private func reloadIntegrationsInBackground() { Task { await integrationRepo.loadIntegrations() } }
+
+    private func reloadSizes() async {
+        guard let id = listing.id,
+              let product = try? await ProductRepository.shared.fetchProduct(productId: id) else { return }
+        sizes = PostToPlan.sizeRows(product: product)
+        perSizeQuantity = product["quantityVariesByVariant"] as? Bool == true
+    }
+
+    /// Links (input) or unlinks (nil) a Mercari id: a size's on its variant, otherwise the
+    /// listing's own. Saved at once, not on Save. Returns an error to show.
+    private func saveMercariId(variantId: String?, input: String?) async -> String? {
+        guard let listingId = listing.id else { return "This listing isn't saved yet." }
+        var itemId: String?
+        if let input {
+            itemId = PostToPlan.parseMercariItemId(input)
+            if itemId == nil, let resolved = await Self.resolveShortLink(in: input) {
+                itemId = PostToPlan.parseMercariItemId(resolved)
+            }
+            guard itemId != nil else { return "Couldn't find a Mercari item ID in that link." }
+        }
+        let listingRef = Firestore.firestore().collection("listings").document(listingId)
+        do {
+            if let variantId {
+                try await ProductRepository.shared.setVariantMercariId(productId: listingId, variantId: variantId, mercariId: itemId)
+                await reloadSizes()
+                // A listing-level marker so the Profile list shows Mercari for per-size posts.
+                let anyOn = sizes.contains(where: \.isOnMercari)
+                try await listingRef.updateData([
+                    "crossPostStatus.mercari": anyOn ? "posted" : FieldValue.delete(),
+                    "updatedAt": Timestamp(date: Date())
+                ])
+            } else if let itemId {
+                try await listingRef.updateData([
+                    "crossPostListingIds.mercari": itemId,
+                    "crossPostStatus.mercari": "posted",
+                    "updatedAt": Timestamp(date: Date())
+                ])
+                try? await ProductRepository.shared.mirrorMercariPosted(productId: listingId, mercariId: itemId)
+                linkedMercariId = itemId
+            } else {
+                try await listingRef.updateData([
+                    "crossPostListingIds.mercari": FieldValue.delete(),
+                    "crossPostStatus.mercari": FieldValue.delete(),
+                    "updatedAt": Timestamp(date: Date())
+                ])
+                await ProductRepository.shared.clearMercariPosted(productId: listingId)
+                linkedMercariId = nil
+            }
+            if itemId != nil { removedHere.remove("mercari") }
+            selectedPlatforms.remove("mercari")
+            return nil
+        } catch {
+            return "Couldn't save. Check your connection and try again."
+        }
+    }
+
+    @ViewBuilder private var sizesSection: some View {
+        if !sizes.isEmpty {
+            Section("Sizes") {
+                ForEach(sizes) { size in
+                    HStack(spacing: 10) {
+                        Text(size.label)
+                        Spacer()
+                        Text((size.price ?? price ?? listing.price ?? 0), format: .currency(code: "USD"))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Text(size.isOnMercari ? "Live" : "Not posted")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(size.isOnMercari ? .green : .secondary)
+                            .frame(minWidth: 70, alignment: .trailing)
+                            .accessibilityLabel(size.isOnMercari ? "Live on Mercari" : "Not on Mercari")
+                    }
+                }
+                if perSizeQuantity {
+                    Text("Quantity varies by size").foregroundStyle(.secondary)
+                } else {
+                    Stepper("Quantity: \(quantity)", value: $quantity, in: 1...999)
+                }
+                Button("Edit sizes…") { showVariantsEditor = true }
+                    .accessibilityIdentifier("editListingEditSizes")
+            }
         }
     }
 
@@ -1482,13 +1635,17 @@ struct EditListingSheet: View {
             TextField("Brand", text: $brand)
             TextField("Category", text: $category)
         }
-        Section("Price & Quantity") {
+        Section(sizes.isEmpty ? "Price & Quantity" : "Price") {
             HStack {
                 Text("$")
                 TextField("0.00", value: $price, format: .number)
                     .keyboardType(.decimalPad)
             }
-            Stepper("Quantity: \(quantity)", value: $quantity, in: 1...999)
+            if sizes.isEmpty {
+                // With sizes, quantity sits in the Sizes section below.
+                Stepper("Quantity: \(quantity)", value: $quantity, in: 1...999)
+                Button("Add sizes…") { showVariantsEditor = true }
+            }
         }
     }
 
@@ -1552,245 +1709,6 @@ struct EditListingSheet: View {
         }
     }
 
-    @ViewBuilder private var marketplacesSection: some View {
-        Section("Marketplaces") {
-            if integrationRepo.integrations.isEmpty {
-                Text("No integrations available. Link them in settings.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                let available = integrationRepo.integrations.filter { i in
-                    let isAPI = i.platform == "ebay" || i.platform == "etsy"
-                    return !isAPI || i.isConnected
-                }
-                let disconnected = integrationRepo.integrations.filter { i in
-                    let isAPI = i.platform == "ebay" || i.platform == "etsy"
-                    return isAPI && !i.isConnected
-                }
-                ForEach(available) { integration in
-                    let isAPI = integration.platform == "ebay" || integration.platform == "etsy"
-                    Toggle(isOn: Binding(
-                        get: { selectedPlatforms.contains(integration.platform) },
-                        set: { isSelected in
-                            if isSelected {
-                                if isAPI && SellingSettingsRepository.shared.settings?.defaultLocation.postalCode.isEmpty != false {
-                                    platformToEnableAfterAddressSetup = integration.platform
-                                    showAddressSetupSheet = true
-                                } else {
-                                    selectedPlatforms.insert(integration.platform)
-                                }
-                            } else {
-                                selectedPlatforms.remove(integration.platform)
-                            }
-                        }
-                    )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(platformDisplayName(integration.platform))
-                            if !isAPI {
-                                Text("Autofill integration")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                if !disconnected.isEmpty {
-                    HStack(spacing: 6) {
-                        Text("Connect in Settings:")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(disconnected) { i in
-                            Text(platformDisplayName(i.platform))
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
-                        Spacer()
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func crossPostPlatformRow(platform: String, statusMap: [String: String]) -> some View {
-        let status = repostingPlatforms.contains(platform)
-            ? "pending"
-            : (statusMap[platform] ?? (platform == "mercari" && linkedMercariId != nil ? "posted" : ""))
-        let isAPIplatform = platform == "ebay" || platform == "etsy"
-        let integration = integrationRepo.integrations.first(where: { $0.platform == platform })
-        let isDisconnected = isAPIplatform && status == "posted" && integration?.isConnected == false
-
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(platformDisplayName(platform))
-                    .font(.subheadline)
-                Spacer()
-                if isDisconnected {
-                    Label("Disconnected", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                } else {
-                    crossPostStatusBadge(status)
-                }
-                // View link — skip if disconnected or deleted
-                if !isDisconnected && status != "deleted" {
-                    if platform == "mercari", let id = linkedMercariId,
-                       let url = URL(string: "https://www.mercari.com/us/item/\(id)/") {
-                        Link("View", destination: url)
-                            .font(.caption.weight(.semibold))
-                    } else if platform == "ebay",
-                              let id = listing.crossPostListingIds?["ebay"],
-                              let url = URL(string: "https://www.ebay.com/itm/\(id)") {
-                        Link("View", destination: url)
-                            .font(.caption.weight(.semibold))
-                    }
-                }
-            }
-            if platform == "mercari", status == "posted", linkedMercariId != nil, !isDisconnected {
-                // Indented Smart Pricing control (decided 2026-11-02). Changing it
-                // re-runs the Mercari edit flow with the new value and stores the choice.
-                Toggle(isOn: Binding(
-                    get: { listingSmartPricing ?? accountSmartPricing },
-                    set: { newValue in
-                        listingSmartPricing = newValue
-                        Task { await saveSmartPricingChoice(newValue) }
-                    }
-                )) {
-                    Text("Smart Pricing").font(.subheadline)
-                }
-                .padding(.leading, 16)
-                .disabled((price ?? listing.price ?? 0) < MercariFormJS.smartPricingForceOffBelow)
-                .accessibilityIdentifier("listingSmartPricingToggle")
-                if (price ?? listing.price ?? 0) < MercariFormJS.smartPricingForceOffBelow {
-                    Text("Always off under $10.")
-                        .font(.caption2).foregroundStyle(.secondary).padding(.leading, 16)
-                } else if listing.mercariSmartPricingOn == true, listingSmartPricing != true {
-                    Text("Still on at Mercari — Mercari may lower this price.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .padding(.leading, 16)
-                        .accessibilityIdentifier("mercariSmartPricingWarning")
-                }
-            }
-            // Second row: action buttons
-            if isDisconnected {
-                Button { reconnectPlatform(platform) } label: {
-                    Label("Reconnect account", systemImage: "arrow.clockwise")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.orange)
-            } else if status == "deleted" {
-                Button { repostToPlatform(platform) } label: {
-                    Label("Listing deleted — Repost", systemImage: "arrow.up.circle")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
-            } else if platform == "mercari", linkedMercariId != nil {
-                if isEditingMercariId {
-                    // Inline ID editor with clear (X) button
-                    HStack(spacing: 8) {
-                        TextField("Mercari listing ID or URL", text: $mercariIdDraft)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .font(.caption)
-                        if !mercariIdDraft.isEmpty {
-                            Button {
-                                mercariIdDraft = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    HStack {
-                        Button("Cancel") {
-                            isEditingMercariId = false
-                            mercariIdDraft = linkedMercariId ?? ""
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .buttonStyle(.plain)
-                        Spacer()
-                        if mercariIdDraft.isEmpty {
-                            Text("Saves without a Mercari link")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Button {
-                            Task { await saveMercariIdOnly() }
-                        } label: {
-                            if isSavingMercariId {
-                                ProgressView().scaleEffect(0.7)
-                            } else {
-                                Text("Save")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isSavingMercariId)
-                    }
-                } else {
-                    Button {
-                        mercariIdDraft = linkedMercariId ?? ""
-                        isEditingMercariId = true
-                    } label: {
-                        Label("Edit ID", systemImage: "pencil")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
-                }
-            }
-        }
-        .contextMenu {
-            if platform == "mercari", linkedMercariId != nil {
-                Button {
-                    showMercariEdit = true
-                } label: {
-                    Label("Edit listing on Mercari", systemImage: "square.and.pencil")
-                }
-                Button {
-                    showMercariSync = true
-                } label: {
-                    Label("Sync from Mercari", systemImage: "arrow.triangle.2.circlepath")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    showUnlinkMercariConfirm = true
-                } label: {
-                    Label("Unlink Mercari listing", systemImage: "xmark.circle")
-                }
-            }
-        }
-        .sheet(isPresented: $showMercariReconnect) {
-            MercariConnectSheet()
-        }
-    }
-
-    @ViewBuilder private func crossPostStatusBadge(_ status: String) -> some View {
-        switch status {
-        case "posted":
-            Label("Posted", systemImage: "checkmark.circle.fill")
-                .font(.caption.weight(.semibold)).foregroundStyle(.green)
-        case "failed":
-            Label("Failed", systemImage: "exclamationmark.circle.fill")
-                .font(.caption.weight(.semibold)).foregroundStyle(.red)
-        case "pending":
-            Label("In progress", systemImage: "clock")
-                .font(.caption).foregroundStyle(.orange)
-        case "deleted":
-            Label("Deleted", systemImage: "trash.circle.fill")
-                .font(.caption.weight(.semibold)).foregroundStyle(.red)
-        case "":
-            EmptyView()
-        default:
-            Text(status.capitalized).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
     private func reconnectPlatform(_ platform: String) {
         switch platform {
         case "ebay":
@@ -1825,62 +1743,6 @@ struct EditListingSheet: View {
         }
     }
 
-    private func repostToPlatform(_ platform: String) {
-        guard let id = listing.id else { return }
-        repostingPlatforms.insert(platform)
-        Task {
-            do {
-                let functions = Functions.functions()
-                if platform == "ebay" {
-                    let _ = try await functions.httpsCallable("ebayCreateListing").call(["productId": id])
-                    if !hasSeenEbayEditingNotice {
-                        await MainActor.run { showEbayNoticeAlert = true }
-                    }
-                }
-                await MainActor.run { repostingPlatforms.remove(platform) }
-                onSave([])
-            } catch {
-                let msg = extractCrossPostErrorMessage(error)
-                await MainActor.run {
-                    repostingPlatforms.remove(platform)
-                    crossPostErrorMessage = msg
-                    showCrossPostError = true
-                }
-            }
-        }
-    }
-
-    /// Extracts a Mercari item ID ("m" + digits) from a pasted listing URL or raw ID.
-    private func parseMercariItemId(_ input: String) -> String? {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let range = trimmed.range(of: #"/item/(m[A-Za-z0-9]+)"#, options: .regularExpression) {
-            return String(trimmed[range]).replacingOccurrences(of: "/item/", with: "")
-        }
-        if let range = trimmed.range(of: #"\bm\d{6,}\b"#, options: .regularExpression) {
-            return String(trimmed[range])
-        }
-        return nil
-    }
-
-    /// First URL or text among pasted items.
-    private static func pastedText(_ providers: [NSItemProvider]) async -> String? {
-        for provider in providers {
-            if provider.canLoadObject(ofClass: URL.self) {
-                let url: URL? = await withCheckedContinuation { done in
-                    _ = provider.loadObject(ofClass: URL.self) { value, _ in done.resume(returning: value) }
-                }
-                if let url { return url.absoluteString }
-            }
-            if provider.canLoadObject(ofClass: String.self) {
-                let text: String? = await withCheckedContinuation { done in
-                    _ = provider.loadObject(ofClass: String.self) { value, _ in done.resume(returning: value) }
-                }
-                if let text { return text }
-            }
-        }
-        return nil
-    }
-
     /// Mercari's app shares short links (`https://merc.li/…`) with no item id in them.
     /// Follows the redirect and returns where it lands.
     private static func resolveShortLink(in input: String) async -> String? {
@@ -1891,39 +1753,6 @@ struct EditListingSheet: View {
         request.timeoutInterval = 10
         guard let (_, response) = try? await URLSession.shared.data(for: request) else { return nil }
         return response.url?.absoluteString
-    }
-
-    private func linkMercari() {
-        mercariLinkError = nil
-        guard let listingId = listing.id else { return }
-        let input = mercariLinkInput
-        isLinkingMercari = true
-        Task {
-            var itemId = parseMercariItemId(input)
-            if itemId == nil, let resolved = await Self.resolveShortLink(in: input) {
-                itemId = parseMercariItemId(resolved)
-            }
-            guard let itemId else {
-                mercariLinkError = "Couldn't find a Mercari item ID in that link."
-                isLinkingMercari = false
-                return
-            }
-            do {
-                try await Firestore.firestore().collection("listings").document(listingId).updateData([
-                    "crossPostListingIds.mercari": itemId,
-                    // Providing the link asserts it's live — mark posted so the badge stops showing
-                    // "pending" and no further auto-post is attempted.
-                    "crossPostStatus.mercari": "posted",
-                    "updatedAt": Timestamp(date: Date())
-                ])
-                try? await ProductRepository.shared.mirrorMercariPosted(productId: listingId, mercariId: itemId)
-                linkedMercariId = itemId
-                mercariLinkInput = ""
-            } catch {
-                mercariLinkError = "Couldn't save the link. Check your connection and try again."
-            }
-            isLinkingMercari = false
-        }
     }
 
     @ViewBuilder private var dimensionsRow: some View {
@@ -1969,52 +1798,7 @@ struct EditListingSheet: View {
 
     private var hasChanges: Bool {
         coreFieldsChanged || shippingChanged ||
-        selectedPlatforms != initialPlatforms ||
-        mercariCleared || photosChanged ||
-        (isEditingMercariId && mercariIdDraft != (linkedMercariId ?? "")) ||
-        !mercariLinkInput.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// Saves just the Mercari listing ID without requiring a full listing save.
-    private func saveMercariIdOnly() async {
-        guard let listingId = listing.id else { return }
-        isSavingMercariId = true
-        defer { isSavingMercariId = false }
-        let trimmed = mercariIdDraft.trimmingCharacters(in: .whitespaces)
-        do {
-            if trimmed.isEmpty {
-                try await Firestore.firestore().collection("listings").document(listingId).updateData([
-                    "crossPostListingIds.mercari": FieldValue.delete(),
-                    "crossPostStatus.mercari": FieldValue.delete(),
-                    "updatedAt": Timestamp(date: Date())
-                ])
-                await ProductRepository.shared.clearMercariPosted(productId: listingId)
-                linkedMercariId = nil
-            } else if let parsedId = parseMercariItemId(trimmed) {
-                try await Firestore.firestore().collection("listings").document(listingId).updateData([
-                    "crossPostListingIds.mercari": parsedId,
-                    "crossPostStatus.mercari": "posted",
-                    "updatedAt": Timestamp(date: Date())
-                ])
-                try? await ProductRepository.shared.mirrorMercariPosted(productId: listingId, mercariId: parsedId)
-                linkedMercariId = parsedId
-            } else {
-                return
-            }
-        } catch {
-            print("[EditListingSheet] saveMercariIdOnly failed: \(error)")
-        }
-        isEditingMercariId = false
-    }
-
-    /// Marks the Mercari association for removal *locally* — the row hides, the toggle clears,
-    /// and the manual-link field reappears so the user can paste a replacement. Nothing is
-    /// written to Firestore until "Save" (see saveListing); cancelling discards it.
-    private func clearMercariLocally() {
-        linkedMercariId = nil
-        selectedPlatforms.remove("mercari")
-        mercariLinkError = nil
-        mercariCleared = true
+        !selectedPlatforms.subtracting(listedPlatforms).isEmpty || photosChanged
     }
 
     /// If the listing has been stuck in "pending" for > 90 seconds the auto-poster likely exited
@@ -2048,7 +1832,7 @@ struct EditListingSheet: View {
             lengthIn = dims.lengthIn; widthIn = dims.widthIn; heightIn = dims.heightIn
         }
         if let platforms = template.platforms, !platforms.isEmpty {
-            selectedPlatforms = selectedPlatforms.union(Set(platforms))
+            selectedPlatforms = selectedPlatforms.union(Set(platforms)).subtracting(listedPlatforms)
         }
         // Append template photos that aren't already present
         for path in template.photoPaths where !editPhotos.contains(where: { $0.id == path }) {
@@ -2113,9 +1897,10 @@ struct EditListingSheet: View {
                 coverPhotoPath: finalPhotoPaths.first
             )
             
-            let added = selectedPlatforms.subtracting(initialPlatforms)
-            let removed = initialPlatforms.subtracting(selectedPlatforms)
-            let alreadyPosted = initialPlatforms.intersection(selectedPlatforms)
+            // Taking a listing off a platform is the trash can (PlatformRemovalRunner),
+            // never Save, so a toggle can no longer delete a live listing.
+            let added = selectedPlatforms.subtracting(listedPlatforms)
+            let alreadyPosted = listedPlatforms
 
             var newWebJobs: [CrossPostJob] = []
 
@@ -2165,54 +1950,6 @@ struct EditListingSheet: View {
                         facebookLocation: platform == "facebook" ? CrossPostJob.facebookLocationFromSettings() : nil
                     ))
                 }
-            }
-
-            for platform in removed {
-                if platform == "ebay" || platform == "etsy" {
-                    let fn = platform == "ebay" ? "ebayDeleteListing" : "etsyDeleteListing"
-                    Task {
-                        _ = try? await callCloudFunction(fn, ["productId": id])
-                    }
-                }
-            }
-
-            // Persist a Mercari unlink chosen this session. Mercari has no API delete (the listing
-            // stays live on Mercari); we just drop the local association so it's no longer marked
-            // posted here and can be re-linked or re-posted.
-            if mercariCleared {
-                try? await Firestore.firestore().collection("listings").document(id).updateData([
-                    "crossPostListingIds.mercari": FieldValue.delete(),
-                    "crossPostStatus.mercari": FieldValue.delete()
-                ])
-                await ProductRepository.shared.clearMercariPosted(productId: id)
-            }
-
-            // Persist a new Mercari link pasted in the "no ID" input field.
-            let trimmedLink = mercariLinkInput.trimmingCharacters(in: .whitespaces)
-            if !trimmedLink.isEmpty, let parsedId = parseMercariItemId(trimmedLink) {
-                try? await Firestore.firestore().collection("listings").document(id).updateData([
-                    "crossPostListingIds.mercari": parsedId,
-                    "crossPostStatus.mercari": "posted",
-                    "updatedAt": Timestamp(date: Date())
-                ])
-                try? await ProductRepository.shared.mirrorMercariPosted(productId: id, mercariId: parsedId)
-                linkedMercariId = parsedId
-                mercariLinkInput = ""
-            }
-
-            // Persist a manually-edited Mercari listing ID (new link entered via Edit ID flow).
-            if isEditingMercariId && !mercariCleared {
-                let trimmed = mercariIdDraft.trimmingCharacters(in: .whitespaces)
-                if let parsedId = parseMercariItemId(trimmed), parsedId != linkedMercariId {
-                    try? await Firestore.firestore().collection("listings").document(id).updateData([
-                        "crossPostListingIds.mercari": parsedId,
-                        "crossPostStatus.mercari": "posted",
-                        "updatedAt": Timestamp(date: Date())
-                    ])
-                    try? await ProductRepository.shared.mirrorMercariPosted(productId: id, mercariId: parsedId)
-                    linkedMercariId = parsedId
-                }
-                isEditingMercariId = false
             }
 
             // Shipping profile alert: if buyer-pays-shipping changed on a live API listing

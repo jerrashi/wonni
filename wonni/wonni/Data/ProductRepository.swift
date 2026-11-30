@@ -474,6 +474,26 @@ class ProductRepository: ObservableObject {
         ], merge: true)
     }
 
+    /// Links (non-empty id) or unlinks (nil) one size's Mercari listing — the "Post to"
+    /// section's per-size ID rows. Whole-array write via `PostToPlan.variantsSettingMercari`.
+    func setVariantMercariId(productId: String, variantId: String, mercariId: String?) async throws {
+        try await writeVariants(productId: productId) {
+            PostToPlan.variantsSettingMercari($0, ids: [variantId: mercariId])
+        }
+    }
+
+    /// Every size's Mercari id removed (the trash can on Mercari).
+    func clearAllVariantMercariIds(productId: String) async throws {
+        try await writeVariants(productId: productId) { PostToPlan.variantsClearingMercari($0) }
+    }
+
+    private func writeVariants(productId: String, _ change: ([[String: Any]]) -> [[String: Any]]?) async throws {
+        let ref = db.collection(productsCollection).document(productId)
+        guard let variants = try await ref.getDocument().data()?["variants"] as? [[String: Any]],
+              let next = change(variants) else { return }
+        try await ref.setData(["variants": next, "updatedAt": Timestamp(date: Date())], merge: true)
+    }
+
     /// The app unlinked a Mercari listing: drop it from the product doc too. No-op when
     /// the product doc does not exist.
     func clearMercariPosted(productId: String) async {

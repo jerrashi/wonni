@@ -25,6 +25,7 @@
 		7C1F0A2B9D3E4F50617283B0 /* DraftPhotoChooserSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1F0A2B9D3E4F50617283B1 /* DraftPhotoChooserSheet.swift */; };
 		7C1F0A2B9D3E4F50617283C0 /* BulkTextDecisionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1F0A2B9D3E4F50617283C1 /* BulkTextDecisionSheet.swift */; };
 		7C1F0A2B9D3E4F50617283D0 /* CrossPostSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1F0A2B9D3E4F50617283D1 /* CrossPostSheet.swift */; };
+		B2C3D4E5F6071829304A5B06 /* PostToSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B05 /* PostToSection.swift */; };
 		D7A10001C0FFEE000000000B /* BulkTextDraftService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A10001C0FFEE000000000C /* BulkTextDraftService.swift */; };
 		7C1F0A2B9D3E4F5061728398 /* BulkTextDraftRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1F0A2B9D3E4F5061728399 /* BulkTextDraftRunner.swift */; };
 		D7A10001C0FFEE0000000011 /* CrossPostRunStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A10001C0FFEE0000000012 /* CrossPostRunStore.swift */; };
@@ -49,6 +50,7 @@
 		594361A78A13340A0FA618DC /* VariantsTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A4C41A88F047E4519A86F0 /* VariantsTableView.swift */; };
 		5AE27094F4F4DED09BBA82BE /* VariantEditingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 570CA587E17CD5EDC122D8CE /* VariantEditingTests.swift */; };
 		A1B2C3D4E5F60718293A4B5E /* MercariVariantSplitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5F /* MercariVariantSplitTests.swift */; };
+		B2C3D4E5F6071829304A5B08 /* PostToPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */; };
 		5E40C361C5444016970A4A7F /* SalesBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98B6103F36C4C689466B9A5 /* SalesBoardView.swift */; };
 		5F4293A8E2E04F90145D6F53 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 946CBD23F95846D07C59FD39 /* Foundation.framework */; };
 		60A7C95275BB4BCCAA8FA838 /* RecordSaleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 209D4C79E6D3436A97F872B1 /* RecordSaleSheet.swift */; };
@@ -131,6 +133,8 @@
 		D66414564520B94BD62B1EEE /* BulkImportManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C400D2D0AB7F825F735BF1 /* BulkImportManager.swift */; };
 		D7198E4199244AB0EC476883 /* VariantMercariPostQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 404AC380FE28D2DF6F916397 /* VariantMercariPostQueue.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* MercariVariantSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* MercariVariantSplit.swift */; };
+		B2C3D4E5F6071829304A5B04 /* PlatformRemovalRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */; };
+		B2C3D4E5F6071829304A5B02 /* PostToPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B01 /* PostToPlan.swift */; };
 		DA9ECA7987D11F72D1370CFF /* WeverseShippingProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B511C7FE2120552C67E7C065 /* WeverseShippingProbe.swift */; };
 		E638B2296070470221FCA204 /* ImportListingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67BC65BADBDD92E27F2C170A /* ImportListingSheet.swift */; };
 		EC4CE9E74B3D4A44A464E4A6 /* SalesDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E1D79D693749E582DBCB13 /* SalesDashboardView.swift */; };
@@ -180,6 +184,8 @@
 		2C8E7F46193D0A5B5F624E78 /* AIQualityTrackingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AIQualityTrackingTests.swift; sourceTree = "<group>"; };
 		404AC380FE28D2DF6F916397 /* VariantMercariPostQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VariantMercariPostQueue.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* MercariVariantSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MercariVariantSplit.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformRemovalRunner.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6071829304A5B01 /* PostToPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToPlan.swift; sourceTree = "<group>"; };
 		4E4F2D9655DDF97CF4C7136F /* MercariURLDetectorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MercariURLDetectorTests.swift; sourceTree = "<group>"; };
 		520B53ED7B01C7E414B50230 /* PendingMercariSaleRepository.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingMercariSaleRepository.swift; sourceTree = "<group>"; };
 		53C7176BC7F54AF2908CF8FE /* PublicProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicProfileView.swift; sourceTree = "<group>"; };
@@ -187,6 +193,7 @@
 		7C1F0A2B9D3E4F5061728394 /* MercariFormJS.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MercariFormJS.swift; sourceTree = "<group>"; };
 		570CA587E17CD5EDC122D8CE /* VariantEditingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VariantEditingTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5F /* MercariVariantSplitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MercariVariantSplitTests.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToPlanTests.swift; sourceTree = "<group>"; };
 		5B8ED7FC2B6DAB8B93881803 /* BackendContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendContracts.swift; sourceTree = "<group>"; };
 		5D644DAF7C5E9A560EE40662 /* VariantEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VariantEditing.swift; sourceTree = "<group>"; };
 		6134E14C2FB3AF08007C3979 /* wonni.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = wonni.entitlements; sourceTree = "<group>"; };
@@ -268,6 +275,7 @@
 		7C1F0A2B9D3E4F50617283B1 /* DraftPhotoChooserSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftPhotoChooserSheet.swift; sourceTree = "<group>"; };
 		7C1F0A2B9D3E4F50617283C1 /* BulkTextDecisionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkTextDecisionSheet.swift; sourceTree = "<group>"; };
 		7C1F0A2B9D3E4F50617283D1 /* CrossPostSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossPostSheet.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6071829304A5B05 /* PostToSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToSection.swift; sourceTree = "<group>"; };
 		D7A10001C0FFEE000000000C /* BulkTextDraftService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkTextDraftService.swift; sourceTree = "<group>"; };
 		7C1F0A2B9D3E4F5061728399 /* BulkTextDraftRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkTextDraftRunner.swift; sourceTree = "<group>"; };
 		D7A10001C0FFEE0000000012 /* CrossPostRunStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossPostRunStore.swift; sourceTree = "<group>"; };
@@ -448,6 +456,7 @@
 				5E11AA0000000000000000C1 /* SoldOutProgressView.swift */,
 				5E11AA0000000000000000D1 /* MercariSettingsView.swift */,
 				7C1F0A2B9D3E4F50617283D1 /* CrossPostSheet.swift */,
+				B2C3D4E5F6071829304A5B05 /* PostToSection.swift */,
 				6134E1562FDCB206007C3979 /* DraftPhotoEditModal.swift */,
 				61E75A002FC100A000D4B3F1 /* EtsyConnectView.swift */,
 				6192AA592D7F575F00EC2EFA /* HomeView.swift */,
@@ -534,6 +543,8 @@
 				5D644DAF7C5E9A560EE40662 /* VariantEditing.swift */,
 				404AC380FE28D2DF6F916397 /* VariantMercariPostQueue.swift */,
 				A1B2C3D4E5F60718293A4B5D /* MercariVariantSplit.swift */,
+				B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */,
+				B2C3D4E5F6071829304A5B01 /* PostToPlan.swift */,
 				A01EEF505FA085AC4A238CA4 /* WeverseURL.swift */,
 				B511C7FE2120552C67E7C065 /* WeverseShippingProbe.swift */,
 			);
@@ -573,6 +584,7 @@
 				2C8E7F46193D0A5B5F624E78 /* AIQualityTrackingTests.swift */,
 				570CA587E17CD5EDC122D8CE /* VariantEditingTests.swift */,
 				A1B2C3D4E5F60718293A4B5F /* MercariVariantSplitTests.swift */,
+				B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */,
 				E85E88794B38261E935C2BDC /* VariantMercariPostQueueTests.swift */,
 			);
 			name = wonniTests;
@@ -779,6 +791,7 @@
 				7C1F0A2B9D3E4F50617283B0 /* DraftPhotoChooserSheet.swift in Sources */,
 				7C1F0A2B9D3E4F50617283C0 /* BulkTextDecisionSheet.swift in Sources */,
 				7C1F0A2B9D3E4F50617283D0 /* CrossPostSheet.swift in Sources */,
+				B2C3D4E5F6071829304A5B06 /* PostToSection.swift in Sources */,
 				61E75A012FC100A000D4B3F1 /* EtsyConnectView.swift in Sources */,
 				AA0011223344556677AABBFF /* MercariObservedDataRepository.swift in Sources */,
 				4DE0F3AA27864C66A4EC49AB /* Sale.swift in Sources */,
@@ -816,6 +829,8 @@
 				594361A78A13340A0FA618DC /* VariantsTableView.swift in Sources */,
 				D7198E4199244AB0EC476883 /* VariantMercariPostQueue.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* MercariVariantSplit.swift in Sources */,
+				B2C3D4E5F6071829304A5B04 /* PlatformRemovalRunner.swift in Sources */,
+				B2C3D4E5F6071829304A5B02 /* PostToPlan.swift in Sources */,
 				24E9F656BC753E8A80F7625A /* VariantMercariBatchPostView.swift in Sources */,
 				41D185212358506C7F0F6258 /* BackendContracts.swift in Sources */,
 				241EE93C39789DC8617C2337 /* DraftThumbnailView.swift in Sources */,
@@ -846,6 +861,7 @@
 				1B7D6E35082CF94A4E513D67 /* AIQualityTrackingTests.swift in Sources */,
 				5AE27094F4F4DED09BBA82BE /* VariantEditingTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5E /* MercariVariantSplitTests.swift in Sources */,
+				B2C3D4E5F6071829304A5B08 /* PostToPlanTests.swift in Sources */,
 				460667840A20621A2C2DF35F /* VariantMercariPostQueueTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
