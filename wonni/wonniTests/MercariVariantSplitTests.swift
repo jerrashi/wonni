@@ -57,7 +57,8 @@ final class MercariVariantSplitTests: XCTestCase {
             ],
         ]
         let targets = MercariVariantSplit.targets(product: product, baseTitle: "Hoodie", basePrice: 25, pathFromURL: { $0 })
-        XCTAssertEqual(targets?.first?.photoPaths, ["shared", "m-only"])
+        // Variation photos first, then product photos (VariationPhotos.defaultOrder).
+        XCTAssertEqual(targets?.first?.photoPaths, ["m-only", "shared"])
         XCTAssertEqual(targets?.last?.photoPaths, ["shared"])
     }
 
@@ -92,5 +93,146 @@ final class MercariVariantSplitTests: XCTestCase {
                                   "pendingMercariDeactivation": true]
         let out = try XCTUnwrap(ProductRepository.applyingVariantTransform(to: raw) { $0.clearingPendingMercariDeactivation() })
         XCTAssertNil(out["pendingMercariDeactivation"])
+    }
+}
+
+// MARK: - Variation photos (VariationPhotos)
+
+final class VariationPhotosTests: XCTestCase {
+
+    private func tags(_ pairs: [(String, String)]) -> [[String: String]] {
+        pairs.map { ["optionName": $0.0, "value": $0.1] }
+    }
+
+    /// Member · Size, Minji / Hanni × S / M; P1-P2 product, A1 Minji, B1 Hanni, BS Hanni/S.
+    private func product(order: [String: Any]? = nil) -> [String: Any] {
+        var p: [String: Any] = [
+            "options": [["id": "o1", "name": "Member", "values": ["Minji", "Hanni"]],
+                        ["id": "o2", "name": "Size", "values": ["S", "M"]]],
+            "variants": [
+                ["id": "ms", "optionValues": ["Member": "Minji", "Size": "S"], "active": true, "ebayOfferId": "keep"],
+                ["id": "mm", "optionValues": ["Member": "Minji", "Size": "M"], "active": true],
+                ["id": "hs", "optionValues": ["Member": "Hanni", "Size": "S"], "active": true, "price": 30.0],
+                ["id": "hm", "optionValues": ["Member": "Hanni", "Size": "M"], "active": true],
+            ],
+            "imageAssets": [
+                ["id": "P1", "url": "p1", "width": 1200],
+                ["id": "A1", "url": "a1", "variantTags": tags([("Member", "Minji")])],
+                ["id": "B1", "url": "b1", "variantTags": tags([("Member", "Hanni")])],
+                ["id": "BS", "url": "bs", "variantTags": tags([("Member", "Hanni"), ("Size", "S")])],
+                ["id": "P2", "url": "p2"],
+            ],
+        ]
+        if let order { p["variantPhotoOrder"] = order }
+        return p
+    }
+
+    func testBlocksAreGenericOverOptionNames() {
+        let model = VariationPhotos(product: product())
+        XCTAssertEqual(model.primary, "Member")
+        XCTAssertEqual(model.secondary, "Size")
+        XCTAssertEqual(model.productPhotos.map(\.id), ["P1", "P2"])
+        XCTAssertEqual(model.variationPhotos("Hanni").map(\.id), ["B1"])
+        XCTAssertEqual(model.subPhotos(["Member": "Hanni", "Size": "S"]).map(\.id), ["BS"])
+        XCTAssertEqual(model.subPhotos(["Member": "Minji", "Size": "S"]).map(\.id), [])
+    }
+
+    func testDefaultListingOrderIsSubThenVariationThenProduct() {
+        let model = VariationPhotos(product: product())
+        let urls = model.listingPhotos(variantId: "hs", values: ["Member": "Hanni", "Size": "S"]).map(\.url)
+        XCTAssertEqual(urls, ["bs", "b1", "p1", "p2"])
+    }
+
+    func testCustomOrderAndDroppedBlocks() {
+        let model = VariationPhotos(product: product(order: ["hs": ["product", "sub"]]))
+        XCTAssertEqual(model.listingPhotos(variantId: "hs", values: ["Member": "Hanni", "Size": "S"]).map(\.url),
+                       ["p1", "p2", "bs"])
+        XCTAssertEqual(model.blocks(variantId: "hm"), VariationPhotos.defaultOrder)
+    }
+
+    func testMercariSplitUsesEachSizesOwnOrder() {
+        let targets = MercariVariantSplit.targets(product: product(order: ["hm": ["var"]]), baseTitle: "Tee",
+                                                  basePrice: 20, pathFromURL: { $0 })
+        let byId = Dictionary(uniqueKeysWithValues: (targets ?? []).map { ($0.variantId, $0.photoPaths ?? []) })
+        XCTAssertEqual(byId["hs"], ["bs", "b1", "p1", "p2"])
+        XCTAssertEqual(byId["hm"], ["b1"])
+        XCTAssertEqual(byId["ms"], ["a1", "p1", "p2"])
+    }
+
+    func testSettingVariationPhotosMovesAndReleasesAndKeepsOtherFields() {
+        let model = VariationPhotos(product: product())
+        let assets = model.settingVariationPhotos("Minji", selected: ["P1", "B1"])["imageAssets"] as? [[String: Any]] ?? []
+        let after = VariationPhotos(product: ["options": product()["options"]!, "imageAssets": assets])
+        XCTAssertEqual(after.variationPhotos("Minji").map(\.id), ["P1", "B1"])
+        XCTAssertEqual(after.productPhotos.map(\.id), ["A1", "P2"])   // A1 unselected → back to Product
+        XCTAssertEqual(after.variationPhotos("Hanni").map(\.id), [])
+        XCTAssertEqual(assets.first?["width"] as? Int, 1200)            // untouched fields survive
+    }
+
+    func testSettingSubPhotos() {
+        let model = VariationPhotos(product: product())
+        let assets = model.settingSubPhotos(values: ["Member": "Minji", "Size": "M"], selected: ["P2"])["imageAssets"]
+        let after = VariationPhotos(product: ["options": product()["options"]!, "imageAssets": assets!])
+        XCTAssertEqual(after.subPhotos(["Member": "Minji", "Size": "M"]).map(\.id), ["P2"])
+        XCTAssertEqual(after.subPhotos(["Member": "Hanni", "Size": "S"]).map(\.id), ["BS"])
+    }
+
+    func testOrderPatchDropsDefaultAndKeepsOthers() {
+        let model = VariationPhotos(product: product(order: ["ms": ["product"], "hs": ["sub"]]))
+        let map = model.settingOrder(variantId: "hs", blocks: VariationPhotos.defaultOrder)["variantPhotoOrder"] as? [String: [String]]
+        XCTAssertEqual(map, ["ms": ["product"]])
+    }
+
+    func testRenameTouchesOnlyThatSubVariation() throws {
+        let patch = try VariationPhotos(product: product()).renamingSub(variantId: "hs", to: " Small ").get()
+        let variants = patch["variants"] as? [[String: Any]] ?? []
+        XCTAssertEqual(variants.first { $0["id"] as? String == "hs" }?["optionValues"] as? [String: String],
+                       ["Member": "Hanni", "Size": "Small"])
+        XCTAssertEqual(variants.first { $0["id"] as? String == "ms" }?["optionValues"] as? [String: String],
+                       ["Member": "Minji", "Size": "S"])
+        XCTAssertEqual(variants.first { $0["id"] as? String == "ms" }?["ebayOfferId"] as? String, "keep")
+        let options = patch["options"] as? [[String: Any]] ?? []
+        XCTAssertEqual(options[1]["values"] as? [String], ["S", "Small", "M"])   // Minji still uses S
+        let after = VariationPhotos(product: patch)
+        XCTAssertEqual(after.subPhotos(["Member": "Hanni", "Size": "Small"]).map(\.id), ["BS"])
+    }
+
+    func testRenameRefusesEmptyAndTakenNames() {
+        let model = VariationPhotos(product: product())
+        XCTAssertEqual(model.renamingSub(variantId: "hs", to: "  ").failure, .emptyName)
+        XCTAssertEqual(model.renamingSub(variantId: "hs", to: "M").failure, .nameTaken("M"))
+    }
+
+    func testDeleteMovesOwnPhotosToVariationAndDropsOrder() throws {
+        let patch = try VariationPhotos(product: product(order: ["hs": ["sub"]])).deletingSub(variantId: "hs").get()
+        XCTAssertEqual((patch["variants"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["ms", "mm", "hm"])
+        XCTAssertEqual((patch["options"] as? [[String: Any]])?[1]["values"] as? [String], ["S", "M"])
+        XCTAssertEqual(patch["variantPhotoOrder"] as? [String: [String]], [:])
+        let after = VariationPhotos(product: patch)
+        XCTAssertEqual(after.variationPhotos("Hanni").map(\.id), ["B1", "BS"])
+    }
+
+    func testGroupsFollowOptionOrder() {
+        let groups = VariationPhotos(product: product()).groups()
+        XCTAssertEqual(groups.map(\.value), ["Minji", "Hanni"])
+        XCTAssertEqual(groups[1].subs.map(\.name), ["S", "M"])
+        XCTAssertEqual(groups[1].subs[0].price, 30)
+    }
+
+    func testOneOptionProductHasVariationRowsOnly() {
+        let p: [String: Any] = [
+            "options": [["id": "o", "name": "Size", "values": ["M", "L"]]],
+            "variants": [["id": "a", "optionValues": ["Size": "M"]], ["id": "b", "optionValues": ["Size": "L"]]],
+        ]
+        let groups = VariationPhotos(product: p).groups()
+        XCTAssertEqual(groups.map(\.variantId), ["a", "b"])
+        XCTAssertTrue(groups.allSatisfy { $0.subs.isEmpty })
+    }
+}
+
+private extension Result {
+    var failure: Failure? {
+        if case .failure(let error) = self { return error }
+        return nil
     }
 }

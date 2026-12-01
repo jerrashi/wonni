@@ -186,9 +186,18 @@ class ProductRepository: ObservableObject {
     /// Merge-writes the WHOLE `imageAssets` array — same whole-array-replace
     /// rule as `syncVariants` (see that method's doc comment): never patch a
     /// single element by dotted path.
+    /// `ProductImageAsset` only carries id/url/tags, so each photo's other fields (width,
+    /// height, kind, sourceUrl) are copied from the stored asset — this used to drop them.
     func syncProductImageAssets(productId: String, imageAssets: [ProductImageAsset]) async throws {
         let jsonData = try JSONEncoder().encode(imageAssets)
-        let array = try JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] ?? []
+        let typed = try JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] ?? []
+        let stored = ((try await fetchProduct(productId: productId))?["imageAssets"] as? [Any] ?? [])
+            .compactMap { $0 as? [String: Any] }
+        let array = typed.map { asset -> [String: Any] in
+            guard let id = asset["id"] as? String,
+                  let old = stored.first(where: { $0["id"] as? String == id }) else { return asset }
+            return old.merging(asset) { _, new in new }
+        }
         try await syncProduct(productId: productId, data: ["imageAssets": array])
     }
 
@@ -512,6 +521,21 @@ class ProductRepository: ObservableObject {
     /// Every size's Mercari id removed (the trash can on Mercari).
     func clearAllVariantMercariIds(productId: String) async throws {
         try await writeVariants(productId: productId) { PostToPlan.variantsClearingMercari($0) }
+    }
+
+    /// Variation photos (VariationPhotos): read the product, build the patch, write each
+    /// returned field WHOLE (updateData replaces the field — a merge would keep keys
+    /// removed from `variantPhotoOrder`). Returns false when the doc is missing or the
+    /// change returned nil.
+    @discardableResult
+    func updateProductFields(productId: String, _ change: ([String: Any]) -> [String: Any]?) async throws -> Bool {
+        let ref = db.collection(productsCollection).document(productId)
+        guard let product = try await ref.getDocument().data(),
+              var patch = change(product) else { return false }
+        if patch.isEmpty { return true }
+        patch["updatedAt"] = Timestamp(date: Date())
+        try await ref.updateData(patch)
+        return true
     }
 
     private func writeVariants(productId: String, _ change: ([[String: Any]]) -> [[String: Any]]?) async throws {

@@ -1089,6 +1089,7 @@ struct EditListingSheet: View {
     /// Post to (Views/PostToSection.swift): sizes off products/{id}, platforms taken off
     /// with the trash can this session, and the platform waiting on the remove confirm.
     @State private var sizes: [PostToSizeRow] = []
+    @State private var variationPhotos: VariationPhotos?
     @State private var perSizeQuantity = false
     @State private var removedHere: Set<String> = []
     @State private var removeTarget: String?
@@ -1475,6 +1476,7 @@ struct EditListingSheet: View {
         guard let id = listing.id,
               let product = try? await ProductRepository.shared.fetchProduct(productId: id) else { return }
         sizes = PostToPlan.sizeRows(product: product)
+        variationPhotos = VariationPhotos(product: product)
         perSizeQuantity = product["quantityVariesByVariant"] as? Bool == true
     }
 
@@ -1527,22 +1529,12 @@ struct EditListingSheet: View {
     }
 
     @ViewBuilder private var sizesSection: some View {
-        if !sizes.isEmpty {
-            Section("Sizes") {
-                ForEach(sizes) { size in
-                    HStack(spacing: 10) {
-                        Text(size.label)
-                        Spacer()
-                        Text((size.price ?? price ?? listing.price ?? 0), format: .currency(code: "USD"))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                        Text(size.isOnMercari ? "Live" : "—")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(size.isOnMercari ? .green : .secondary)
-                            .frame(minWidth: 40, alignment: .trailing)
-                            .accessibilityLabel(size.isOnMercari ? "Live on Mercari" : "Not on Mercari")
-                    }
-                }
+        if !sizes.isEmpty, let id = listing.id, let photos = variationPhotos {
+            Section {
+                // Variation rows: photos + "+"; sub-variation rows: own photos + pencil.
+                VariationPhotoRows(productId: id, photos: photos,
+                                   fallbackPrice: price ?? listing.price,
+                                   onChanged: { await reloadSizes() })
                 if perSizeQuantity {
                     Text("Quantity varies by size").foregroundStyle(.secondary)
                 } else {
@@ -1550,6 +1542,9 @@ struct EditListingSheet: View {
                 }
                 Button("Edit sizes…") { showVariantsEditor = true }
                     .accessibilityIdentifier("editListingEditSizes")
+            } header: {
+                Text([photos.primary, photos.secondary].compactMap { $0 }.joined(separator: " · "))
+                    .textCase(nil)
             }
         }
     }

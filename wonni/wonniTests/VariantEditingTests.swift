@@ -502,6 +502,7 @@ final class VariantEditingTests: XCTestCase {
             imageAssets: [shared, owned, otherStyle, duplicateSharedUrl]
         )
 
-        XCTAssertEqual(urls, ["shared-url", "owned-url"])
+        // The variant's own photos first, then shared ones (VariationPhotos.defaultOrder).
+        XCTAssertEqual(urls, ["owned-url", "shared-url"])
     }
 }

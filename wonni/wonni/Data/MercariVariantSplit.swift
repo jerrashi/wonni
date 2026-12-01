@@ -40,7 +40,7 @@ enum MercariVariantSplit {
         let variants = (product["variants"] as? [[String: Any]]) ?? []
         guard variants.count >= 2 else { return nil }
         let perVariantQuantity = product["quantityVariesByVariant"] as? Bool == true
-        let assets = imageAssets(product["imageAssets"])
+        let photos = VariationPhotos(product: product)
 
         var out: [Target] = []
         for variant in variants {
@@ -54,7 +54,7 @@ enum MercariVariantSplit {
             let title = String((suffix.isEmpty ? baseTitle : "\(baseTitle) - \(suffix)").prefix(80))
             let price = number(variant["price"]).flatMap { $0 > 0 ? $0 : nil } ?? basePrice
             out.append(Target(variantId: id, title: title, price: price,
-                              photoPaths: photoPaths(values: values, assets: assets, pathFromURL: pathFromURL),
+                              photoPaths: photoPaths(variantId: id, values: values, photos: photos, pathFromURL: pathFromURL),
                               size: sizeValue(values)))
         }
         return out
@@ -73,29 +73,14 @@ enum MercariVariantSplit {
         return !(id ?? "").isEmpty
     }
 
-    /// Shared (untagged) photos, then this variant's tagged ones — the same rule as
-    /// VariantLogic.resolvedMercariPhotoURLs. nil when the product has no tagged photos,
-    /// so the job keeps the listing's own photo order.
-    private static func photoPaths(values: [String: String], assets: [ProductImageAsset],
+    /// This size's photo blocks in its own order (VariationPhotos: sub-variation, variation,
+    /// product by default; the edit sheet can reorder or drop blocks). nil when the product
+    /// has no tagged photos and no custom order, so the job keeps the listing's photo order.
+    private static func photoPaths(variantId: String, values: [String: String], photos: VariationPhotos,
                                    pathFromURL: (String) -> String?) -> [String]? {
-        guard assets.contains(where: { !($0.variantTags ?? []).isEmpty }) else { return nil }
-        let shared = assets.filter { ($0.variantTags ?? []).isEmpty }
-        let own = assets.filter { asset in
-            guard let tags = asset.variantTags, !tags.isEmpty else { return false }
-            return tags.allSatisfy { values[$0.optionName] == $0.value }
-        }
-        var seen = Set<String>()
-        let paths = (shared + own).compactMap { asset -> String? in
-            guard seen.insert(asset.url).inserted else { return nil }
-            return pathFromURL(asset.url)
-        }
+        guard photos.photos.contains(where: { !$0.tags.isEmpty }) || photos.order[variantId] != nil else { return nil }
+        let paths = photos.listingPhotos(variantId: variantId, values: values).compactMap { pathFromURL($0.url) }
         return paths.isEmpty ? nil : paths
-    }
-
-    private static func imageAssets(_ raw: Any?) -> [ProductImageAsset] {
-        guard let raw = raw as? [[String: Any]],
-              let data = try? JSONSerialization.data(withJSONObject: raw) else { return [] }
-        return (try? JSONDecoder().decode([ProductImageAsset].self, from: data)) ?? []
     }
 
     private static func number(_ value: Any?) -> Double? {

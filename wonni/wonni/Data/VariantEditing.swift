@@ -432,10 +432,15 @@ enum VariantLogic {
     /// in that order — the same tagging `VariantPhotoPickerSheet` already
     /// writes, so "Select photo" in the variants table IS the Mercari photo
     /// picker; no separate photo-selection UI exists or is needed.
+    /// Default block order (VariationPhotos.defaultOrder): the narrowest tags first
+    /// (sub-variation, then variation), then shared photos.
     static func resolvedMercariPhotoURLs(variant: Variant, imageAssets: [ProductImageAsset]) -> [String] {
         var seen = Set<String>()
         var ordered: [String] = []
-        for asset in sharedPhotos(imageAssets) + variantPhotos(variant, imageAssets: imageAssets) {
+        let own = variantPhotos(variant, imageAssets: imageAssets).enumerated()
+            .sorted { ($0.element.variantTags?.count ?? 0, -$0.offset) > ($1.element.variantTags?.count ?? 0, -$1.offset) }
+            .map(\.element)
+        for asset in own + sharedPhotos(imageAssets) {
             guard !seen.contains(asset.url) else { continue }
             seen.insert(asset.url)
             ordered.append(asset.url)
