@@ -68,6 +68,28 @@ function etsyShape(rows) {
   return { names, priceVaries, qtyVaries, skuVaries, anyAll, limit };
 }
 
+/** With two variation types: the [name, value] pairs of every combination no row has
+ *  (e.g. Hoodie / Hanni when hoodies come in M and L and pickets in Hanni and Hyein). */
+function missingCombinations(rows, names) {
+  if (names.length < 2) return [];
+  const valuesOf = names.map((n) => {
+    const seen = [];
+    for (const r of rows) for (const [pn, val] of r.pairs) if (pn === n && !seen.includes(val)) seen.push(val);
+    return seen;
+  });
+  const have = new Set(rows.map((r) => JSON.stringify(names.map((n) => (r.pairs.find(([pn]) => pn === n) || [])[1] ?? null))));
+  const out = [];
+  const walk = (i, acc) => {
+    if (i === names.length) {
+      if (!have.has(JSON.stringify(acc))) out.push(names.map((n, k) => [n, acc[k]]));
+      return;
+    }
+    for (const val of valuesOf[i]) walk(i + 1, [...acc, val]);
+  };
+  walk(0, []);
+  return out;
+}
+
 function assertEtsyTypes(names) {
   if (names.length > ETSY_CUSTOM_PROPERTY_IDS.length) {
     throw new HttpsError("failed-precondition",
@@ -96,10 +118,12 @@ function buildEtsyInventoryPayload(variations = [], basePrice = 0, readinessStat
   assertEtsyTypes(names);
   const idFor = Object.fromEntries(names.map((n, i) => [n, ETSY_CUSTOM_PROPERTY_IDS[i]]));
   const allIds = names.map((n) => idFor[n]);
+  const fillers = missingCombinations(rows, names);
+  const total = rows.length + fillers.length;
 
-  if (rows.length > limit) {
+  if (total > limit) {
     throw new HttpsError("failed-precondition",
-      `Etsy allows at most ${limit} variant combinations on this kind of listing (${rows.length} here). `
+      `Etsy allows at most ${limit} variant combinations on this kind of listing (${total} here). `
       + (names.length > 1 && anyAll
         ? "Giving every combination its own price/quantity/SKU lowers the limit to 400; a shared quantity and one price allows 4,900."
         : "Reduce the variants or post them as separate listings."));
@@ -112,6 +136,22 @@ function buildEtsyInventoryPayload(variations = [], basePrice = 0, readinessStat
     })),
     offerings: [{ price: r.price, quantity: r.qty, is_enabled: true, ...(readinessStateId ? { readiness_state_id: readinessStateId } : {}) }],
   }));
+  // Etsy wants EVERY combination of the property values ("the entire set of products
+  // must be in the products array"); one the product doesn't have goes in switched off.
+  // Where price / quantity don't vary they must equal everyone else's.
+  for (const pairs of fillers) {
+    products.push({
+      property_values: pairs.map(([n, val]) => ({
+        property_id: idFor[n], property_name: n, scale_id: null, value_ids: [], values: [val],
+      })),
+      offerings: [{
+        price: priceVaries ? priceAmount(basePrice) : rows[0].price,
+        quantity: qtyVaries ? 0 : rows[0].qty,
+        is_enabled: false,
+        ...(readinessStateId ? { readiness_state_id: readinessStateId } : {}),
+      }],
+    });
+  }
   return {
     products,
     price_on_property: priceVaries ? allIds : [],

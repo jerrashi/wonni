@@ -301,3 +301,31 @@ test("limits: one variation type holds at most 70; three types are refused (prev
   assert.throws(() => buildEtsyInventoryPayload(one, 10), /at most 70/);
   assert.throws(() => buildEtsyInventoryPayload([{ optionValues: { A: "1", B: "2", C: "3" } }], 10), /at most 2 variation types/);
 });
+
+test("regression: buildEtsyInventoryPayload adds every missing combination switched off (Etsy wants the full set)", () => {
+  // A merch menu as two levels: hoodies in M / L, pickets per member.
+  const v = (item, opt, extra = {}) => ({ optionValues: { Item: item, Option: opt }, quantity: 2, ...extra });
+  const body = buildEtsyInventoryPayload([
+    v("Hoodie", "M"), v("Hoodie", "L"), v("Image Picket", "Hanni"), v("Image Picket", "Hyein"),
+  ], 30, null, { sharedQuantity: 2 });
+  assert.equal(body.products.length, 8);
+  const off = body.products.filter((p) => !p.offerings[0].is_enabled);
+  assert.deepEqual(off.map((p) => p.property_values.map((x) => x.values[0]).join("/")).sort(),
+    ["Hoodie/Hanni", "Hoodie/Hyein", "Image Picket/L", "Image Picket/M"]);
+  // Price and quantity don't vary, so the fillers carry the same values.
+  assert.ok(off.every((p) => p.offerings[0].price === 30 && p.offerings[0].quantity === 2));
+  assert.deepEqual(body.quantity_on_property, []);
+});
+
+test("buildEtsyInventoryPayload: a full grid gets no fillers; varying quantity gives fillers 0", () => {
+  const grid = buildEtsyInventoryPayload([
+    { optionValues: { Color: "Black", Size: "M" }, quantity: 1 },
+    { optionValues: { Color: "Black", Size: "L" }, quantity: 3 },
+    { optionValues: { Color: "White", Size: "M" }, quantity: 1 },
+  ], 20);
+  const off = grid.products.filter((p) => !p.offerings[0].is_enabled);
+  assert.equal(grid.products.length, 4);
+  assert.equal(off.length, 1);
+  assert.equal(off[0].offerings[0].quantity, 0);
+  assert.equal(buildEtsyInventoryPayload([{ optionValues: { Size: "M" } }, { optionValues: { Size: "L" } }], 9).products.length, 2);
+});
