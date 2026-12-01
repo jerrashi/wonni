@@ -78,7 +78,7 @@ enum MercariVariantSplit {
     /// has no tagged photos and no custom order, so the job keeps the listing's photo order.
     private static func photoPaths(variantId: String, values: [String: String], photos: VariationPhotos,
                                    pathFromURL: (String) -> String?) -> [String]? {
-        guard photos.photos.contains(where: { !$0.tags.isEmpty }) || photos.order[variantId] != nil else { return nil }
+        guard photos.photos.contains(where: { !$0.tags.isEmpty }) || !photos.order.isEmpty else { return nil }
         let paths = photos.listingPhotos(variantId: variantId, values: values).compactMap { pathFromURL($0.url) }
         return paths.isEmpty ? nil : paths
     }

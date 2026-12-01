@@ -212,6 +212,46 @@ final class VariationPhotosTests: XCTestCase {
         XCTAssertEqual(after.variationPhotos("Hanni").map(\.id), ["B1", "BS"])
     }
 
+    func testVariationOrderIsTheDefaultForItsSizes() {
+        let model = VariationPhotos(product: product(order: [VariationPhotos.variationKey("Hanni"): ["product", "var"],
+                                                             "hm": ["sub"]]))
+        XCTAssertEqual(model.listingPhotos(variantId: "hs", values: ["Member": "Hanni", "Size": "S"]).map(\.url),
+                       ["p1", "p2", "b1"])
+        XCTAssertEqual(model.blocks(variantId: "hm", variation: "Hanni"), [.sub])
+        XCTAssertEqual(model.blocks(variantId: "ms", variation: "Minji"), VariationPhotos.defaultOrder)
+    }
+
+    func testOneOptionOrderHasNoSubBlockAndKeysByVariant() {
+        let p: [String: Any] = [
+            "options": [["id": "o", "name": "Size", "values": ["M", "L"]]],
+            "variants": [["id": "a", "optionValues": ["Size": "M"]], ["id": "b", "optionValues": ["Size": "L"]]],
+            "variantPhotoOrder": ["a": ["product", "var"]],
+        ]
+        let model = VariationPhotos(product: p)
+        XCTAssertEqual(model.allBlocks, [.variation, .product])
+        let groups = model.groups()
+        XCTAssertEqual(model.variationBlocks(groups[0]), [.product, .variation])
+        XCTAssertEqual(model.variationOrderKey(groups[1]), "b")
+        XCTAssertEqual(model.variationBlocks(groups[1]), [.variation, .product])
+    }
+
+    func testAddingPhotosAppendsToEveryPhotoListTagged() {
+        var p = product()
+        p["images"] = ["p1", "a1", "b1", "bs", "p2"]
+        let patch = VariationPhotos(product: p).addingPhotos(urls: ["new"], tags: ["Member": "Minji", "Size": "M"])
+        XCTAssertEqual(patch["images"] as? [String], ["p1", "a1", "b1", "bs", "p2", "new"])
+        XCTAssertEqual(patch["listingImages"] as? [String], ["p1", "a1", "b1", "bs", "p2", "new"])
+        let after = VariationPhotos(product: ["options": p["options"]!, "imageAssets": patch["imageAssets"]!])
+        XCTAssertEqual(after.subPhotos(["Member": "Minji", "Size": "M"]).map(\.url), ["new"])
+        XCTAssertEqual(after.photos.count, 6)
+    }
+
+    func testReleasingPhotoMakesItAProductPhoto() {
+        let patch = VariationPhotos(product: product()).releasingPhoto(id: "B1")
+        let after = VariationPhotos(product: ["options": product()["options"]!, "imageAssets": patch["imageAssets"]!])
+        XCTAssertEqual(after.productPhotos.map(\.id), ["P1", "B1", "P2"])
+    }
+
     func testGroupsFollowOptionOrder() {
         let groups = VariationPhotos(product: product()).groups()
         XCTAssertEqual(groups.map(\.value), ["Minji", "Hanni"])

@@ -3,65 +3,42 @@
 //  wonni
 //
 //  Edit Listing › Sizes rows with photos (mock https://claude.ai/artifact/6T6E6mBrYPdSb5eAWZcx3k
-//  v6). Variation rows: photos + "+" (every platform). Sub-variation rows: their own photos +
-//  pencil → SubVariationEditSheet (name, draggable photo blocks, add photos, delete; Mercari
-//  only). Rules and writes are in Data/VariationPhotos.swift.
+//  v6). Variation rows: photos, "+" (photo picker; every platform) and a pencil for the
+//  Mercari block order. Sub-variation rows: own photos + pencil → name, draggable blocks,
+//  "+", delete (Mercari only). Photos picked with "+" upload at once and join the listing's
+//  photos; long-press a photo to take it out of its variation. Rules: Data/VariationPhotos.swift.
 //
 
+import PhotosUI
 import SwiftUI
 
 /// The rows only; the caller wraps them in its Section (with quantity, Edit sizes…).
 struct VariationPhotoRows: View {
     let productId: String
+    let userId: String
     let photos: VariationPhotos
     let fallbackPrice: Double?
     let onChanged: () async -> Void
+    /// Storage paths just uploaded, so Edit Listing's photo list keeps them on Save.
+    let onPhotosAdded: ([String]) -> Void
 
-    @State private var pickingVariation: String?
-    @State private var editingSub: EditTarget?
+    @State private var editing: PhotoEditTarget?
     @State private var errorText: String?
-
-    struct EditTarget: Identifiable {
-        let parent: String
-        let sub: SubVariationRow
-        var id: String { sub.variantId }
-    }
 
     var body: some View {
         Group {
             ForEach(photos.groups()) { group in
-                if photos.hasSubVariations {
-                    variationRow(group)
-                    ForEach(group.subs) { sub in subRow(sub, parent: group.value) }
-                } else {
-                    variationRow(group)
-                }
+                variationRow(group)
+                ForEach(group.subs) { sub in subRow(sub, parent: group.value) }
             }
             if let errorText {
                 Text(errorText).font(.caption).foregroundStyle(.red)
             }
         }
-        .sheet(item: Binding(
-            get: { pickingVariation.map(PickTarget.init) },
-            set: { pickingVariation = $0?.value }
-        )) { target in
-            PhotoChoiceSheet(
-                title: "Photos for \(target.value)",
-                photos: photos,
-                initiallySelected: Set(photos.variationPhotos(target.value).map(\.id))
-            ) { selected in
-                await save { VariationPhotos(product: $0).settingVariationPhotos(target.value, selected: selected) }
-            }
+        .sheet(item: $editing) { target in
+            PhotoBlocksSheet(target: target, productId: productId, userId: userId,
+                             initial: photos, onChanged: onChanged, onPhotosAdded: onPhotosAdded)
         }
-        .sheet(item: $editingSub) { target in
-            SubVariationEditSheet(productId: productId, parent: target.parent, sub: target.sub,
-                                  photos: photos, onChanged: onChanged)
-        }
-    }
-
-    private struct PickTarget: Identifiable {
-        let value: String
-        var id: String { value }
     }
 
     private func variationRow(_ group: VariationGroup) -> some View {
@@ -74,17 +51,21 @@ struct VariationPhotoRows: View {
                 }
             }
             .frame(minWidth: 56, alignment: .leading)
-            PhotoStrip(photos: photos.variationPhotos(group.value))
+            PhotoStrip(photos: photos.variationPhotos(group.value), removeLabel: "Remove from \(group.value)") { id in
+                await write { VariationPhotos(product: $0).releasingPhoto(id: id) }
+            }
             Spacer(minLength: 0)
+            AddPhotosButton(label: "Add photos to \(group.value)") { images in
+                await upload(images, tags: photos.tags(variation: group.value))
+            }
             Button {
-                pickingVariation = group.value
+                editing = .variation(group)
             } label: {
-                Image(systemName: "plus").font(.body.weight(.semibold)).frame(width: 36, height: 36)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+                Image(systemName: "pencil").frame(width: 32, height: 36)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Photos for \(group.value)")
-            .accessibilityIdentifier("variationPhotosAdd")
+            .accessibilityLabel("Photo order for \(group.value)")
+            .accessibilityIdentifier("variationPhotoOrder")
         }
     }
 
@@ -97,12 +78,14 @@ struct VariationPhotoRows: View {
             }
             .frame(minWidth: 56, alignment: .leading)
             .padding(.leading, 16)
-            PhotoStrip(photos: photos.subPhotos(sub.values))
+            PhotoStrip(photos: photos.subPhotos(sub.values), removeLabel: "Remove from \(sub.name)") { id in
+                await write { VariationPhotos(product: $0).releasingPhoto(id: id) }
+            }
             Spacer(minLength: 0)
             Button {
-                editingSub = EditTarget(parent: parent, sub: sub)
+                editing = .sub(parent: parent, sub: sub)
             } label: {
-                Image(systemName: "pencil").frame(width: 36, height: 36)
+                Image(systemName: "pencil").frame(width: 32, height: 36)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Edit \(parent) \(sub.name)")
@@ -110,28 +93,61 @@ struct VariationPhotoRows: View {
         }
     }
 
-    private func save(_ change: @escaping ([String: Any]) -> [String: Any]?) async {
+    private func upload(_ images: [UIImage], tags: [String: String]) async {
+        do {
+            let paths = try await ProductRepository.shared.addVariationPhotos(images, productId: productId,
+                                                                              userId: userId, tags: tags)
+            onPhotosAdded(paths)
+            errorText = nil
+            await onChanged()
+        } catch {
+            errorText = "Couldn't upload photos. Check your connection and try again."
+        }
+    }
+
+    private func write(_ change: @escaping ([String: Any]) -> [String: Any]?) async {
         do {
             try await ProductRepository.shared.updateProductFields(productId: productId, change)
             errorText = nil
             await onChanged()
         } catch {
-            errorText = "Couldn't save photos. Check your connection and try again."
+            errorText = "Couldn't save. Check your connection and try again."
         }
     }
 }
 
-// MARK: - Photo strip
+enum PhotoEditTarget: Identifiable {
+    case variation(VariationGroup)
+    case sub(parent: String, sub: SubVariationRow)
+
+    var id: String {
+        switch self {
+        case .variation(let group): "v:\(group.value)"
+        case .sub(_, let sub): "s:\(sub.variantId)"
+        }
+    }
+}
+
+// MARK: - Photo strip + add button
 
 struct PhotoStrip: View {
     let photos: [VariationPhoto]
     var size: CGFloat = 36
+    var removeLabel: String?
+    var onRemove: ((String) async -> Void)?
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(photos) { photo in
                     PhotoThumb(url: photo.url, size: size)
+                        .contextMenu {
+                            if let onRemove, let removeLabel {
+                                Button(removeLabel, systemImage: "minus.circle") {
+                                    Task { await onRemove(photo.id) }
+                                }
+                            }
+                        }
                 }
             }
         }
@@ -156,111 +172,96 @@ struct PhotoThumb: View {
     }
 }
 
-// MARK: - Choose photos
+/// "+" = the system photo picker; picked photos are handed over as images.
+struct AddPhotosButton: View {
+    let label: String
+    let onPicked: ([UIImage]) async -> Void
 
-/// Every photo on the listing; tap to select. The caption says where a photo is now
-/// (Product, or the variation / size it belongs to) — choosing it moves it here.
-struct PhotoChoiceSheet: View {
-    let title: String
-    let photos: VariationPhotos
-    let initiallySelected: Set<String>
-    let onSave: (Set<String>) async -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var selected: Set<String> = []
-    @State private var saving = false
-
-    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 8)]
+    @State private var items: [PhotosPickerItem] = []
+    @State private var busy = false
 
     var body: some View {
-        NavigationStack {
+        PhotosPicker(selection: $items, maxSelectionCount: 0, matching: .images) {
             Group {
-                if photos.photos.isEmpty {
-                    ContentUnavailableView("No photos yet", systemImage: "photo",
-                                           description: Text("Add photos to the listing first."))
-                } else {
-                    ScrollView {
-                        Text("Add photos to the listing in Photos above, then choose them here.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal)
-                        LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(photos.photos) { cell($0) }
-                        }
-                        .padding()
+                if busy { ProgressView() } else { Image(systemName: "plus").font(.body.weight(.semibold)) }
+            }
+            .frame(width: 36, height: 36)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.borderless)
+        .disabled(busy)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("variationPhotosAdd")
+        .onChange(of: items) { _, picked in
+            guard !picked.isEmpty else { return }
+            busy = true
+            Task {
+                var images: [UIImage] = []
+                for item in picked {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                        images.append(image)
                     }
                 }
+                items = []
+                await onPicked(images)
+                busy = false
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        saving = true
-                        Task {
-                            await onSave(selected)
-                            dismiss()
-                        }
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(saving)
-                }
-            }
-            .onAppear { selected = initiallySelected }
         }
-    }
-
-    private func cell(_ photo: VariationPhoto) -> some View {
-        let isOn = selected.contains(photo.id)
-        return VStack(spacing: 4) {
-            ZStack(alignment: .topTrailing) {
-                PhotoThumb(url: photo.url, size: 96)
-                    .overlay(RoundedRectangle(cornerRadius: 6)
-                        .stroke(isOn ? Color.accentColor : .clear, lineWidth: 3))
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isOn ? Color.accentColor : .white)
-                    .background(Circle().fill(isOn ? Color.white : Color.black.opacity(0.3)))
-                    .padding(4)
-            }
-            Text(photos.assignmentLabel(photo) ?? "Product")
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 96)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isOn { selected.remove(photo.id) } else { selected.insert(photo.id) }
-        }
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-// MARK: - Edit sub-variation
+// MARK: - Photo blocks sheet (variation order, or one sub-variation)
 
-struct SubVariationEditSheet: View {
+struct PhotoBlocksSheet: View {
+    let target: PhotoEditTarget
     let productId: String
-    let parent: String
-    let sub: SubVariationRow
-    let photos: VariationPhotos
+    let userId: String
+    let initial: VariationPhotos
     let onChanged: () async -> Void
+    let onPhotosAdded: ([String]) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("subVariationMercariAlertHidden") private var alertHidden = false
     @State private var showAlert = false
+    @State private var model: VariationPhotos?
     @State private var name = ""
     @State private var blocks: [PhotoBlock] = []
-    @State private var subSelected: Set<String> = []
-    @State private var choosingPhotos = false
+    @State private var startBlocks: [PhotoBlock] = []
     @State private var confirmDelete = false
     @State private var saving = false
     @State private var errorText: String?
 
+    private var photos: VariationPhotos { model ?? initial }
+
+    private var sub: SubVariationRow? {
+        if case .sub(_, let sub) = target { return sub }
+        return nil
+    }
+
+    private var parent: String {
+        switch target {
+        case .variation(let group): group.value
+        case .sub(let parent, _): parent
+        }
+    }
+
+    private var title: String { sub.map { "\(parent) / \($0.name)" } ?? parent }
+
+    /// The values a block's photos are read with: the size's, or just the variation.
+    private var values: [String: String] {
+        if let sub { return sub.values }
+        return photos.primary.map { [$0: parent] } ?? [:]
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") {
-                    TextField("Name", text: $name)
-                        .accessibilityIdentifier("subVariationName")
+                if let sub {
+                    Section("Name") {
+                        TextField("Name", text: $name)
+                            .accessibilityIdentifier("subVariationName")
+                            .onAppear { if name.isEmpty { name = sub.name } }
+                    }
                 }
                 Section {
                     ForEach(blocks) { block in blockRow(block) }
@@ -272,10 +273,10 @@ struct SubVariationEditSheet: View {
                 } header: {
                     Text("Photos")
                 } footer: {
-                    Text("Drag to reorder. The Mercari listing for \(parent) / \(sub.name) uses these blocks in this order; empty blocks are skipped.")
+                    Text(footer)
                 }
                 .environment(\.editMode, .constant(.active))
-                let missing = PhotoBlock.allCases.filter { !blocks.contains($0) }
+                let missing = photos.allBlocks.filter { !blocks.contains($0) }
                 if !missing.isEmpty {
                     Section {
                         ForEach(missing) { block in
@@ -287,15 +288,18 @@ struct SubVariationEditSheet: View {
                         }
                     }
                 }
-                Section {
-                    Button("Delete \(sub.name)", role: .destructive) { confirmDelete = true }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("subVariationDelete")
-                } footer: {
-                    if let errorText { Text(errorText).foregroundStyle(.red) }
+                if let sub {
+                    Section {
+                        Button("Delete \(sub.name)", role: .destructive) { confirmDelete = true }
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("subVariationDelete")
+                    }
+                }
+                if let errorText {
+                    Section { Text(errorText).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("\(parent) / \(sub.name)")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -303,18 +307,13 @@ struct SubVariationEditSheet: View {
                     Button("Save") { Task { await save() } }
                         .fontWeight(.semibold)
                         .disabled(saving)
-                        .accessibilityIdentifier("subVariationSave")
+                        .accessibilityIdentifier("photoBlocksSave")
                 }
             }
-            .sheet(isPresented: $choosingPhotos) {
-                PhotoChoiceSheet(title: "Photos for \(sub.name)", photos: photos, initiallySelected: subSelected) {
-                    subSelected = $0
-                }
-            }
-            .confirmationDialog("Delete \(parent) / \(sub.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog("Delete \(title)?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await delete() } }
             } message: {
-                Text(sub.isOnMercari
+                Text(sub?.isOnMercari == true
                      ? "Its Mercari listing stays up. Remove it from Post to first if it should come down."
                      : "Its price and quantity are deleted. Its own photos move to \(parent).")
             }
@@ -325,71 +324,116 @@ struct SubVariationEditSheet: View {
                 Text("Sub-variation edits only apply to Mercari.")
             }
             .onAppear {
-                name = sub.name
-                blocks = photos.blocks(variantId: sub.variantId)
-                subSelected = Set(photos.subPhotos(sub.values).map(\.id))
-                if !alertHidden { showAlert = true }
+                let start = currentBlocks(photos)
+                blocks = start
+                startBlocks = start
+                if sub != nil, !alertHidden { showAlert = true }
             }
+        }
+    }
+
+    private var footer: String {
+        if sub != nil {
+            return "Drag to reorder. The Mercari listing for \(title) uses these blocks in this order; empty blocks are skipped."
+        }
+        if photos.hasSubVariations {
+            return "Drag to reorder. Mercari listings for every \(parent) size use this order unless a size has its own. \"+\" photos show on every platform."
+        }
+        return "Drag to reorder. The Mercari listing for \(parent) uses this order. \"+\" photos show on every platform."
+    }
+
+    private func currentBlocks(_ model: VariationPhotos) -> [PhotoBlock] {
+        switch target {
+        case .variation(let group): model.variationBlocks(group)
+        case .sub(let parent, let sub): model.blocks(variantId: sub.variantId, variation: parent)
         }
     }
 
     private func blockName(_ block: PhotoBlock) -> String {
         switch block {
-        case .sub: sub.name
+        case .sub: sub?.name ?? "Each size's own"
         case .variation: parent
         case .product: "Product"
         }
     }
 
-    private func blockPhotos(_ block: PhotoBlock) -> [VariationPhoto] {
-        block == .sub ? photos.photos.filter { subSelected.contains($0.id) } : photos.photos(in: block, values: sub.values)
-    }
+    /// The block "+" adds to in this sheet: the size's own, or the variation's.
+    private var ownBlock: PhotoBlock { sub == nil ? .variation : .sub }
 
     private func blockRow(_ block: PhotoBlock) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(blockName(block)).font(.subheadline.weight(.semibold))
             HStack(spacing: 6) {
-                let list = blockPhotos(block)
+                let list = sub == nil && block == .sub ? [] : photos.photos(in: block, values: values)
                 if list.isEmpty {
-                    Text("No photos").font(.caption).foregroundStyle(.secondary)
+                    Text(sub == nil && block == .sub ? "Set per size" : "No photos")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    PhotoStrip(photos: list, size: 44)
-                }
-                if block == .sub {
-                    Spacer(minLength: 0)
-                    Button {
-                        choosingPhotos = true
-                    } label: {
-                        Image(systemName: "plus").font(.body.weight(.semibold)).frame(width: 36, height: 36)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+                    PhotoStrip(photos: list, size: 44,
+                               removeLabel: block == ownBlock ? "Remove from \(blockName(block))" : nil) { id in
+                        await apply { VariationPhotos(product: $0).releasingPhoto(id: id) }
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Add photos to \(sub.name)")
+                }
+                if block == ownBlock {
+                    Spacer(minLength: 0)
+                    AddPhotosButton(label: "Add photos to \(blockName(block))") { images in
+                        await addPhotos(images)
+                    }
                 }
             }
         }
         .padding(.vertical, 4)
     }
 
+    private var ownTags: [String: String] {
+        photos.tags(variation: parent, sub: sub?.name)
+    }
+
+    private func addPhotos(_ images: [UIImage]) async {
+        do {
+            let paths = try await ProductRepository.shared.addVariationPhotos(images, productId: productId,
+                                                                              userId: userId, tags: ownTags)
+            onPhotosAdded(paths)
+            await refresh()
+        } catch {
+            errorText = "Couldn't upload photos. Check your connection and try again."
+        }
+    }
+
+    private func apply(_ change: @escaping ([String: Any]) -> [String: Any]?) async {
+        do {
+            try await ProductRepository.shared.updateProductFields(productId: productId, change)
+            await refresh()
+        } catch {
+            errorText = "Couldn't save. Check your connection and try again."
+        }
+    }
+
+    /// Photo changes are saved at once; reload so the blocks show them, and so the list
+    /// underneath is current too.
+    private func refresh() async {
+        if let product = try? await ProductRepository.shared.fetchProduct(productId: productId) {
+            model = VariationPhotos(product: product)
+        }
+        await onChanged()
+    }
+
     private func save() async {
         saving = true
         defer { saving = false }
         let repo = ProductRepository.shared
-        let originalPhotos = Set(photos.subPhotos(sub.values).map(\.id))
         do {
-            try await repo.updateProductFields(productId: productId) { product in
-                let model = VariationPhotos(product: product)
-                var patch: [String: Any] = [:]
-                if subSelected != originalPhotos {
-                    patch.merge(model.settingSubPhotos(values: sub.values, selected: subSelected)) { _, new in new }
+            if blocks != startBlocks {
+                let key: String = switch target {
+                case .variation(let group): photos.variationOrderKey(group)
+                case .sub(_, let sub): sub.variantId
                 }
-                if blocks != model.blocks(variantId: sub.variantId) {
-                    patch.merge(model.settingOrder(variantId: sub.variantId, blocks: blocks)) { _, new in new }
+                try await repo.updateProductFields(productId: productId) { product in
+                    VariationPhotos(product: product).settingOrder(variantId: key, blocks: blocks)
                 }
-                return patch
             }
             var renameError: VariationPhotos.EditError?
-            if name.trimmingCharacters(in: .whitespacesAndNewlines) != sub.name {
+            if let sub, name.trimmingCharacters(in: .whitespacesAndNewlines) != sub.name {
                 try await repo.updateProductFields(productId: productId) { product in
                     switch VariationPhotos(product: product).renamingSub(variantId: sub.variantId, to: name) {
                     case .success(let patch): return patch
@@ -413,6 +457,7 @@ struct SubVariationEditSheet: View {
     }
 
     private func delete() async {
+        guard let sub else { return }
         do {
             try await ProductRepository.shared.updateProductFields(productId: productId) { product in
                 try? VariationPhotos(product: product).deletingSub(variantId: sub.variantId).get()

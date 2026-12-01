@@ -103,8 +103,27 @@ struct VariationPhotos {
         }
     }
 
-    func blocks(variantId: String) -> [PhotoBlock] {
-        order[variantId] ?? Self.defaultOrder
+    /// `variantPhotoOrder` key for a variation's own order (two options: the default for
+    /// every size under it). One-option products key by the variant id (it IS the variation).
+    static func variationKey(_ value: String) -> String { "variation:\(value)" }
+
+    /// Blocks a listing can have: no sub-variation block on a one-option product.
+    var allBlocks: [PhotoBlock] { hasSubVariations ? Self.defaultOrder : [.variation, .product] }
+
+    /// A size's order: its own, else its variation's, else the default.
+    func blocks(variantId: String, variation: String? = nil) -> [PhotoBlock] {
+        let found = order[variantId] ?? variation.flatMap { order[Self.variationKey($0)] }
+        return found ?? allBlocks
+    }
+
+    /// The order a variation's pencil edits.
+    func variationBlocks(_ group: VariationGroup) -> [PhotoBlock] {
+        if let id = group.variantId { return blocks(variantId: id) }
+        return order[Self.variationKey(group.value)] ?? allBlocks
+    }
+
+    func variationOrderKey(_ group: VariationGroup) -> String {
+        group.variantId ?? Self.variationKey(group.value)
     }
 
     func photos(in block: PhotoBlock, values: [String: String]) -> [VariationPhoto] {
@@ -119,7 +138,7 @@ struct VariationPhotos {
     /// each url once.
     func listingPhotos(variantId: String, values: [String: String], order: [PhotoBlock]? = nil) -> [VariationPhoto] {
         var seen = Set<String>()
-        return (order ?? blocks(variantId: variantId))
+        return (order ?? blocks(variantId: variantId, variation: primary.flatMap { values[$0] }))
             .flatMap { photos(in: $0, values: values) }
             .filter { seen.insert($0.url).inserted }
     }
@@ -180,10 +199,40 @@ struct VariationPhotos {
         return ["imageAssets": retagging(selected: selected, tags: [primary: parent, secondary: size])]
     }
 
-    func settingOrder(variantId: String, blocks: [PhotoBlock]) -> [String: Any] {
+    /// New photos (just uploaded from the photo picker) appended to the listing's photos,
+    /// tagged for `tags` (a variation, or one sub-variation). Same asset shape as
+    /// ProductRepository.photoFields / web's media.js.
+    func addingPhotos(urls: [String], tags: [String: String]) -> [String: Any] {
+        let order = [primary, secondary].compactMap { $0 }
+        let images = ((product["images"] as? [String]) ?? []) + urls
+        let listing = ((product["listingImages"] as? [String]) ?? (product["images"] as? [String]) ?? []) + urls
+        let added = urls.map { url -> [String: Any] in
+            Self.withTags(["id": url, "url": url, "sourceUrl": url, "width": NSNull(), "height": NSNull(),
+                           "kind": "catalog"], tags, order: order)
+        }
+        return ["images": images, "listingImages": listing, "imageAssets": Self.rawAssets(product) + added]
+    }
+
+    /// Takes one photo out of its variation / sub-variation; it becomes a Product photo.
+    func releasingPhoto(id: String) -> [String: Any] {
+        let order = [primary, secondary].compactMap { $0 }
+        return ["imageAssets": Self.rawAssets(product).map { raw in
+            Self.photo(raw).id == id ? Self.withTags(raw, [:], order: order) : raw
+        }]
+    }
+
+    /// The tags a variation's / sub-variation's own photos carry.
+    func tags(variation value: String, sub: String? = nil) -> [String: String] {
+        guard let primary else { return [:] }
+        guard let sub, let secondary else { return [primary: value] }
+        return [primary: value, secondary: sub]
+    }
+
+    /// `key` = a variant id or `variationKey(value)`. Saving the default (or nil) removes it.
+    func settingOrder(variantId key: String, blocks: [PhotoBlock]?) -> [String: Any] {
         var map: [String: [String]] = [:]
-        for (id, value) in order where id != variantId { map[id] = value.map(\.rawValue) }
-        if blocks != Self.defaultOrder { map[variantId] = blocks.map(\.rawValue) }
+        for (id, value) in order where id != key { map[id] = value.map(\.rawValue) }
+        if let blocks, blocks != allBlocks { map[key] = blocks.map(\.rawValue) }
         return [Self.orderField: map]
     }
 
@@ -249,7 +298,7 @@ struct VariationPhotos {
             return Self.withTags(raw, [primary: parent], order: [primary])
         }
         var patch: [String: Any] = ["variants": variants, "options": options, "imageAssets": assets]
-        patch.merge(settingOrder(variantId: variantId, blocks: Self.defaultOrder)) { _, new in new }
+        patch.merge(settingOrder(variantId: variantId, blocks: nil)) { _, new in new }
         return .success(patch)
     }
 

@@ -1532,9 +1532,12 @@ struct EditListingSheet: View {
         if !sizes.isEmpty, let id = listing.id, let photos = variationPhotos {
             Section {
                 // Variation rows: photos + "+"; sub-variation rows: own photos + pencil.
-                VariationPhotoRows(productId: id, photos: photos,
+                VariationPhotoRows(productId: id, userId: listing.userId, photos: photos,
                                    fallbackPrice: price ?? listing.price,
-                                   onChanged: { await reloadSizes() })
+                                   onChanged: { await reloadSizes() },
+                                   onPhotosAdded: { paths in
+                                       editPhotos.append(contentsOf: paths.map { .existing(path: $0) })
+                                   })
                 if perSizeQuantity {
                     Text("Quantity varies by size").foregroundStyle(.secondary)
                 } else {

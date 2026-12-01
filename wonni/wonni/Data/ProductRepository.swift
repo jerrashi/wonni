@@ -538,6 +538,27 @@ class ProductRepository: ObservableObject {
         return true
     }
 
+    /// Photos picked from the "+" on a variation (or in a sub-variation's sheet): upload,
+    /// append to the listing's photos on both docs, tag them. Returns the Storage paths so
+    /// Edit Listing's own photo list keeps them on its next Save.
+    func addVariationPhotos(_ images: [UIImage], productId: String, userId: String,
+                            tags: [String: String]) async throws -> [String] {
+        var paths: [String] = []
+        for image in images {
+            paths.append(try await StorageService.shared.uploadListingImageWithUUID(image: image, userId: userId, listingId: productId))
+        }
+        guard !paths.isEmpty else { return [] }
+        let urls = paths.map { StorageService.shared.publicURL(forPath: $0) }
+        try await updateProductFields(productId: productId) { product in
+            VariationPhotos(product: product).addingPhotos(urls: urls, tags: tags)
+        }
+        try await db.collection("listings").document(productId).updateData([
+            "photoPaths": FieldValue.arrayUnion(paths),
+            "updatedAt": Timestamp(date: Date())
+        ])
+        return paths
+    }
+
     private func writeVariants(productId: String, _ change: ([[String: Any]]) -> [[String: Any]]?) async throws {
         let ref = db.collection(productsCollection).document(productId)
         guard let variants = try await ref.getDocument().data()?["variants"] as? [[String: Any]],
