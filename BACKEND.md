@@ -681,7 +681,7 @@ differ; the "reconciled" lines say what changed. Nothing here is built yet.
   works only from a Full rescan), the Chrome extension and web review step (mock first), and
   nothing here has run against a real Mercari account.
 
-- **Amended 2026-11-14 (user; mock https://claude.ai/artifact/3N5S6mWWBA36jptkxDtygP
+- **Amended 2026-11-14 (user; mock https://claude.ai/artifact/1mCqprm5ifxs74mrPukHUR (Wonni Mocks › Sales pull to refresh)
   v4) — linked sales import on their own; built on web, extension and iOS, deploy
   pending.** Supersedes the "ALL new rows pass through review" rule above.
   - `reviewMercariSales {items, autoImport: true, recordLinked}`: a row matched by a
