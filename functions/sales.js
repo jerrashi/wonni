@@ -19,6 +19,7 @@
 
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isSharedPool } = require("./quantity_model");
+const { isVariationPool, siblingIndexes, platformView } = require("./variation_model");
 const { chunk } = require("./ebay_bulk");
 const { buildEtsyInventoryPayload, priceAmount } = require("./etsy_inventory");
 const admin = require("firebase-admin");
@@ -150,8 +151,11 @@ async function applyQuantityDelta(db, productId, uid, variantSku, delta, { force
     let remaining = newQuantity;
 
     if (scope === "variant") {
+      // One stock number per variation (quantityVariesBySubVariation === false):
+      // every size under the sold one carries the same number.
+      const moving = new Set(isVariationPool(product) ? siblingIndexes(product, variantIndex) : [variantIndex]);
       const nextVariants = variants.map((v, i) =>
-        i === variantIndex ? { ...v, quantity: newQuantity } : v
+        moving.has(i) ? { ...v, quantity: newQuantity } : v
       );
       update.variants = nextVariants;
       // Product goes sold-out only when every active variant is at 0.
@@ -231,6 +235,18 @@ async function pushEbayQuantity(uid, product, productId, variantSku, newQty) {
     return "updated";
   }
 
+  // One stock number per variation: every size under the sold one gets it.
+  if (variants.length && variantSku != null && isVariationPool(product)) {
+    const idx = variants.findIndex((x) => x && x.sku === variantSku);
+    const requests = (idx === -1 ? [] : siblingIndexes(product, idx))
+      .map((i) => variants[i])
+      .filter((v) => v.ebayOfferId)
+      .map((v) => ({ sku: v.ebayVariantSku, offers: [{ offerId: v.ebayOfferId, availableQuantity: qty }] }));
+    if (!requests.length) return "skipped";
+    await ebayBulkQuantity(uid, requests);
+    return "updated";
+  }
+
   // Resolve the eBay SKU + offer pointer for the bucket that sold.
   // Single-variant: SKU = productId, offer ptr = product.ebayOfferId.
   // Multi-variant:  SKU + offer ptr live on the matching variant.
@@ -285,12 +301,15 @@ async function pushEtsyQuantity(uid, product, newQty) {
   ]);
   if (!token || !clientId) return "skipped";
 
-  // Shared stock pool with an Etsy variation listing: every variation's
-  // offering needs the same new quantity, not just a top-level PATCH (which
-  // Etsy only honors for a listing with no variations).
-  if (isSharedPool(product) && Array.isArray(product.variants) && product.variants.length) {
+  // An Etsy variation listing: Etsy only honors a top-level quantity PATCH on a
+  // listing with no variations, so the whole inventory is rebuilt from the doc —
+  // for a shared pool every offering gets the new number; otherwise each
+  // variant's own (already updated) quantity, which for one stock number per
+  // variation moves every size under the sold one.
+  if (Array.isArray(product.variants) && product.variants.length > 1) {
     const price = priceAmount(product.listingPrice ?? 0);
-    const qty = Math.max(0, newQty);
+    const qty = isSharedPool(product) ? Math.max(0, newQty) : null;
+    const view = platformView(product);
     // A big product is several Etsy listings (`etsyListings`), each holding the
     // variants whose `etsyGroupKey` matches; push the new pool to every one.
     const listings = Array.isArray(product.etsyListings) && product.etsyListings.length
@@ -298,7 +317,7 @@ async function pushEtsyQuantity(uid, product, newQty) {
       : [{ groupKey: null, listingId: etsyListingId }];
     let allOk = true;
     for (const [li, g] of listings.entries()) {
-      const mine = product.variants.filter((v) => v.active !== false
+      const mine = view.variants.filter((v) => v.active !== false
         && (listings.length === 1 || (v.etsyGroupKey || listings[0].groupKey) === g.groupKey));
       if (!mine.length) continue;
       const body = buildEtsyInventoryPayload(mine, price, null, { sharedQuantity: qty });
@@ -352,6 +371,10 @@ function applyMercariFlags(product, productUpdate, { variantSku, soldOut, soldOn
   // Shared pool: every variant IS the same stock, so every Mercari-listed
   // variant needs the same flag as the one that sold, not just its own SKU.
   const sharedPool = isVariantProduct && isSharedPool(product);
+  // One stock number per variation: the sizes under the sold one share it.
+  const soldIdx = variantSku == null ? -1 : variants.findIndex((v) => v && v.sku === variantSku);
+  const poolSiblings = isVariantProduct && !sharedPool && isVariationPool(product) && soldIdx !== -1
+    ? new Set(siblingIndexes(product, soldIdx)) : null;
 
   const flagName = (qtyZero) =>
     qtyZero ? "pendingMercariDeactivation"
@@ -367,11 +390,11 @@ function applyMercariFlags(product, productUpdate, { variantSku, soldOut, soldOn
   }
 
   let touched = false;
-  const nextVariants = variants.map((v) => {
+  const nextVariants = variants.map((v, i) => {
     if (!variantHasMercari(v)) return v;
-    const affected = sharedPool || variantSku == null ? true : v.sku === variantSku;
+    const affected = sharedPool || variantSku == null ? true : poolSiblings ? poolSiblings.has(i) : v.sku === variantSku;
     if (!affected) return v;
-    const qtyZero = sharedPool ? soldOut : (variantSku == null ? true : Number(v.quantity) <= 0);
+    const qtyZero = sharedPool || poolSiblings ? soldOut : (variantSku == null ? true : Number(v.quantity) <= 0);
     const flag = flagName(qtyZero);
     if (!flag) return v;
     touched = true;
@@ -406,7 +429,9 @@ async function cascade(db, uid, product, productId, { variantSku, newQuantity, s
   // variants is the exception: the platform only decremented the variant that
   // sold, and every other variant must drop to the new shared number too
   // (2026-11-27: an eBay sale of one size left the other sizes at the old count).
-  const sharedVariants = isSharedPool(product) && Array.isArray(product.variants) && product.variants.length > 1;
+  // Same for one stock number per variation: the other sizes under it must move.
+  const sharedVariants = (isSharedPool(product) || isVariationPool(product))
+    && Array.isArray(product.variants) && product.variants.length > 1;
   for (const p of ["ebay", "etsy", "tiktok"]) {
     if ((p === soldOnPlatform && !sharedVariants) || skip.has(p)) { platforms[p] = "skipped"; continue; }
     if (product.crossPostStatus?.[p] !== "active") { platforms[p] = "skipped"; continue; }

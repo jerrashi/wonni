@@ -23,6 +23,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const { tiktokClientFor, TT_APP_KEY, TT_APP_SECRET } = require("./tiktok_auth");
 const { listingImagesFor, toTiktokProductPayload, resolveListingPrice, variantPriceOr, sharedPoolQuantity } = require("./platform_adapters");
+const { platformView, isVariationPool, siblingIndexes } = require("./variation_model");
 const { isSharedPool } = require("./quantity_model");
 const { fetchBytes } = require("./source_links");
 const { resolveTiktokCategory, categoryProblem } = require("./tiktok_category");
@@ -108,8 +109,10 @@ function buildTiktokSkus(product, productId, { warehouseId }) {
       inventory: [{ warehouse_id: warehouseId, quantity: skuQuantity(product, null) }],
     }];
   }
-  const optionNames = (Array.isArray(product.options) ? product.options : []).map((o) => o?.name).filter(Boolean);
-  return activeVariants(product).map(({ v, index }) => {
+  // Resolved prices; a menu flattened to one sales attribute ("Hoodie - M").
+  const view = platformView(product);
+  const optionNames = (Array.isArray(view.options) ? view.options : []).map((o) => o?.name).filter(Boolean);
+  return activeVariants(view).map(({ v, index }) => {
     const values = v.optionValues ?? {};
     const names = optionNames.length ? optionNames : Object.keys(values);
     return {
@@ -175,7 +178,14 @@ function inventoryUpdateBody(product, { variantSku, newQuantity }) {
   const sku = (id) => ({ id, inventory: [{ warehouse_id: warehouseId, quantity: qty }] });
   if (!hasVariantSkus(product)) return product.tiktokSkuId ? { skus: [sku(product.tiktokSkuId)] } : null;
   const live = activeVariants(product).map(({ v }) => v).filter((v) => v.tiktokSkuId);
-  const targets = isSharedPool(product) ? live : live.filter((v) => v.sku === variantSku);
+  let targets = isSharedPool(product) ? live : live.filter((v) => v.sku === variantSku);
+  if (!isSharedPool(product) && isVariationPool(product)) {
+    // One stock number per variation: every size under the sold one moves with it.
+    const all = Array.isArray(product.variants) ? product.variants : [];
+    const idx = all.findIndex((v) => v && v.sku === variantSku);
+    const siblings = new Set(idx >= 0 ? siblingIndexes(product, idx) : []);
+    targets = all.filter((v, i) => siblings.has(i) && v.active !== false && v.tiktokSkuId);
+  }
   return targets.length ? { skus: targets.map((v) => sku(v.tiktokSkuId)) } : null;
 }
 
@@ -340,7 +350,7 @@ function tiktokEditBodies(product) {
   const base = resolveListingPrice(product);
   const money = (n) => ({ amount: Number(n).toFixed(2), currency: "USD" });
   const skus = hasVariantSkus(product)
-    ? activeVariants(product).filter(({ v }) => v.tiktokSkuId).map(({ v }) => ({ id: v.tiktokSkuId, price: money(variantPriceOr(v, base)) }))
+    ? activeVariants(platformView(product)).filter(({ v }) => v.tiktokSkuId).map(({ v }) => ({ id: v.tiktokSkuId, price: money(variantPriceOr(v, base)) }))
     : product.tiktokSkuId ? [{ id: product.tiktokSkuId, price: money(base) }] : [];
   return { edit, prices: skus.length ? { skus } : null };
 }

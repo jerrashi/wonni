@@ -7200,6 +7200,40 @@
         "quantityVariesByVariant": {
           "default": false,
           "type": "boolean"
+        },
+        "priceVariesByVariant": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "variationPrices": {
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priceVariesBySubVariation": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "quantityVariesBySubVariation": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       }
     }

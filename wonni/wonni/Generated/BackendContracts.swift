@@ -8192,14 +8192,22 @@ extension PostToWonniResponse {
 struct ProductDoc: Codable, Equatable, Sendable {
     let hasVariants: Bool?
     let options: [OptionElement]?
+    let priceVariesBySubVariation: Bool?
+    let priceVariesByVariant: Bool?
+    let quantityVariesBySubVariation: Bool?
     let quantityVariesByVariant: Bool?
     let variants: [Variant]?
+    let variationPrices: [String: Double]?
 
     enum CodingKeys: String, CodingKey {
         case hasVariants = "hasVariants"
         case options = "options"
+        case priceVariesBySubVariation = "priceVariesBySubVariation"
+        case priceVariesByVariant = "priceVariesByVariant"
+        case quantityVariesBySubVariation = "quantityVariesBySubVariation"
         case quantityVariesByVariant = "quantityVariesByVariant"
         case variants = "variants"
+        case variationPrices = "variationPrices"
     }
 }
 
@@ -8224,14 +8232,22 @@ extension ProductDoc {
     func with(
         hasVariants: Bool?? = nil,
         options: [OptionElement]?? = nil,
+        priceVariesBySubVariation: Bool?? = nil,
+        priceVariesByVariant: Bool?? = nil,
+        quantityVariesBySubVariation: Bool?? = nil,
         quantityVariesByVariant: Bool?? = nil,
-        variants: [Variant]?? = nil
+        variants: [Variant]?? = nil,
+        variationPrices: [String: Double]?? = nil
     ) -> ProductDoc {
         return ProductDoc(
             hasVariants: hasVariants ?? self.hasVariants,
             options: options ?? self.options,
+            priceVariesBySubVariation: priceVariesBySubVariation ?? self.priceVariesBySubVariation,
+            priceVariesByVariant: priceVariesByVariant ?? self.priceVariesByVariant,
+            quantityVariesBySubVariation: quantityVariesBySubVariation ?? self.quantityVariesBySubVariation,
             quantityVariesByVariant: quantityVariesByVariant ?? self.quantityVariesByVariant,
-            variants: variants ?? self.variants
+            variants: variants ?? self.variants,
+            variationPrices: variationPrices ?? self.variationPrices
         )
     }
 

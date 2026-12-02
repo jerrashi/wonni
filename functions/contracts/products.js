@@ -74,6 +74,15 @@ const ProductDocSchema = z.object({
   variants: z.array(VariantSchema).default([]),
   hasVariants: z.boolean().default(false),
   quantityVariesByVariant: z.boolean().default(false),
+  /** See variation_model.js. false = every variant sells at listingPrice. */
+  priceVariesByVariant: z.boolean().nullish(),
+  /** A variation's (first option value's) price; a variant with no price of its own follows it. */
+  variationPrices: z.record(z.string(), z.number()).nullish(),
+  /** false = a variant's own price is ignored; it sells at its variation's price. */
+  priceVariesBySubVariation: z.boolean().nullish(),
+  /** false (with quantityVariesByVariant true) = one stock number per variation,
+   *  carried identically by every variant under it. */
+  quantityVariesBySubVariation: z.boolean().nullish(),
 });
 
 module.exports = {

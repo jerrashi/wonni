@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isSharedPool } = require("./quantity_model");
 const { ebayVariationNames } = require("./variation_names");
+const { platformView, resolvedVariantPrice } = require("./variation_model");
 const admin = require("firebase-admin");
 const { ebayRequest, ebayApiHost, EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_ENV, throwIfCredentialsRejected } = require("./ebay_auth");
 const {
@@ -1460,7 +1461,9 @@ async function mapLimit(items, limit, fn) {
 // Writes nothing to the product doc — the caller owns that.
 async function postVariantGroup(ctx, { groupKey, activeVariants }) {
   const { uid, product, productId, basePrice, categoryId, listingPolicies, merchantLocationKey, title, description, categoryAspects, brand, conditionEnum, conditionDescriptors } = ctx;
-  const options = Array.isArray(product.options) ? product.options : [];
+  // The platform view's options (a menu is one flattened dimension); the doc's
+  // own when called without one.
+  const options = Array.isArray(ctx.options) ? ctx.options : Array.isArray(product.options) ? product.options : [];
 
   // Per-variant offers we already have — from the doc's stored pointers, and
   // (if the SKU is eBay-clean) a `getOffers?sku=` lookup. We do NOT use
@@ -1570,7 +1573,10 @@ async function postVariantGroup(ctx, { groupKey, activeVariants }) {
   // any aspect that IS a variation dimension — it belongs in variesBy, not
   // as a fixed value.
   const productAspects = buildProductAspects(categoryAspects, brand, title, {}, { ...toAspectArrays(product.geminiItemSpecifics), ...toAspectArrays(product.ebayAspects) }, description);
-  for (const opt of options) { delete productAspects[opt.name]; delete productAspects[nameFor(opt.name)]; }
+  // The doc's own option names too: a flattened menu ("Item - Size") must not
+  // also carry a fixed "Size" aspect for the whole listing.
+  const docOptions = Array.isArray(product.options) ? product.options : [];
+  for (const opt of [...options, ...docOptions]) { delete productAspects[opt.name]; delete productAspects[nameFor(opt.name)]; }
 
   // 25 items per eBay call (bulk), single-PUT fallback per failed row.
   const putAllItems = ({ addedAspects = {}, condition } = {}) => bulkPutInventoryItems(
@@ -1649,7 +1655,12 @@ async function postMultiVariant(ctx) {
   const productVariants = Array.isArray(product.variants)
     ? product.variants
     : Object.values(product.variants || {});
-  const activeVariants = productVariants
+  // What eBay sees: resolved prices, and a menu flattened to one dimension
+  // ("Hoodie - M", "Keychain"). Same order as the doc, so `i` still indexes
+  // `productVariants`, which is what gets written back below.
+  const view = platformView({ ...product, variants: productVariants });
+  const viewOptions = Array.isArray(view.options) ? view.options : [];
+  const activeVariants = view.variants
     .map((v, i) => ({ v, i }))
     .filter(({ v }) => v.active !== false);
   if (activeVariants.length === 0) {
@@ -1658,7 +1669,7 @@ async function postMultiVariant(ctx) {
 
   let plan;
   try {
-    plan = planVariantGroups(activeVariants, Array.isArray(product.options) ? product.options : [], { productId });
+    plan = planVariantGroups(activeVariants, viewOptions, { productId });
   } catch (e) {
     if (e.code === "too-many-dimensions") throw new HttpsError("failed-precondition", e.message);
     throw e;
@@ -1680,7 +1691,7 @@ async function postMultiVariant(ctx) {
     }
 
     const result = await postVariantGroup(
-      { ...ctx, title: groupTitle(title, gi, plan.length) },
+      { ...ctx, title: groupTitle(title, gi, plan.length), options: viewOptions },
       { groupKey: key, activeVariants: items },
     );
     for (const pv of result.perVariant) {
@@ -2297,7 +2308,11 @@ async function syncMultiVariantFromEbay(uid, product, productId, docRef) {
       return next;
     }
     if (offer.pricingSummary?.price?.value != null) {
-      next.price = parseFloat(offer.pricingSummary.price.value);
+      const ebayPrice = parseFloat(offer.pricingSummary.price.value);
+      // Only an actual difference becomes the variant's own price: a size that
+      // follows its variation's (or the listing's) price keeps following it.
+      const current = resolvedVariantPrice(product, v) ?? Number(product.listingPrice);
+      if (!(Number.isFinite(current) && Math.abs(current - ebayPrice) < 0.005)) next.price = ebayPrice;
     }
     if (item?.availability?.shipToLocationAvailability?.quantity != null) {
       next.quantity = item.availability.shipToLocationAvailability.quantity;
@@ -2710,7 +2725,7 @@ module.exports = {
     ebayImportListingCore, ebayCreateListingCore,
     buildShippingRuleName, buildShippingRulePayload,
     validateListingFormatInput, buildEbayOfferPayload,
-    buildSingleVariantEditPayloads, pushSingleVariantEdit, pushEbayEdit, mapLimit,
+    buildSingleVariantEditPayloads, pushSingleVariantEdit, pushEbayEdit, mapLimit, postMultiVariant,
     fillValueForAspect, buildProductAspects, hasRealOptions, getCategoryAspects, resolveBrand,
     categoryQuery, suggestCategoryId, ebayTaxonomyFetch,
     setPublicFetch: (f, sleepFn) => { _aspectCache.clear(); _ebayPublicFetch = f || ((...a) => fetch(...a)); _ebayPublicSleep = sleepFn || ((ms) => new Promise((r) => setTimeout(r, ms))); _appTokenCache = { token: f ? "test" : null, exp: f ? Date.now() + 1e9 : 0 }; },
