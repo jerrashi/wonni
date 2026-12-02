@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Component, Fragment } from "react";
-import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { collection, deleteField, doc, getDoc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { auth, db, callFunction, uploadImageBlob } from "../firebase";
 import Layout from "../components/Layout";
@@ -19,6 +19,8 @@ import { deleteProductEverywhere, isLiveOnMercari, platformNoteFor } from "../li
 import { extensionError } from "../lib/extensionError";
 import { useGridSplit, drawGridFrames } from "../components/useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
+import VariationsPanel from "../components/VariationsPanel";
+import { variationsModel } from "../lib/variations";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -2599,6 +2601,10 @@ function VariantsEditor({
   onCommit,
   saving,
   error,
+  product,
+  applyVariationPatch,
+  uploadVariationPhotos,
+  postsToMercari,
 }) {
   const activeVariants = variants.filter((v) => v.active);
   const unmatchedVariants = variants.filter((v) => !v.active && v.needsReview);
@@ -2835,40 +2841,16 @@ function VariantsEditor({
         </p>
       )}
 
-      {options.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 12px", marginBottom: 12, background: "var(--surface-hover)", borderRadius: 8 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-            <input
-              type="checkbox"
-              checked={quantityVariesByVariant}
-              onChange={(e) => onQuantityModelChange({ quantityVariesByVariant: e.target.checked })}
-            />
-            Quantity varies by variant
-            <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 400 }}>
-              {quantityVariesByVariant
-                ? "— each variant tracks its own stock"
-                : "— off: one shared total, same number posted to every variant"}
-            </span>
-          </label>
-          {!quantityVariesByVariant && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>Total quantity</span>
-              <input
-                className="input"
-                type="number"
-                min="0"
-                style={{ width: 80 }}
-                value={masterQuantityInput}
-                onChange={(e) => setMasterQuantityInput(e.target.value)}
-                onBlur={(e) => {
-                  const next = Math.max(0, Number(e.target.value) || 0);
-                  setMasterQuantityInput(String(next));
-                  if (next !== masterQuantity) onQuantityModelChange({ quantity: next });
-                }}
-              />
-            </div>
-          )}
-        </div>
+      {/* Manage variations v12.5: switches, each variation's name / price / quantity /
+          photos, the Mercari photo order (components/VariationsPanel.jsx). */}
+      {options.length > 0 && product && (
+        <VariationsPanel
+          product={product}
+          applyPatch={applyVariationPatch}
+          uploadPhotos={uploadVariationPhotos}
+          postsToMercari={postsToMercari}
+          onEditOptions={() => setManageOpen(true)}
+        />
       )}
 
       {manageOpen && (
@@ -2896,6 +2878,9 @@ function VariantsEditor({
         </div>
       )}
 
+      {activeVariants.length > 0 && (
+      <details className="variants-advanced" style={{ marginTop: 12 }}>
+        <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--muted)" }}>SKUs &amp; Mercari links</summary>
       {hasSubVariation && (
         <div className="variants-view-toggle">
           <button
@@ -2948,6 +2933,8 @@ function VariantsEditor({
             </>
           )}
         </div>
+      )}
+      </details>
       )}
 
       {unmatchedVariants.length > 0 && (
@@ -4691,6 +4678,25 @@ function ProductDetail() {
   // lifecycle / shared-quantity-pool section — sales.js's resolveStock/
   // cascade and ebay_listing.js's postMultiVariant already read/write
   // `product.quantity` as the authoritative number once this is false.
+  // Manage variations panel: flush this tab's pending autosave, re-read the doc, and
+  // write what build(model of the stored doc) returns — same read-modify-write as iOS,
+  // so a patch is never built on a stale copy.
+  async function applyVariationPatch(build) {
+    if (!productId) return;
+    await writeFieldsNow();
+    const snap = await getDoc(doc(db, "products", productId));
+    if (!snap.exists()) throw new Error("Product not found.");
+    const patch = build(variationsModel({ id: snap.id, ...snap.data() }));
+    if (!patch || Object.keys(patch).length === 0) return;
+    await updateDoc(doc(db, "products", productId), { ...patch, updatedAt: serverTimestamp() });
+  }
+
+  async function uploadVariationPhotos(files) {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error("Sign in again to add photos.");
+    return Promise.all(files.map((file, i) => uploadImageBlob(uid, productId, file, `-v${i}`)));
+  }
+
   async function handleQuantityModelChange({ quantityVariesByVariant, quantity }) {
     if (!product) return;
     const patch = { updatedAt: serverTimestamp() };
@@ -6517,6 +6523,11 @@ function ProductDetail() {
               onCommit={commitVariantsNow}
               saving={savingVariants}
               error={variantsError}
+              product={product}
+              applyVariationPatch={applyVariationPatch}
+              uploadVariationPhotos={uploadVariationPhotos}
+              postsToMercari={isLiveOnMercari(product)
+                || (product.variants || []).some((v) => v?.crossPostListingIds?.mercari || v?.mercariListingId || v?.mercariUrl)}
             />
           </div>
 

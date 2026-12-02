@@ -2601,3 +2601,71 @@ select.input { appearance: auto; }
 }
 .reorder-item:hover .reorder-handle { opacity: 1; }
 @media (hover: none) { .reorder-handle { display: none; } }
+
+/* ── Manage variations panel (components/VariationsPanel.jsx; mock v12.5) ── */
+.vp { display: grid; gap: 8px; min-width: 0; }
+.vp-group-label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 4px 0; }
+.vp-split { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vp-split .btn-plain { text-transform: none; letter-spacing: 0; }
+.vp-group { background: var(--surface); border-radius: var(--radius); overflow: hidden; min-width: 0; }
+.vp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--separator); cursor: pointer; }
+.vp-row:last-child { border-bottom: 0; }
+.vp-indent { padding-left: 30px; cursor: default; }
+.vp-label { display: grid; }
+.vp-warn { color: var(--warning); font-size: 12px; }
+.vp-switch { appearance: none; width: 46px; height: 28px; border-radius: 999px; background: var(--fill); position: relative; cursor: pointer; flex: none; margin: 0; transition: background 0.15s; }
+.vp-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--on-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: left 0.15s; }
+.vp-switch:checked { background: var(--success); }
+.vp-switch:checked::after { left: 20px; }
+.vp-switch:focus-visible, .vp-ph:focus-visible, .vp-plus:focus-visible, .vp-pencil:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.vp-card { display: grid; gap: 8px; padding: 10px 14px 12px; border-bottom: 1px solid var(--separator); min-width: 0; }
+.vp-card:last-child { border-bottom: 0; }
+.vp-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vp-name { flex: 1; min-width: 0; width: 0; border: 0; background: none; color: var(--text); font: inherit; padding: 4px 0; }
+.vp-name:focus { outline: none; box-shadow: 0 1px 0 var(--primary); }
+.vp-bold { font-weight: 600; }
+.vp-cap { font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
+.vp-num { display: inline-flex; align-items: center; gap: 2px; background: var(--fill); border-radius: 7px; padding: 4px 8px; color: var(--muted); flex: none; }
+.vp-num input { width: 52px; border: 0; background: none; color: var(--text); font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.vp-num input:focus { outline: none; }
+.vp-num.vp-int input { width: 30px; }
+.vp-pencil { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--fill); color: var(--primary); cursor: pointer; font-size: 14px; }
+.vp-done { flex: none; font-weight: 600; }
+.vp-x { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 0; background: none; color: var(--danger); cursor: pointer; font-size: 16px; }
+.vp-subs { display: grid; border-left: 2px solid var(--separator); margin-left: 2px; padding-left: 10px; min-width: 0; }
+.vp-sub { display: grid; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--separator); min-width: 0; }
+.vp-sub:last-child { border-bottom: 0; }
+.vp-photos { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vp-strip { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; min-height: 52px; align-items: center;
+  --l: 0px; --r: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--l), #000 calc(100% - var(--r)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--l), #000 calc(100% - var(--r)), transparent 100%); }
+.vp-strip::-webkit-scrollbar { display: none; }
+.vp-strip.fl { --l: 28px; }
+.vp-strip.fr { --r: 28px; }
+.vp-empty { font-size: 13px; color: var(--muted); }
+.vp-ph { flex: none; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; position: relative; border: 0; padding: 0; background: var(--fill); cursor: pointer; }
+span.vp-ph { cursor: default; }
+.vp-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vp-ph.on { box-shadow: inset 0 0 0 3px var(--primary); }
+.vp-ph.off img { opacity: 0.3; }
+.vp-ph.off::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top right, transparent calc(50% - 1px), var(--text) 50%, transparent calc(50% + 1px)); opacity: 0.6; }
+.vp-tick { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--on-primary); background: rgba(0, 0, 0, 0.25); color: var(--on-primary); font-size: 11px; line-height: 15px; }
+.vp-ph.on .vp-tick { background: var(--primary); border-color: var(--primary); }
+.vp-plus { flex: none; width: 52px; height: 52px; border-radius: 8px; border: 0; background: var(--fill); color: var(--primary); font-size: 24px; cursor: pointer; }
+.vp-editbar { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.vp-danger { color: var(--danger); }
+.vp-danger:disabled { opacity: 0.4; cursor: default; }
+.vp-add-sub { justify-self: start; }
+.vp-add-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.vp-add-form .input { flex: 1; min-width: 120px; }
+.vp-block { flex: none; height: 52px; min-width: 52px; border-radius: 8px; border: 1.5px solid var(--danger); display: grid; place-content: center; padding: 0 8px; text-align: center; font-size: 11px; cursor: grab; line-height: 1.15; }
+.vp-block small { color: var(--muted); font-size: 10px; }
+.vp-mercari { display: grid; gap: 8px; padding: 10px 14px 12px; }
+.vp-sample { display: grid; gap: 4px; }
+.vp-thumbs { display: flex; gap: 4px; flex-wrap: wrap; }
+.vp-thumbs img { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; }
+.vp-foot { font-size: 13px; color: var(--muted); margin: 0 4px; }
+.vp-error { color: var(--danger); font-size: 13px; padding: 0 4px; }
+.vp .btn-plain { min-height: 0; padding: 4px 2px; font-size: 14px; }
+.vp-add-sub { justify-self: start; }
