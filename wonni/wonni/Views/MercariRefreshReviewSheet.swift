@@ -187,9 +187,7 @@ struct MercariRefreshReviewSheet: View {
     }
 
     private func chip(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
-            .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
+        TagLabel(text: text, tint: color)
     }
 
     private func thumbnail(_ row: MercariRefreshRow) -> some View {
@@ -201,7 +199,7 @@ struct MercariRefreshReviewSheet: View {
             }
         }
         .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
     }
 
     private var footer: some View {

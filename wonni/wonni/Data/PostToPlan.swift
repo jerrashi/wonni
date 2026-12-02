@@ -151,14 +151,7 @@ enum PostToPlan {
     // MARK: Copy
 
     static func displayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "tiktok": return "TikTok Shop"
-        case "mercari": return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        default: return platform.capitalized
-        }
+        PlatformBrand.name(platform)
     }
 
     /// The trash can's confirm title and button: Mercari follows the account's

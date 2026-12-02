@@ -461,7 +461,7 @@ struct CameraView: View {
             } label: {
                 ThumbnailView(image: model.thumbnailImage)
                     .frame(width: 46, height: 46)
-                    .cornerRadius(8)
+                    .cornerRadius(Radius.medium)
             }
             .accessibilityIdentifier("cameraGalleryButton")
 

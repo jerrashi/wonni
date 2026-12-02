@@ -85,7 +85,7 @@ struct ConversationView: View {
             }
             .frame(width: 40, height: 40)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.small))
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(conversation.snapshotTitle ?? "Listing")
@@ -215,9 +215,9 @@ struct OfferCard: View {
             .frame(maxWidth: .infinity)
             .padding(16)
             .background(Color.orange.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 12))
+                        in: RoundedRectangle(cornerRadius: Radius.card))
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: Radius.card)
                     .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
             )
 
@@ -229,7 +229,7 @@ struct OfferCard: View {
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                     .background(Color.secondary.opacity(0.1),
-                                in: RoundedRectangle(cornerRadius: 10))
+                                in: RoundedRectangle(cornerRadius: Radius.large))
                     .buttonStyle(.plain)
 
                     Button("Accept") {
@@ -238,7 +238,7 @@ struct OfferCard: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .background(Color.green, in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color.green, in: RoundedRectangle(cornerRadius: Radius.large))
                     .buttonStyle(.plain)
                 }
             }

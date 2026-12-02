@@ -26,16 +26,6 @@ struct DeleteAccountView: View {
         "mercari": URL(string: "https://www.mercari.com/settings/")!,
     ]
 
-    private func platformDisplayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        default: return platform.capitalized
-        }
-    }
-
     var body: some View {
         NavigationStack {
             Form {
@@ -59,7 +49,7 @@ struct DeleteAccountView: View {
                             if let url = accountManagementURLs[integration.platform] {
                                 Link(destination: url) {
                                     HStack {
-                                        Text(platformDisplayName(integration.platform))
+                                        Text(PlatformBrand.name(integration.platform))
                                         Spacer()
                                         Image(systemName: "arrow.up.right")
                                     }

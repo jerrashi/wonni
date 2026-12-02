@@ -103,13 +103,7 @@ enum CrossPostPlan {
     }
 
     static func displayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        default: return platform.capitalized
-        }
+        PlatformBrand.name(platform)
     }
 }
 
@@ -344,13 +338,7 @@ struct CrossPostSheet: View {
                 HStack {
                     Text(name)
                     if !isAPI {
-                        Text("Autofill")
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.purple.opacity(0.12))
-                            .foregroundStyle(.purple)
-                            .clipShape(Capsule())
+                        TagLabel(text: "Autofill", tint: .purple)
                     }
                 }
                 if isAPI && !integration.isConnected {

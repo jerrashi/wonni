@@ -18,7 +18,7 @@ struct BulkImportProgressView: View {
                     Color(.systemGray5)
                 }
                 .frame(width: 44, height: 44)
-                .cornerRadius(6)
+                .cornerRadius(Radius.small)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.preview.title)

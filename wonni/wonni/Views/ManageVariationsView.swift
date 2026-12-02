@@ -458,7 +458,7 @@ struct PhotoRow: View {
                 if isOn { selected.remove(photo.id) } else { selected.insert(photo.id) }
             } label: {
                 PhotoThumb(url: photo.url, size: size)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(isOn ? Color.accentColor : .clear, lineWidth: 3))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.small).stroke(isOn ? Color.accentColor : .clear, lineWidth: 3))
                     .overlay(alignment: .topTrailing) {
                         Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(isOn ? Color.accentColor : .white)
@@ -494,7 +494,7 @@ struct AddPhotoSquare: View {
                 if busy { ProgressView() } else { Image(systemName: "plus").font(.title3.weight(.semibold)) }
             }
             .frame(width: size, height: size)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: Radius.medium))
         }
         .buttonStyle(.borderless)
         .disabled(busy)
@@ -531,7 +531,7 @@ struct PhotoThumb: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.small))
     }
 }
 
@@ -598,7 +598,7 @@ private struct MercariPhotoOrderSection: View {
             }
             .padding(.horizontal, 8)
             .frame(minWidth: 52, minHeight: 52)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.red, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Radius.medium).stroke(.red, lineWidth: 1.5))
             .accessibilityLabel("\(name) photos")
         case .photo(let url):
             let excluded = editor.mercariExcluded.contains(url)

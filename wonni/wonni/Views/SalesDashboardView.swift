@@ -356,12 +356,8 @@ struct SalesDashboardView: View {
                                     Text(sale.listingTitle ?? "Untitled")
                                         .font(.subheadline).lineLimit(1)
                                     HStack(spacing: 6) {
-                                        Text(Sale.platformDisplayName(sale.platform))
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Color.secondary)
-                                            .clipShape(Capsule())
+                                        TagLabel(text: PlatformBrand.name(sale.platform),
+                                                 tint: PlatformBrand.color(sale.platform), style: .filled)
                                         Text(sale.soldAt.dateValue().formatted(.dateTime.month(.abbreviated).day()))
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
@@ -510,7 +506,7 @@ struct SalesDashboardView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
     }
 
     private func filterChip(label: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -562,7 +558,7 @@ struct SalesDashboardView: View {
             .accessibilityIdentifier("mercariReviewBannerButton")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.card))
         .padding(.horizontal, 16).padding(.top, 4)
         .accessibilityIdentifier("mercariReviewBanner")
     }
@@ -834,14 +830,14 @@ private struct SaleRow: View {
                     AsyncExternalImage(url: url, referer: sale.platform == "mercari" ? "https://www.mercari.com" : nil)
                         .scaledToFill()
                         .frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
                 } else if let path = sale.coverPhotoPath {
                     AsyncFirebaseImage(path: path)
                         .scaledToFill()
                         .frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
                 } else {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: Radius.medium)
                         .fill(Color(.systemGray5))
                         .frame(width: 52, height: 52)
                         .overlay(
@@ -879,21 +875,7 @@ private struct SaleRow: View {
     }
 
     private func platformBadge(_ platform: String) -> some View {
-        Text(Sale.platformDisplayName(platform))
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(platformColor(platform))
-            .clipShape(Capsule())
-    }
-
-    private func platformColor(_ platform: String) -> Color {
-        switch platform {
-        case "ebay":    return .blue
-        case "mercari": return Color(red: 1, green: 0.3, blue: 0.3)
-        case "etsy":    return Color(red: 0.95, green: 0.4, blue: 0.0)
-        default:        return .gray
-        }
+        TagLabel(text: PlatformBrand.name(platform), tint: PlatformBrand.color(platform), style: .filled)
     }
 
     private func statusBadge(_ status: SaleStatus) -> some View {

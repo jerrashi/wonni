@@ -77,10 +77,10 @@ struct TemplateRowView: View {
         HStack(spacing: 12) {
             if let path = template.photoPaths.first {
                 StorageImage(path: path)
-                    .frame(width: 44, height: 44).cornerRadius(6)
+                    .frame(width: 44, height: 44).cornerRadius(Radius.small)
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(Color(.systemGray5))
+                    RoundedRectangle(cornerRadius: Radius.small).fill(Color(.systemGray5))
                     Image(systemName: "doc.text").foregroundStyle(.secondary)
                 }
                 .frame(width: 44, height: 44)
@@ -198,7 +198,7 @@ struct EditTemplateSheet: View {
                                 .foregroundColor(.accentColor)
                                 .frame(width: 80, height: 80)
                                 .background(Color(.systemGray6))
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.medium)
                             }
                             .onChange(of: newPhotoItems) { _, items in
                                 Task {
@@ -258,7 +258,7 @@ struct EditTemplateSheet: View {
 
                 Section("Platforms") {
                     ForEach(["mercari", "ebay", "etsy", "facebook"], id: \.self) { platform in
-                        Toggle(platformName(platform), isOn: Binding(
+                        Toggle(PlatformBrand.name(platform), isOn: Binding(
                             get: { selectedPlatforms.contains(platform) },
                             set: { on in
                                 if on { selectedPlatforms.insert(platform) }
@@ -307,18 +307,8 @@ struct EditTemplateSheet: View {
                 }
             }
             .frame(width: 80, height: 80)
-            .cornerRadius(8)
+            .cornerRadius(Radius.medium)
             .clipped()
-        }
-    }
-
-    private func platformName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        default: return platform.capitalized
         }
     }
 

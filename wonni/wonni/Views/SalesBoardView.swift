@@ -65,7 +65,7 @@ struct SalesBoardView: View {
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background(Color(.tertiarySystemFill))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
             } else {
                 VStack(spacing: 8) {
                     ForEach(stageSales) { sale in
@@ -99,7 +99,7 @@ struct SalesBoardView: View {
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
             .opacity(movingSaleId == sale.id ? 0.5 : 1)
         }
         .buttonStyle(.plain)

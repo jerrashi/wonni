@@ -96,7 +96,7 @@ struct ProcessProgressView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.large))
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
                 .accessibilityIdentifier("processingFailureReason")
@@ -145,7 +145,7 @@ struct ProcessProgressView: View {
                 }
             }
             .frame(width: 52, height: 52)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
 
             // Title + status text
             VStack(alignment: .leading, spacing: 4) {
@@ -165,7 +165,7 @@ struct ProcessProgressView: View {
                 .frame(width: 28, height: 28)
         }
         .padding(12)
-        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: Radius.card))
     }
 
     private func statusLabel(for status: DraftUploadStatus) -> String {

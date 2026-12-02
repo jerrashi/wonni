@@ -75,7 +75,7 @@ struct SalesMetricsRow: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
     }
 }
 
@@ -126,9 +126,9 @@ struct SalesBreakdownCard: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(Color(.tertiarySystemGroupedBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 8)
+                                RoundedRectangle(cornerRadius: Radius.medium)
                                     .strokeBorder(selectedKey == group.key ? Color.accentColor : .clear, lineWidth: 1.5)
                             )
                         }
@@ -139,7 +139,7 @@ struct SalesBreakdownCard: View {
         }
         .padding(12)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
     }
 }
 
@@ -183,7 +183,7 @@ struct SalesTrendChart: View {
         }
         .padding(12)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
     }
 
     private var chart: some View {

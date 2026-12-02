@@ -768,7 +768,7 @@ struct DraftCard: View {
                 }
                 if !isSelectMode {
                     Button(action: onAddPhotos) {
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: Radius.medium)
                             .fill(Color(.systemGray5))
                             .frame(width: 80, height: 80)
                             .overlay(
@@ -793,9 +793,9 @@ struct DraftCard: View {
         let isDragged = draggedAssetId == assetId
         DraftThumbnailView(item: draft, assetId: assetId)
             .frame(width: 80, height: 80)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Radius.medium)
                     .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)
             )
             .overlay(alignment: .topTrailing) {
@@ -874,7 +874,7 @@ struct MoveToDraftSheet: View {
                                     if let assetId = draft.sourceAssetIdentifiers.first {
                                         DraftThumbnailView(item: draft, assetId: assetId)
                                             .frame(width: 44, height: 44)
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            .clipShape(RoundedRectangle(cornerRadius: Radius.small))
                                     }
                                     let title = draft.userEditedTitle ?? draft.aiSuggestedTitle ?? draft.visionTitle ?? ""
                                     Text(title.isEmpty ? "Untitled draft" : title)
@@ -909,11 +909,7 @@ struct MoveToDraftSheet: View {
 struct DraftQuantityLabel: View {
     let quantity: Int
     var body: some View {
-        Text("Qty \(quantity)")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Color(.tertiarySystemFill), in: Capsule())
+        TagLabel(text: "Qty \(quantity)", style: .neutral, size: .regular)
             .accessibilityIdentifier("draftRowQuantityLabel")
     }
 }

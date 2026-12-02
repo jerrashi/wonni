@@ -72,7 +72,7 @@ struct DraftOriginTag: View {
             .font(.caption2.weight(.bold))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(isMadeOnPC ? Color.accentColor : Color.green)
-            .background((isMadeOnPC ? Color.accentColor : Color.green).opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+            .background((isMadeOnPC ? Color.accentColor : Color.green).opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.small))
             .fixedSize()
     }
 }
@@ -84,39 +84,16 @@ struct DraftOriginTag: View {
 struct DraftDeletedToast: View {
     @EnvironmentObject private var uploadManager: UploadManager
     @Environment(\.modelContext) private var modelContext
-    @State private var dragOffset: CGSize = .zero
 
     var body: some View {
         if let pending = uploadManager.pendingDraftDelete {
-            HStack(spacing: 14) {
-                Text(pending.title.isEmpty ? "Draft deleted" : "Deleted \"\(pending.title)\"")
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                Button("Undo") { uploadManager.undoDraftDelete() }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("undoCloudDraftDeleteButton")
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
-            .padding(.horizontal, 16)
-            .offset(dragOffset)
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        dragOffset = CGSize(width: value.translation.width, height: max(0, value.translation.height))
-                    }
-                    .onEnded { value in
-                        if value.translation.height > 30 || abs(value.translation.width) > 60 {
-                            uploadManager.commitPendingDraftDelete(modelContext: modelContext)
-                        } else {
-                            withAnimation(.spring(response: 0.3)) { dragOffset = .zero }
-                        }
-                    }
+            UndoToast(
+                message: pending.title.isEmpty ? "Draft deleted" : "Deleted \"\(pending.title)\"",
+                actionIdentifier: "undoCloudDraftDeleteButton",
+                onAction: { uploadManager.undoDraftDelete() },
+                onDismiss: { uploadManager.commitPendingDraftDelete(modelContext: modelContext) }
             )
-            .onDisappear { dragOffset = .zero }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .padding(.horizontal, 16)
         }
     }
 }
@@ -166,11 +143,11 @@ struct CloudDraftCard: View {
                                 if let image = phase.image { image.resizable().scaledToFill() } else { Color(.systemGray5) }
                             }
                             .frame(width: 80, height: 80)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
                             .overlay {
                                 if index == 0 {
                                     ZStack {
-                                        RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.5))
+                                        RoundedRectangle(cornerRadius: Radius.medium).fill(.black.opacity(0.5))
                                         if isDownloading {
                                             ProgressView().tint(.white)
                                         } else {
@@ -183,7 +160,7 @@ struct CloudDraftCard: View {
                         if images.isEmpty {
                             Image(systemName: "icloud.and.arrow.down")
                                 .frame(width: 80, height: 80)
-                                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 8))
+                                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: Radius.medium))
                         }
                     }
                 }

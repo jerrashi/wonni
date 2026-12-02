@@ -507,7 +507,7 @@ struct PhotoToolsView: View {
         }
         .font(.subheadline)
         .padding(12)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Radius.card))
         .padding(.horizontal, 12).padding(.bottom, 90)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

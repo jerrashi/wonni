@@ -509,7 +509,7 @@ struct DraftEditSheet: View {
                                     } label: {
                                         DraftThumbnailView(item: item, assetId: assetId)
                                         .frame(width: 80, height: 80)
-                                        .cornerRadius(8)
+                                        .cornerRadius(Radius.medium)
                                         .clipped()
                                         .contentShape(Rectangle()) // clipped overflow still takes taps
                                     }
@@ -527,7 +527,7 @@ struct DraftEditSheet: View {
                                         .foregroundColor(.accentColor)
                                         .frame(width: 80, height: 80)
                                         .background(Color(.systemGray6))
-                                        .cornerRadius(8)
+                                        .cornerRadius(Radius.medium)
                                     }
                                     .onChange(of: selectedItems) { _, newItems in
                                         Task {
@@ -1296,7 +1296,7 @@ struct CrossPostStatusView: View {
                             if let cover = item.coverPhotoPath {
                                 StorageImage(path: cover)
                                     .frame(width: 30, height: 30)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.small))
                             }
                             Text(item.title)
                                 .font(.subheadline.weight(.semibold))
@@ -1318,7 +1318,7 @@ struct CrossPostStatusView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.card))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
@@ -1360,7 +1360,7 @@ struct CrossPostStatusView: View {
                 .frame(width: 22)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(platformName(platform))
+                Text(PlatformBrand.name(platform))
                     .font(.subheadline)
                 if status == "failed", let reason = apiErrors[item.id]?[platform], !reason.isEmpty {
                     Text(reason)
@@ -1474,17 +1474,6 @@ struct CrossPostStatusView: View {
         }
     }
 
-    private func platformName(_ platform: String) -> String {
-        switch platform {
-        case "wonni":    return "Wonni"
-        case "ebay":     return "eBay"
-        case "mercari":  return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        case "etsy":     return "Etsy"
-        default:         return platform.capitalized
-        }
-    }
-
     private func platformIcon(_ platform: String) -> String {
         switch platform {
         case "wonni":    return "bag.fill"
@@ -1586,7 +1575,7 @@ private struct AIUndoToastView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color(.label).opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color(.label).opacity(0.85), in: RoundedRectangle(cornerRadius: Radius.large))
         .padding(.horizontal)
         .padding(.bottom, 8)
     }
@@ -1716,7 +1705,7 @@ struct ResultDraftRow: View, Equatable {
                     }
                 }
                 .frame(width: 76, height: 76)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.large))
 
                 VStack(alignment: .leading, spacing: 6) {
                     // AI-edited titles show ONLY the diff (accept = leave it, reject =
@@ -1802,7 +1791,7 @@ struct ResultDraftRow: View, Equatable {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                         .background(Color(.systemGray6))
-                        .cornerRadius(8)
+                        .cornerRadius(Radius.medium)
                 }
                 .buttonStyle(.plain)
             }
@@ -2089,9 +2078,9 @@ struct PublishedRow: View {
             if let assetId = item.sourceAssetIdentifiers.first {
                 DraftThumbnailView(item: item, assetId: assetId)
                 .frame(width: 60, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
             } else {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Radius.medium)
                     .fill(Color(.systemGray5))
                     .frame(width: 60, height: 60)
             }

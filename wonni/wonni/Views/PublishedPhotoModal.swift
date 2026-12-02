@@ -24,7 +24,7 @@ struct PublishedPhotoModal: View {
                                 }
                             }
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: 160)
-                            .cornerRadius(8)
+                            .cornerRadius(Radius.medium)
                             .clipped()
                             .opacity(selectedPhotos.contains(item.id) ? 0.6 : 1.0)
                             .onDrag({
@@ -40,7 +40,7 @@ struct PublishedPhotoModal: View {
                                     }
                                 }
                                 .frame(width: 160, height: 160)
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.medium)
                                 .clipped()
                             })
                             .onDrop(of: [.text], delegate: PublishedPhotoDropDelegate(

@@ -78,7 +78,7 @@ struct PublicProfileView: View {
                         .foregroundStyle(.white)
                         .frame(width: 140)
                         .padding(.vertical, 10)
-                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.blue, in: RoundedRectangle(cornerRadius: Radius.large))
                 }
                 .buttonStyle(.plain)
             }
@@ -142,7 +142,7 @@ private struct ProfileListingCard: View {
             }
             .frame(height: 140)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
 
             Text(listing.customTitle ?? "Untitled")
                 .font(.caption.weight(.medium))

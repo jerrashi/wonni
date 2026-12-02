@@ -123,7 +123,7 @@ struct ActiveDraftCarouselView: View {
                             .foregroundColor(.white)
                             .frame(width: 44, height: 44)
                             .background(hasActive ? Color.blue : Color.gray.opacity(0.35))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.large))
                     }
                     .disabled(!hasActive)
                     .padding(.trailing, 12)
@@ -143,9 +143,9 @@ struct ActiveDraftCarouselView: View {
 
         DraftThumbnailView(item: draft, assetId: assetId)
         .frame(width: 72, height: 72)
-        .cornerRadius(10)
+        .cornerRadius(Radius.large)
         .clipped()
-        .overlay(RoundedRectangle(cornerRadius: 10)
+        .overlay(RoundedRectangle(cornerRadius: Radius.large)
             .stroke(Color.accentColor.opacity(0.6), lineWidth: 1.5))
         .shadow(color: .black.opacity(0.12), radius: 3, x: 0, y: 1)
         .opacity(isDragged ? 0.4 : 1.0)
@@ -190,46 +190,21 @@ struct ActiveDraftCarouselView: View {
 struct PhotoRemovedToast: View {
     @EnvironmentObject private var uploadManager: UploadManager
     @Environment(\.modelContext) private var modelContext
-    @State private var dragOffset: CGSize = .zero
 
     var body: some View {
         if uploadManager.removedPhoto != nil {
-            HStack(spacing: 14) {
-                Text("Photo removed")
-                    .font(.subheadline.weight(.medium))
-                Button("Undo") {
+            UndoToast(
+                message: "Photo removed",
+                actionIdentifier: "undoRemovePhotoButton",
+                onAction: {
                     withAnimation(.easeOut(duration: 0.2)) {
                         uploadManager.undoRemovePhoto(modelContext: modelContext)
                     }
+                },
+                onDismiss: {
+                    withAnimation(.easeIn(duration: 0.15)) { uploadManager.finalizeRemovedPhoto() }
                 }
-                .font(.subheadline.weight(.semibold))
-                .accessibilityIdentifier("undoRemovePhotoButton")
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
-            .offset(dragOffset)
-            // High priority so the swipe is ours even though a scrolling grid sits
-            // underneath the toast.
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        // Only follow the finger away from the content (down / sideways).
-                        dragOffset = CGSize(width: value.translation.width, height: max(0, value.translation.height))
-                    }
-                    .onEnded { value in
-                        if value.translation.height > 30 || abs(value.translation.width) > 60 {
-                            withAnimation(.easeIn(duration: 0.15)) { uploadManager.finalizeRemovedPhoto() }
-                        } else {
-                            withAnimation(.spring(response: 0.3)) { dragOffset = .zero }
-                        }
-                    }
             )
-            .onDisappear { dragOffset = .zero }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            // No identifier on the container: SwiftUI would push it down onto the Undo
-            // button and hide "undoRemovePhotoButton" from the UI tests.
         }
     }
 }
@@ -287,7 +262,7 @@ struct DraftsStackIconView: View {
                         DraftThumbnailView(item: draft, assetId: assetId)
                     } else {
                         // Placeholder square for an empty slot
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: Radius.large)
                             .fill(Color.gray.opacity(0.35))
                             .overlay(
                                 Image(systemName: "photo")
@@ -297,10 +272,10 @@ struct DraftsStackIconView: View {
                     }
                 }
                 .frame(width: 72, height: 72)
-                .cornerRadius(10)
+                .cornerRadius(Radius.large)
                 .clipped()
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: Radius.large)
                         .stroke(Color.white.opacity(0.9), lineWidth: 1.5)
                 )
                 .shadow(color: .black.opacity(0.18), radius: 3, x: 1, y: 2)

@@ -119,12 +119,7 @@ struct PostToSection: View {
         case .busy: .orange
         case .warning: .orange
         }
-        return Text(chip.text)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
+        return TagLabel(text: chip.text, tint: color, size: .regular)
     }
 
     private func circleButton(_ systemImage: String, label: String, tint: Color = .accentColor,

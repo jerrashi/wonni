@@ -3257,9 +3257,9 @@ struct MercariProfileSyncSheet: View {
             // Photo thumbnail
             Group {
                 if let path = listing.photoPaths.first ?? listing.coverPhotoPath {
-                    StorageImage(path: path).frame(width: 52, height: 52).cornerRadius(8)
+                    StorageImage(path: path).frame(width: 52, height: 52).cornerRadius(Radius.medium)
                 } else {
-                    Color(.systemGray5).frame(width: 52, height: 52).cornerRadius(8)
+                    Color(.systemGray5).frame(width: 52, height: 52).cornerRadius(Radius.medium)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -3337,9 +3337,9 @@ struct MercariProfileSyncSheet: View {
                     } placeholder: {
                         Color(.systemGray5)
                     }
-                    .frame(width: 52, height: 52).clipped().cornerRadius(8)
+                    .frame(width: 52, height: 52).clipped().cornerRadius(Radius.medium)
                 } else {
-                    Color(.systemGray5).frame(width: 52, height: 52).cornerRadius(8)
+                    Color(.systemGray5).frame(width: 52, height: 52).cornerRadius(Radius.medium)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {

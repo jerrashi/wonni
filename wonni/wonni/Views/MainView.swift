@@ -568,9 +568,9 @@ struct MercariSyncProgressSheet: View {
         Button { soldTarget = listing } label: {
             HStack(spacing: 12) {
                 if let path = listing.photoPaths.first {
-                    StorageImage(path: path).frame(width: 44, height: 44).cornerRadius(6)
+                    StorageImage(path: path).frame(width: 44, height: 44).cornerRadius(Radius.small)
                 } else {
-                    Color(.systemGray5).frame(width: 44, height: 44).cornerRadius(6)
+                    Color(.systemGray5).frame(width: 44, height: 44).cornerRadius(Radius.small)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(listing.customTitle ?? "Untitled")
@@ -609,9 +609,9 @@ struct MercariSyncProgressSheet: View {
             // Column 1: photo
             Group {
                 if let path = listing.photoPaths.first {
-                    StorageImage(path: path).frame(width: 44, height: 44).cornerRadius(6)
+                    StorageImage(path: path).frame(width: 44, height: 44).cornerRadius(Radius.small)
                 } else {
-                    Color(.systemGray5).frame(width: 44, height: 44).cornerRadius(6)
+                    Color(.systemGray5).frame(width: 44, height: 44).cornerRadius(Radius.small)
                 }
             }
             .padding(.top, 2)
@@ -726,9 +726,9 @@ struct SoldOnMercariHandlerSheet: View {
             // Listing header
             HStack(spacing: 12) {
                 if let path = listing.photoPaths.first {
-                    StorageImage(path: path).frame(width: 52, height: 52).cornerRadius(8)
+                    StorageImage(path: path).frame(width: 52, height: 52).cornerRadius(Radius.medium)
                 } else {
-                    Color(.systemGray5).frame(width: 52, height: 52).cornerRadius(8)
+                    Color(.systemGray5).frame(width: 52, height: 52).cornerRadius(Radius.medium)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(listing.customTitle ?? "Untitled")

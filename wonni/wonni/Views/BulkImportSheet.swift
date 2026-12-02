@@ -126,7 +126,7 @@ struct BulkImportSheet: View {
                                                     Color(.systemGray5)
                                                 }
                                                 .frame(width: 110, height: 110)
-                                                .cornerRadius(8)
+                                                .cornerRadius(Radius.medium)
 
                                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                                     .font(.title3)
@@ -154,7 +154,7 @@ struct BulkImportSheet: View {
                                         }
                                         .padding(4)
                                         .background(isSelected ? Color.blue.opacity(0.05) : Color.clear)
-                                        .cornerRadius(8)
+                                        .cornerRadius(Radius.medium)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -197,7 +197,7 @@ struct BulkImportSheet: View {
                         }
                         .padding(20)
                         .background(.regularMaterial)
-                        .cornerRadius(12)
+                        .cornerRadius(Radius.card)
                         .padding(32)
                     }
                 }

@@ -174,11 +174,6 @@ struct Sale: Identifiable, Codable {
     }
 
     static func platformDisplayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay":    return "eBay"
-        case "mercari": return "Mercari"
-        case "etsy":    return "Etsy"
-        default:        return platform.capitalized
-        }
+        PlatformBrand.name(platform)
     }
 }

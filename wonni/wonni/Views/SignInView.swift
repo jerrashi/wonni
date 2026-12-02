@@ -56,7 +56,7 @@ struct SignInView: View {
                     }
                     .signInWithAppleButtonStyle(.black)
                     .frame(height: 50)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.card))
                 }
 
                 if authManager.pendingLink == nil || authManager.pendingLink?.existingProviderID == "google.com" {
@@ -80,7 +80,7 @@ struct SignInView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(.white)
                     .foregroundStyle(.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.card))
                 }
 
                 if authManager.isLoading {

@@ -85,13 +85,7 @@ struct InterruptedCrossPostSummary: Equatable {
     }
 
     static func displayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        default: return platform.capitalized
-        }
+        PlatformBrand.name(platform)
     }
 
     /// `isPosted` is the source of truth (Firestore's `crossPostStatus` for that

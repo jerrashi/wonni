@@ -171,7 +171,7 @@ struct DraftPhotoChooserSheet: View {
                     }
                 }
                 .frame(width: 80, height: 80)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
                 chips(for: candidate)
             }
             .padding(.vertical, 4)

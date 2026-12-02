@@ -26,7 +26,7 @@ struct DraftPhotoEditModal: View {
                         ZStack(alignment: .topTrailing) {
                             DraftThumbnailView(item: item, assetId: assetId)
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 160, maxHeight: 160)
-                            .cornerRadius(8)
+                            .cornerRadius(Radius.medium)
                             .clipped()
                             .opacity(selectedPhotos.contains(assetId) ? 0.6 : 1.0)
                             .onDrag({
@@ -35,7 +35,7 @@ struct DraftPhotoEditModal: View {
                             }, preview: {
                                 DraftThumbnailView(item: item, assetId: assetId)
                                 .frame(width: 160, height: 160)
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.medium)
                                 .clipped()
                             })
                             .onDrop(of: [.text], delegate: DraftPhotoEditDropDelegate(

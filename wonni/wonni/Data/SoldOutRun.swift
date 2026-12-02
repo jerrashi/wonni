@@ -219,14 +219,7 @@ enum SoldOutPlan {
     }
 
     static func displayName(_ platform: String) -> String {
-        switch platform {
-        case "wonni": return "Wonni"
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "tiktok": return "TikTok"
-        case "mercari": return "Mercari"
-        default: return platform.capitalized
-        }
+        PlatformBrand.shortName(platform)
     }
 
     /// Pill label: the listing being worked on, out of the total ("1 of 4" while the

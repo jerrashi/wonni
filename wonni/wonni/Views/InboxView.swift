@@ -314,18 +314,14 @@ private struct ConversationRow: View {
             }
             .frame(width: 56, height: 56)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(conversation.snapshotTitle ?? "Listing")
                         .font(.subheadline.weight(unread > 0 ? .semibold : .medium))
                         .lineLimit(1)
-                    Text(roleBadge.label)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(roleBadge.color)
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(roleBadge.color.opacity(0.1), in: Capsule())
+                    TagLabel(text: roleBadge.label, tint: roleBadge.color)
                         .layoutPriority(1)
                 }
                 if let last = conversation.lastMessage {
@@ -342,11 +338,7 @@ private struct ConversationRow: View {
                 Text(timeText).font(.caption2).foregroundStyle(.secondary)
                 HStack(spacing: 4) {
                     if conversation.hasActiveOffer {
-                        Text("Offer")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.orange, in: Capsule())
+                        TagLabel(text: "Offer", tint: .orange, style: .filled)
                     }
                     if unread > 0 {
                         Circle().fill(Color.blue).frame(width: 8, height: 8)
@@ -385,7 +377,7 @@ private struct SearchMatchRow: View {
             }
             .frame(width: 56, height: 56)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("New match for \u{201C}\(notification.savedQuery)\u{201D}")

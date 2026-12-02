@@ -247,10 +247,7 @@ struct ListingDetailView: View {
                     Text("Price TBD").font(.title.bold()).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(listing.condition.displayName)
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
+                TagLabel(text: listing.condition.displayName, style: .neutral, size: .regular)
             }
 
             Text(listing.customTitle ?? "Untitled")
@@ -274,7 +271,7 @@ struct ListingDetailView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12)
+                            RoundedRectangle(cornerRadius: Radius.card)
                                 .strokeBorder(Color.primary.opacity(0.2), lineWidth: 1)
                         )
                 }
@@ -286,7 +283,7 @@ struct ListingDetailView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12)
+                            RoundedRectangle(cornerRadius: Radius.card)
                                 .strokeBorder(Color.primary.opacity(0.2), lineWidth: 1)
                         )
                 }
@@ -484,7 +481,7 @@ private struct SuggestedListingCard: View {
             }
             .frame(width: 140, height: 140)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
 
             Text(listing.customTitle ?? "Untitled")
                 .font(.caption.weight(.medium))

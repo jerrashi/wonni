@@ -144,7 +144,7 @@ struct BulkEditSheet: View {
                             }
                         }
                         .background(Color(.systemGray6))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.large))
                         .buttonStyle(.plain)
                         
                         if priceAdjustmentMode != .none {
@@ -344,7 +344,7 @@ struct BulkEditSheet: View {
                 if isApplying {
                     ProgressView("Applying changes...")
                         .padding()
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Radius.card))
                 }
             }
         }
@@ -688,7 +688,7 @@ struct DraftBulkEditSheet: View {
                             priceButton("+ Increase", mode: .increase, color: .green)
                         }
                         .background(Color(.systemGray6))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.large))
                         .buttonStyle(.plain)
 
                         if priceAdjustmentMode != .none {

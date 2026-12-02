@@ -401,7 +401,7 @@ struct ProfileView: View {
             }
             .padding(8)
             .background(Color(.systemGray6))
-            .cornerRadius(10)
+            .cornerRadius(Radius.large)
             
             // Sort Picker
             Menu {
@@ -479,7 +479,7 @@ struct ProfileView: View {
                 .padding(.vertical, 5)
                 .background(Color.accentColor.opacity(0.12))
                 .foregroundStyle(Color.accentColor)
-                .cornerRadius(6)
+                .cornerRadius(Radius.small)
             }
             .buttonStyle(.plain)
         }
@@ -622,10 +622,10 @@ struct ProfileView: View {
                     if let path = listing.coverPhotoPath {
                         StorageImage(path: path)
                             .frame(width: 44, height: 44)
-                            .cornerRadius(6)
+                            .cornerRadius(Radius.small)
                             .clipped()
                     } else {
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: Radius.small)
                             .fill(Color(.systemGray5))
                             .frame(width: 44, height: 44)
                     }
@@ -647,7 +647,7 @@ struct ProfileView: View {
                             .padding(.vertical, 5)
                             .background(Color.accentColor.opacity(0.12))
                             .foregroundStyle(Color.accentColor)
-                            .cornerRadius(6)
+                            .cornerRadius(Radius.small)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1608,7 +1608,7 @@ struct EditListingSheet: View {
                                     }
                                 }
                                 .frame(width: 80, height: 80)
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.medium)
                                 .clipped()
                             }
                         }
@@ -1621,7 +1621,7 @@ struct EditListingSheet: View {
                             .foregroundColor(.accentColor)
                             .frame(width: 80, height: 80)
                             .background(Color(.systemGray6))
-                            .cornerRadius(8)
+                            .cornerRadius(Radius.medium)
                         }
                         .onChange(of: newPhotosItems) { _, newItems in
                             Task {
@@ -2005,15 +2005,7 @@ struct EditListingSheet: View {
         }
     }
     
-    private func platformDisplayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari"
-        case "facebook": return "Facebook Marketplace"
-        default: return platform.capitalized
-        }
-    }
+    private func platformDisplayName(_ platform: String) -> String { PlatformBrand.name(platform) }
 
     private func extractCrossPostErrorMessage(_ error: Error) -> String {
         let nsError = error as NSError
@@ -2051,7 +2043,7 @@ private struct ProfileListingRow: View {
                 }
             }
             .frame(width: 60, height: 60)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(listing.customTitle ?? "Untitled")
@@ -2256,13 +2248,8 @@ struct SettingsSheet: View {
     @FocusState private var focusedField: Field?
     
     private func platformDisplayName(_ platform: String) -> String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari (Autofill)"
-        case "facebook": return "Facebook Marketplace (Autofill)"
-        default: return platform.capitalized
-        }
+        let name = PlatformBrand.name(platform)
+        return platform == "mercari" || platform == "facebook" ? "\(name) (Autofill)" : name
     }
     
     var body: some View {
@@ -2840,27 +2827,10 @@ class WebAuthPresentationAnchor: NSObject, ASWebAuthenticationPresentationContex
 struct PlatformStatusBadge: View {
     let platform: String
     let status: String
-    
-    private var name: String {
-        switch platform {
-        case "ebay": return "eBay"
-        case "etsy": return "Etsy"
-        case "mercari": return "Mercari"
-        case "facebook": return "FB"
-        default: return platform.capitalized
-        }
-    }
-    
-    private var baseColor: Color {
-        switch platform {
-        case "ebay": return .blue
-        case "etsy": return .orange
-        case "mercari": return .purple
-        case "facebook": return .blue
-        default: return .secondary
-        }
-    }
-    
+
+    private var name: String { PlatformBrand.shortName(platform) }
+    private var baseColor: Color { PlatformBrand.color(platform) }
+
     var body: some View {
         HStack(spacing: 3) {
             if status == "posted" {
@@ -3348,17 +3318,7 @@ struct PlatformRowView: View {
         }
     }
     
-    private func platformDisplayName(_ key: String) -> String {
-        switch key {
-        case "ebay": return "eBay"
-        case "poshmark": return "Poshmark"
-        case "mercari": return "Mercari"
-        case "depop": return "Depop"
-        case "facebook": return "Facebook Marketplace"
-        case "etsy": return "Etsy"
-        default: return key.capitalized
-        }
-    }
+    private func platformDisplayName(_ key: String) -> String { PlatformBrand.name(key) }
 }
 
 // MARK: - RestockSheet
@@ -3378,7 +3338,7 @@ struct RestockSheet: View {
                         if let path = listing.coverPhotoPath {
                             StorageImage(path: path)
                                 .frame(width: 52, height: 52)
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.medium)
                                 .clipped()
                         }
                         VStack(alignment: .leading, spacing: 3) {

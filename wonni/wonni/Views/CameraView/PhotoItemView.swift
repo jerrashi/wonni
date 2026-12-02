@@ -46,7 +46,7 @@ struct DraftStackThumbnailView: View {
         let count = draft.sourceAssetIdentifiers.count
         ZStack(alignment: .bottomTrailing) {
             if count == 0 {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: Radius.large)
                     .fill(Color.gray.opacity(0.3))
                     .frame(width: 66, height: 66)
                     .overlay(
@@ -73,10 +73,10 @@ struct DraftStackThumbnailView: View {
                         }
                     }
                     .frame(width: 66, height: 66)
-                    .cornerRadius(10)
+                    .cornerRadius(Radius.large)
                     .clipped()
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: Radius.large)
                             .stroke(Color.white.opacity(0.8), lineWidth: 1.5)
                     )
                     .shadow(color: .black.opacity(0.2), radius: 3, x: 2, y: 2)

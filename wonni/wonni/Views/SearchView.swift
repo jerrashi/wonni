@@ -417,7 +417,7 @@ struct SearchView: View {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(vm.results) { listing in
                             NavigationLink(destination: ListingDetailView(listing: listing)) {
-                                FeedListingCard(listing: listing)
+                                ListingGridCard(listing: listing)
                             }
                             .buttonStyle(.plain)
                         }
@@ -445,44 +445,5 @@ struct SearchView: View {
     private func submitSearch() async {
         isFocused = false
         await vm.search(query: searchText)
-    }
-}
-
-// MARK: - Feed Listing Card (search results)
-
-private struct FeedListingCard: View {
-    let listing: UserListing
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let path = listing.coverPhotoPath {
-                        StorageImage(path: path).scaledToFill()
-                    } else {
-                        Rectangle().fill(Color.secondary.opacity(0.12))
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            if let price = listing.price {
-                Text(String(format: "$%.0f", price))
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
-            }
-
-            Text(listing.customTitle ?? "Untitled")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-
-            Text(listing.condition.displayName)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Color.secondary.opacity(0.1), in: Capsule())
-        }
     }
 }

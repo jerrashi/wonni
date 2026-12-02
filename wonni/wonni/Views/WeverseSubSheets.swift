@@ -50,7 +50,7 @@ struct WeverseTypeConfirmSheet: View {
                                 Color(.systemGray5)
                             }
                             .frame(width: 36, height: 36)
-                            .cornerRadius(6)
+                            .cornerRadius(Radius.small)
 
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(item.title)
