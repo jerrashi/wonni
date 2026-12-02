@@ -1089,7 +1089,7 @@ struct EditListingSheet: View {
     /// Post to (Views/PostToSection.swift): sizes off products/{id}, platforms taken off
     /// with the trash can this session, and the platform waiting on the remove confirm.
     @State private var sizes: [PostToSizeRow] = []
-    @State private var variationPhotos: VariationPhotos?
+    @State private var variationsEditor: VariationsEditor?
     @State private var perSizeQuantity = false
     @State private var removedHere: Set<String> = []
     @State private var removeTarget: String?
@@ -1194,7 +1194,18 @@ struct EditListingSheet: View {
             }
             .sheet(isPresented: $showVariantsEditor, onDismiss: reloadSizesInBackground, content: {
                 if let id = listing.id {
-                    VariantsEditorView(productId: id, listingPrice: price ?? listing.price)
+                    VariantsEditorView(
+                        productId: id, listingPrice: price ?? listing.price, userId: listing.userId,
+                        onPhotosAdded: { paths in editPhotos.append(contentsOf: paths.map { .existing(path: $0) }) },
+                        onPhotosDeleted: { urls in
+                            // photoPaths mix bare Storage keys and URLs.
+                            let gone = Set(urls)
+                            editPhotos.removeAll { item in
+                                guard case .existing(let path) = item else { return false }
+                                return gone.contains(path) || gone.contains(StorageService.shared.publicURL(forPath: path))
+                            }
+                        }
+                    )
                 }
             })
             .sheet(isPresented: $showConnectMore, onDismiss: reloadIntegrationsInBackground, content: {
@@ -1476,7 +1487,7 @@ struct EditListingSheet: View {
         guard let id = listing.id,
               let product = try? await ProductRepository.shared.fetchProduct(productId: id) else { return }
         sizes = PostToPlan.sizeRows(product: product)
-        variationPhotos = VariationPhotos(product: product)
+        variationsEditor = VariationsEditor(product: product)
         perSizeQuantity = product["quantityVariesByVariant"] as? Bool == true
     }
 
@@ -1529,24 +1540,37 @@ struct EditListingSheet: View {
     }
 
     @ViewBuilder private var sizesSection: some View {
-        if !sizes.isEmpty, let id = listing.id, let photos = variationPhotos {
+        if !sizes.isEmpty, listing.id != nil, let editor = variationsEditor {
             Section {
-                // Variation rows: photos + "+"; sub-variation rows: own photos + pencil.
-                VariationPhotoRows(productId: id, userId: listing.userId, photos: photos,
-                                   fallbackPrice: price ?? listing.price,
-                                   onChanged: { await reloadSizes() },
-                                   onPhotosAdded: { paths in
-                                       editPhotos.append(contentsOf: paths.map { .existing(path: $0) })
-                                   })
+                // A summary; names, prices, stock and photos are edited in Manage variations.
+                ForEach(editor.rows()) { row in
+                    HStack(spacing: 10) {
+                        if let photo = row.photos.first ?? row.subs.lazy.compactMap(\.photos.first).first {
+                            PhotoThumb(url: photo.url, size: 32)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.value)
+                            if !row.subs.isEmpty {
+                                Text(row.subs.map(\.name).joined(separator: ", "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if editor.priceVaries, let shown = row.price ?? editor.listingPrice {
+                            Text(shown, format: .currency(code: "USD"))
+                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                }
                 if perSizeQuantity {
                     Text("Quantity varies by size").foregroundStyle(.secondary)
                 } else {
                     Stepper("Quantity: \(quantity)", value: $quantity, in: 1...999)
                 }
-                Button("Edit sizes…") { showVariantsEditor = true }
+                Button("Manage variations…") { showVariantsEditor = true }
                     .accessibilityIdentifier("editListingEditSizes")
             } header: {
-                Text([photos.primary, photos.secondary].compactMap { $0 }.joined(separator: " · "))
+                Text([editor.primary, editor.secondary].compactMap { $0 }.joined(separator: " · "))
                     .textCase(nil)
             }
         }

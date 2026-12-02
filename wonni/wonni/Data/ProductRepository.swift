@@ -241,15 +241,60 @@ class ProductRepository: ObservableObject {
         quantityVariesByVariant: Bool
     ) async throws {
         let encoder = Firestore.Encoder()
+        // Each variant is merged onto the stored one with the same id: only the contract
+        // fields are replaced, so per-variant fields the contract doesn't know (ebayOfferId,
+        // ebayVariantSku, etsyGroupKey, tiktokSkuId, …) survive a structural edit. Before
+        // 2026-12-02 the typed array replaced every variant and dropped them.
+        let ref = db.collection(productsCollection).document(productId)
+        let stored = (try? await ref.getDocument().data()?["variants"] as? [[String: Any]]) ?? []
+        var byId: [String: [String: Any]] = [:]
+        for raw in stored { if let id = raw["id"] as? String, byId[id] == nil { byId[id] = raw } }
+        let merged = try variants.map { variant in
+            Self.mergingVariant(stored: byId[variant.id], encoded: try encoder.encode(variant))
+        }
         let data: [String: Any] = [
             "options": try options.map { try encoder.encode($0) },
-            "variants": try variants.map { try encoder.encode($0) },
+            "variants": merged,
             "hasVariants": hasVariants,
             "quantityVariesByVariant": quantityVariesByVariant,
             "updatedAt": Timestamp(date: Date()),
         ]
-        try await db.collection(productsCollection).document(productId)
-            .setData(data, merge: true)
+        try await ref.setData(data, merge: true)
+    }
+
+    /// `stored` with the contract fields from `encoded` (a `Variant` through
+    /// Firestore.Encoder, which leaves nil optionals out — so a cleared price is removed).
+    /// Per-platform maps merge. A variant with nothing stored is `encoded` as is. Pure.
+    static func mergingVariant(stored: [String: Any]?, encoded: [String: Any]) -> [String: Any] {
+        guard var out = stored else { return encoded }
+        for key in variantContractKeys {
+            guard let value = encoded[key] else { out.removeValue(forKey: key); continue }
+            if key == "crossPostStatus" || key == "crossPostListingIds", let map = value as? [String: Any] {
+                out[key] = (out[key] as? [String: Any] ?? [:]).merging(map) { _, fresh in fresh }
+            } else {
+                out[key] = value
+            }
+        }
+        return out
+    }
+
+    /// Manage variations › select photos › Delete: takes them off the listing on both docs
+    /// (product photo fields + the listing's `photoPaths`). Returns the urls removed.
+    func deleteVariationPhotos(productId: String, ids: Set<String>) async throws -> [String] {
+        var removed: [String] = []
+        try await updateProductFields(productId: productId) { product in
+            let result = VariationsEditor(product: product).deletingPhotos(ids: ids)
+            removed = result.urls
+            return result.patch
+        }
+        guard !removed.isEmpty else { return [] }
+        // `listing.photoPaths` mixes bare Storage keys and URLs: remove both forms.
+        let paths = removed.compactMap { StorageService.shared.path(fromPublicURL: $0) }
+        try? await db.collection("listings").document(productId).updateData([
+            "photoPaths": FieldValue.arrayRemove(removed + paths),
+            "updatedAt": Timestamp(date: Date())
+        ])
+        return removed
     }
 
     /// Read-modify-write helper for touching ONE variant: fetches the product, applies

@@ -314,14 +314,14 @@ struct VariationPhotos {
         }
     }
 
-    private static func withTags(_ raw: [String: Any], _ tags: [String: String], order: [String]) -> [String: Any] {
+    static func withTags(_ raw: [String: Any], _ tags: [String: String], order: [String]) -> [String: Any] {
         var out = raw
         let keys = order.filter { tags[$0] != nil } + tags.keys.filter { !order.contains($0) }.sorted()
         out["variantTags"] = keys.map { ["optionName": $0, "value": tags[$0] ?? ""] }
         return out
     }
 
-    private static func photo(_ raw: [String: Any]) -> VariationPhoto {
+    static func photo(_ raw: [String: Any]) -> VariationPhoto {
         let url = raw["url"] as? String ?? ""
         let id = (raw["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url
         var tags: [String: String] = [:]
@@ -331,30 +331,30 @@ struct VariationPhotos {
         return VariationPhoto(id: id, url: url, tags: tags)
     }
 
-    private static func rawAssets(_ product: [String: Any]) -> [[String: Any]] {
+    static func rawAssets(_ product: [String: Any]) -> [[String: Any]] {
         ((product["imageAssets"] as? [Any]) ?? []).compactMap { $0 as? [String: Any] }
     }
 
-    private static func rawOptions(_ product: [String: Any]) -> [[String: Any]] {
+    static func rawOptions(_ product: [String: Any]) -> [[String: Any]] {
         ((product["options"] as? [Any]) ?? []).compactMap { $0 as? [String: Any] }
     }
 
-    private static func options(_ product: [String: Any]) -> [(name: String, values: [String])] {
+    static func options(_ product: [String: Any]) -> [(name: String, values: [String])] {
         rawOptions(product).compactMap { raw in
             guard let name = raw["name"] as? String, !name.isEmpty else { return nil }
             return (name, (raw["values"] as? [String]) ?? [])
         }
     }
 
-    private static func variants(_ product: [String: Any]) -> [[String: Any]] {
+    static func variants(_ product: [String: Any]) -> [[String: Any]] {
         ((product["variants"] as? [Any]) ?? []).compactMap { $0 as? [String: Any] }
     }
 
-    private static func optionValues(_ variant: [String: Any]) -> [String: String] {
+    static func optionValues(_ variant: [String: Any]) -> [String: String] {
         (variant["optionValues"] as? [String: String]) ?? [:]
     }
 
-    private static func price(_ variant: [String: Any]) -> Double? {
+    static func price(_ variant: [String: Any]) -> Double? {
         let value: Double? = switch variant["price"] {
         case let num as Double: num
         case let num as Int: Double(num)

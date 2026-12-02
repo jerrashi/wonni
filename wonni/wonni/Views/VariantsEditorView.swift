@@ -30,14 +30,22 @@ struct VariantsEditorView: View {
     /// a variant price that's just following the shared price isn't worth a
     /// destructive-delete confirm.
     let listingPrice: Double?
+    /// Who uploads variation photos (Edit Listing passes the listing's owner).
+    var userId: String?
+    /// Storage paths added / urls deleted from the listing's photos here, so Edit
+    /// Listing's own photo list keeps in step when it saves.
+    var onPhotosAdded: ([String]) -> Void = { _ in }
+    var onPhotosDeleted: ([String]) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
+    /// Bumped after a structural edit so the list reloads from the doc.
+    @State private var reloadToken = 0
+    @State private var mercariBatchItems: [VariantMercariPostQueue.Item] = []
 
     @State private var options: [Option] = []
     @State private var variants: [Variant] = []
     @State private var hasVariants: Bool = false
     @State private var quantityVariesByVariant: Bool = false
-    @State private var masterQuantity: Int = 0
     @State private var imageAssets: [ProductImageAsset] = []
     /// Phase 3: per-variant Mercari title overrides for this editing session
     /// only — see `VariantLogic`'s "Mercari per-variant listing resolution"
@@ -158,7 +166,7 @@ struct VariantsEditorView: View {
                 Text(saveError ?? "")
             }
             .sheet(isPresented: $showMercariBatchPost) {
-                VariantMercariBatchPostView(items: buildMercariBatchItems())
+                VariantMercariBatchPostView(items: mercariBatchItems)
             }
             .task { await load() }
         }
@@ -171,11 +179,17 @@ struct VariantsEditorView: View {
     /// here reads back from Firestore, so whatever's on screen is what posts.
     /// Mirrors `CrossPostWebView.startVariantRelist`'s job construction for
     /// the single-variant relist flow, just for every active variant at once.
-    private func buildMercariBatchItems() -> [VariantMercariPostQueue.Item] {
+    private func buildMercariBatchItems(product: [String: Any]) -> [VariantMercariPostQueue.Item] {
+        // Photos in the product's Mercari photo order, price = own → variation's → listing.
+        let editor = VariationsEditor(product: product)
+        let rawById = Dictionary(VariationPhotos.variants(product).compactMap { raw in
+            (raw["id"] as? String).map { ($0, raw) }
+        }, uniquingKeysWith: { first, _ in first })
         let photoPaths: [String: [String]] = Dictionary(
             uniqueKeysWithValues: activeVariants.map { v in
-                let urls = VariantLogic.resolvedMercariPhotoURLs(variant: v, imageAssets: imageAssets)
-                return (v.id, urls.compactMap { StorageService.shared.path(fromPublicURL: $0) })
+                let urls = editor.mercariPhotos(values: v.optionValues).map(\.url)
+                let fallback = VariantLogic.resolvedMercariPhotoURLs(variant: v, imageAssets: imageAssets)
+                return (v.id, (urls.isEmpty ? fallback : urls).compactMap { StorageService.shared.path(fromPublicURL: $0) })
             }
         )
         return activeVariants.map { variant in
@@ -190,7 +204,7 @@ struct VariantsEditorView: View {
                 platform: "mercari",
                 title: title,
                 description: productDescription,
-                price: variant.price ?? listingPrice ?? 0,
+                price: rawById[variant.id].flatMap { editor.price(of: $0) } ?? variant.price ?? listingPrice ?? 0,
                 photoFirebasePaths: photoPaths[variant.id] ?? [],
                 buyerPaysShipping: productBuyerPaysShipping,
                 condition: productCondition,
@@ -229,36 +243,47 @@ struct VariantsEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// Manage variations v12.5 (ManageVariationsView.swift): switches, each variation's
+    /// name / price / quantity / photos, the Mercari photo order. The grid button in the
+    /// toolbar still adds or renames whole options.
     private var editorBody: some View {
-        VStack(spacing: 0) {
-            Toggle("Quantity varies by variant", isOn: $quantityVariesByVariant)
-                .padding()
-                .onChange(of: quantityVariesByVariant) { _, newValue in
-                    Task { await persistQuantityMode(newValue) }
+        ManageVariationsList(
+            productId: productId,
+            userId: userId,
+            reloadToken: reloadToken,
+            onPhotosAdded: onPhotosAdded,
+            onPhotosDeleted: onPhotosDeleted,
+            footer: AnyView(Section {
+                Button {
+                    Task { await openMercariBatchPost() }
+                } label: {
+                    Label("Post All Variants to Mercari", systemImage: "arrow.up.circle.fill")
                 }
-            Divider()
-            VariantsTableView(
-                options: options,
-                variants: $variants,
-                quantityVariesByVariant: quantityVariesByVariant,
-                masterQuantity: $masterQuantity,
-                listingPrice: listingPrice,
-                imageAssets: $imageAssets,
-                mercariTitleOverrides: $mercariTitleOverrides,
-                mercariBaseTitle: productTitle,
-                onCommitVariants: { await persistVariants() },
-                onCommitImageAssets: { await persistImageAssets() }
-            )
-            Divider()
-            Button {
-                showMercariBatchPost = true
-            } label: {
-                Label("Post All Variants to Mercari", systemImage: "arrow.up.circle.fill")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .padding()
-            .disabled(activeVariants.isEmpty)
+                .disabled(activeVariants.isEmpty)
+            })
+        )
+    }
+
+    private func openMercariBatchPost() async {
+        await refreshFromDoc()
+        guard let product = try? await ProductRepository.shared.fetchProduct(productId: productId) else {
+            saveError = "Could not load this product. Check your connection and try again."
+            return
+        }
+        mercariBatchItems = buildMercariBatchItems(product: product)
+        showMercariBatchPost = true
+    }
+
+    /// The list writes prices, stock and photos straight to the doc; re-read the typed
+    /// copy before a structural edit so it never writes stale numbers back.
+    private func refreshFromDoc() async {
+        // `try?` flattens the optional: nil = missing doc or a failed read.
+        guard let doc = try? await ProductRepository.shared.fetchProductVariants(productId: productId) else { return }
+        options = VariantLogic.options(from: doc)
+        variants = VariantLogic.variants(from: doc)
+        quantityVariesByVariant = doc.quantityVariesByVariant ?? false
+        if let assets = try? await ProductRepository.shared.fetchProductImageAssets(productId: productId) {
+            imageAssets = assets
         }
     }
 
@@ -281,7 +306,6 @@ struct VariantsEditorView: View {
             variants = VariantLogic.variants(from: doc)
             hasVariants = doc?.hasVariants ?? !options.isEmpty
             quantityVariesByVariant = doc?.quantityVariesByVariant ?? false
-            masterQuantity = (raw?["quantity"] as? Int) ?? variants.first?.quantity ?? 0
             productTitle = (raw?["title"] as? String) ?? ""
             productDescription = (raw?["description"] as? String) ?? ""
             productBuyerPaysShipping = (raw?["buyerPaysShipping"] as? Bool) ?? false
@@ -297,6 +321,7 @@ struct VariantsEditorView: View {
     /// web's `handleOptionsChange`: compute what would be removed, confirm
     /// only if it's real data, then apply + persist.
     private func handleOptionsChange(nextOptions: [Option], change: VariantStructuralChange) async -> Bool {
+        await refreshFromDoc()
         let removed = VariantLogic.rowsToBeRemoved(change: change, currentVariants: variants)
         let populatedCount = removed.filter { VariantLogic.isPopulatedVariant($0, listingPrice: listingPrice) }.count
         guard populatedCount > 0 else {
@@ -324,6 +349,7 @@ struct VariantsEditorView: View {
         variants = nextVariants
         hasVariants = !nextOptions.isEmpty
         await persistVariants()
+        reloadToken += 1
         return true
     }
 
@@ -341,23 +367,6 @@ struct VariantsEditorView: View {
         }
     }
 
-    private func persistQuantityMode(_ newValue: Bool) async {
-        // Turning shared quantity ON mirrors it onto every variant so the
-        // table's "shared quantity" figure and each row start in sync,
-        // matching web's own on-toggle behavior.
-        if !newValue {
-            variants = variants.map { $0.with(quantity: masterQuantity) }
-        }
-        await persistVariants()
-    }
-
-    private func persistImageAssets() async {
-        do {
-            try await ProductRepository.shared.syncProductImageAssets(productId: productId, imageAssets: imageAssets)
-        } catch {
-            saveError = "Could not save photo assignment. Check your connection and try again."
-        }
-    }
 }
 
 // MARK: - ManageVariationsSheet

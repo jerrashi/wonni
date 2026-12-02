@@ -40,7 +40,7 @@ enum MercariVariantSplit {
         let variants = (product["variants"] as? [[String: Any]]) ?? []
         guard variants.count >= 2 else { return nil }
         let perVariantQuantity = product["quantityVariesByVariant"] as? Bool == true
-        let photos = VariationPhotos(product: product)
+        let editor = VariationsEditor(product: product)
 
         var out: [Target] = []
         for variant in variants {
@@ -52,9 +52,10 @@ enum MercariVariantSplit {
             let values = (variant["optionValues"] as? [String: String]) ?? [:]
             let suffix = values.sorted { $0.key < $1.key }.map(\.value).joined(separator: " ")
             let title = String((suffix.isEmpty ? baseTitle : "\(baseTitle) - \(suffix)").prefix(80))
-            let price = number(variant["price"]).flatMap { $0 > 0 ? $0 : nil } ?? basePrice
+            // Own price → its variation's → the listing price (same chain as the backend).
+            let price = editor.price(of: variant) ?? basePrice
             out.append(Target(variantId: id, title: title, price: price,
-                              photoPaths: photoPaths(variantId: id, values: values, photos: photos, pathFromURL: pathFromURL),
+                              photoPaths: photoPaths(values: values, editor: editor, pathFromURL: pathFromURL),
                               size: sizeValue(values)))
         }
         return out
@@ -73,13 +74,15 @@ enum MercariVariantSplit {
         return !(id ?? "").isEmpty
     }
 
-    /// This size's photo blocks in its own order (VariationPhotos: sub-variation, variation,
-    /// product by default; the edit sheet can reorder or drop blocks). nil when the product
-    /// has no tagged photos and no custom order, so the job keeps the listing's photo order.
-    private static func photoPaths(variantId: String, values: [String: String], photos: VariationPhotos,
+    /// This size's photos in the product's Mercari photo order (Manage variations › Mercari
+    /// photos: the size's and variation's own blocks plus the listing photos, some left out).
+    /// nil when nothing is tagged and no order was set, so the job keeps the listing's order.
+    private static func photoPaths(values: [String: String], editor: VariationsEditor,
                                    pathFromURL: (String) -> String?) -> [String]? {
-        guard photos.photos.contains(where: { !$0.tags.isEmpty }) || !photos.order.isEmpty else { return nil }
-        let paths = photos.listingPhotos(variantId: variantId, values: values).compactMap { pathFromURL($0.url) }
+        let custom = editor.product[VariationsEditor.mercariOrderField] != nil
+            || !editor.mercariExcluded.isEmpty
+        guard editor.photos.photos.contains(where: { !$0.tags.isEmpty }) || custom else { return nil }
+        let paths = editor.mercariPhotos(values: values).compactMap { pathFromURL($0.url) }
         return paths.isEmpty ? nil : paths
     }
 

@@ -150,13 +150,27 @@ final class VariationPhotosTests: XCTestCase {
         XCTAssertEqual(model.blocks(variantId: "hm"), VariationPhotos.defaultOrder)
     }
 
-    func testMercariSplitUsesEachSizesOwnOrder() {
-        let targets = MercariVariantSplit.targets(product: product(order: ["hm": ["var"]]), baseTitle: "Tee",
-                                                  basePrice: 20, pathFromURL: { $0 })
+    /// v12.5: one Mercari photo order for the whole product (Manage variations › Mercari
+    /// photos); the old per-size `variantPhotoOrder` is no longer read.
+    func testMercariSplitUsesTheProductsMercariOrder() {
+        var doc = product(order: ["hm": ["var"]])
+        doc[VariationsEditor.mercariOrderField] = ["p2", "var", "sub"]
+        doc[VariationsEditor.mercariExcludedField] = ["p1"]
+        let targets = MercariVariantSplit.targets(product: doc, baseTitle: "Tee", basePrice: 20, pathFromURL: { $0 })
         let byId = Dictionary(uniqueKeysWithValues: (targets ?? []).map { ($0.variantId, $0.photoPaths ?? []) })
-        XCTAssertEqual(byId["hs"], ["bs", "b1", "p1", "p2"])
-        XCTAssertEqual(byId["hm"], ["b1"])
-        XCTAssertEqual(byId["ms"], ["a1", "p1", "p2"])
+        XCTAssertEqual(byId["hs"], ["p2", "b1", "bs"])
+        XCTAssertEqual(byId["hm"], ["p2", "b1"])
+        XCTAssertEqual(byId["ms"], ["p2", "a1"])
+    }
+
+    func testMercariSplitPriceFollowsTheVariation() {
+        var doc = product()
+        doc["variationPrices"] = ["Minji": 25.0]
+        let targets = MercariVariantSplit.targets(product: doc, baseTitle: "Tee", basePrice: 20, pathFromURL: { $0 })
+        let byId = Dictionary(uniqueKeysWithValues: (targets ?? []).map { ($0.variantId, $0.price) })
+        XCTAssertEqual(byId["ms"], 25)
+        XCTAssertEqual(byId["hs"], 30, "own price wins")
+        XCTAssertEqual(byId["hm"], 20, "no variation price: the listing price")
     }
 
     func testSettingVariationPhotosMovesAndReleasesAndKeepsOtherFields() {
