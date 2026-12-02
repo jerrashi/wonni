@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { callFunction } from "../firebase";
 import DraftPhotoChooserModal from "./DraftPhotoChooserModal";
+import Modal from "./ui/Modal";
 
 // Text and product links → draft products (2026-10-15; mock approved the same
 // day). The web twin of the iOS "Drafts from a List" flow, on the same
@@ -169,17 +170,16 @@ export default function TextToListingsModal({ text, onClose, onCreated }) {
   // ── decision modal (over the progress view) ─────────────────────────────
   if (showDecisions) {
     return (
-      <div className="modal-overlay">
-        <div className="modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+      <Modal bare width={520}>
           <div className="modal-header"><h2>Several items in one entry</h2></div>
           <div className="modal-body">
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>
+            <div className="text-footnote">
               These entries name more than one thing. List each one on its own, or sell them together as one lot?
             </div>
             {decisions.map((d, i) => (
               <div key={i} style={{ border: "1px solid var(--border)", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{d.title}</div>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                <div className="text-caption">
                   {d.memberTitles.length} items · {d.memberTitles.slice(0, 6).join(", ")}{d.memberTitles.length > 6 ? ", …" : ""}
                   {d.sourceText && d.sourceText.toLowerCase() !== d.title.toLowerCase() ? ` · “${d.sourceText.slice(0, 60)}${d.sourceText.length > 60 ? "…" : ""}”` : ""}
                 </div>
@@ -202,35 +202,32 @@ export default function TextToListingsModal({ text, onClose, onCreated }) {
             ))}
           </div>
           <div className="modal-footer" style={{ justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>Other entries are being priced meanwhile.</span>
+            <span className="text-caption">Other entries are being priced meanwhile.</span>
             <button className="btn btn-primary" onClick={answerDecisions}>Continue</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   // ── progress ─────────────────────────────────────────────────────────────
   if (phase === "working") {
     return (
-      <div className="modal-overlay">
-        <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+      <Modal bare width={480}>
           <div className="modal-header"><h2>Creating drafts</h2></div>
           <div className="modal-body">
             <div style={{ fontSize: 14 }}>{drafts.length ? `${drafts.length} listing${drafts.length === 1 ? "" : "s"} ready` : "Working…"}</div>
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>{status}</div>
+            <div className="text-footnote">{status}</div>
             {links.length > 0 && (
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>
+              <div className="text-caption">
                 {readLinks.length} of {links.length} link{links.length === 1 ? "" : "s"} read
               </div>
             )}
-            {error && <div style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
+            {error && <div className="text-footnote text-danger">{error}</div>}
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={() => { cancelled.current = true; setPhase("review"); }}>Stop and review</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -238,42 +235,39 @@ export default function TextToListingsModal({ text, onClose, onCreated }) {
   if (phase === "done") {
     const made = result?.productIds?.length ?? 0;
     return (
-      <div className="modal-overlay" onClick={onClose}>
-        <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+      <Modal bare onClose={onClose} width={480}>
           <div className="modal-header"><h2>{made === 1 ? "1 draft created" : `${made} drafts created`}</h2></div>
           <div className="modal-body">
             {result?.errors?.length > 0 && (
-              <div style={{ color: "var(--danger)", fontSize: 13 }}>
+              <div className="text-footnote text-danger">
                 {result.errors.length} could not be created: {result.errors.map((e) => `${e.title} (${e.error})`).join("; ")}
               </div>
             )}
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>They are in your drafts. Photos from the links were copied to your storage.</div>
+            <div className="text-footnote">They are in your drafts. Photos from the links were copied to your storage.</div>
           </div>
           <div className="modal-footer"><button className="btn btn-primary" onClick={onClose}>Done</button></div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   // ── review ───────────────────────────────────────────────────────────────
   return (
     <>
-      <div className="modal-overlay" onClick={phase === "creating" ? undefined : onClose}>
-        <div className="modal" style={{ maxWidth: 900 }} onClick={(e) => e.stopPropagation()}>
+      <Modal bare onClose={phase === "creating" ? undefined : onClose} width={900}>
           <div className="modal-header">
             <h2>Review {drafts.length} draft{drafts.length === 1 ? "" : "s"}</h2>
             <button className="btn btn-ghost" style={{ padding: "4px 10px" }} onClick={onClose} disabled={phase === "creating"}>×</button>
           </div>
           <div className="modal-body">
-            {error && <div style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
+            {error && <div className="text-footnote text-danger">{error}</div>}
             {failedLinks.length > 0 && (
-              <div style={{ fontSize: 12, color: "var(--warning)" }}>
+              <div className="text-caption text-warning">
                 {failedLinks.map((l, i) => (
                   <div key={i}>{shortHost(l.url)} could not be {l.status === "partial" ? "fully " : ""}read{l.error ? `: ${l.error.replace(/\.$/, "")}` : ""}. Its draft was built from the link's own words.</div>
                 ))}
               </div>
             )}
-            {!drafts.length && <div style={{ color: "var(--muted)", fontSize: 13 }}>No listings were found in that text.</div>}
+            {!drafts.length && <div className="text-footnote">No listings were found in that text.</div>}
             {drafts.length > 0 && (
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
@@ -345,13 +339,12 @@ export default function TextToListingsModal({ text, onClose, onCreated }) {
             )}
           </div>
           <div className="modal-footer" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>Unchecked rows are not created. Photos from eBay, Amazon and other links are copied to your storage.</span>
+            <span className="text-caption">Unchecked rows are not created. Photos from eBay, Amazon and other links are copied to your storage.</span>
             <button className="btn btn-primary" onClick={create} disabled={phase === "creating" || !checked.size}>
               {phase === "creating" ? "Creating…" : `Create ${checked.size} draft${checked.size === 1 ? "" : "s"}`}
             </button>
           </div>
-        </div>
-      </div>
+        </Modal>
       {chooserFor != null && (
         <DraftPhotoChooserModal
           proposal={drafts[chooserFor]}

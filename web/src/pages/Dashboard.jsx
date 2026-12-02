@@ -17,6 +17,8 @@ import { productCost, suggestedListingPrice } from "../lib/pricing";
 import { deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
 import { madeOn, isWaitingForAI, visibleProducts } from "../lib/draftOrigin";
 import { orderProducts, moveId } from "../lib/productOrder";
+import { platformName, platformShortName } from "../lib/platforms";
+import Modal from "../components/ui/Modal";
 
 // Phone / PC tag, shown only while phone drafts are mixed in (see lib/draftOrigin.js).
 function OriginTag({ product }) {
@@ -101,8 +103,7 @@ function ListModal({ product, onClose, onListed }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={onClose}>
         <div className="modal-header">
           <h2>List on TikTok Shop</h2>
           <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>✕</button>
@@ -112,11 +113,11 @@ function ListModal({ product, onClose, onListed }) {
           <div className="modal-field">
             <label>Title</label>
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} />
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>{title.length}/255</span>
+            <span className="text-caption2">{title.length}/255</span>
           </div>
 
           <div className="modal-field">
-            <label>Listing price (USD) <span style={{ color: "var(--danger)" }}>*</span></label>
+            <label>Listing price (USD) <span className="text-danger">*</span></label>
             {!priceValid && suggestedListingPrice(product) != null && (
               <div style={{ marginBottom: 4, fontSize: 11, color: "var(--accent)", display: "flex", gap: 6, alignItems: "center" }}>
                 <span title="2× source price ÷ 0.9">✨ suggested: ${suggestedListingPrice(product)}</span>
@@ -135,7 +136,7 @@ function ListModal({ product, onClose, onListed }) {
               style={!priceValid && error ? { borderColor: "var(--danger)" } : undefined}
             />
             {productCost(product) != null && (
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>
+              <span className="text-caption2">
                 Cost: ${productCost(product).toFixed(2)} · Margin: ${(parseFloat(price || 0) * 0.925 - productCost(product)).toFixed(2)}
               </span>
             )}
@@ -153,7 +154,7 @@ function ListModal({ product, onClose, onListed }) {
             {!loadingCats && catSearch && (
               <div className="category-dropdown" ref={listRef}>
                 {filtered.length === 0 ? (
-                  <div className="category-item" style={{ color: "var(--muted)" }}>No matches</div>
+                  <div className="category-item text-muted">No matches</div>
                 ) : (
                   filtered.slice(0, 60).map((c) => (
                     <div
@@ -168,13 +169,13 @@ function ListModal({ product, onClose, onListed }) {
               </div>
             )}
             {selectedCat && (
-              <span style={{ fontSize: 11, color: "var(--success)" }}>
+              <span className="text-caption2 text-success">
                 ✓ {selectedCat.name} (ID: {selectedCat.id})
               </span>
             )}
           </div>
 
-          {error && <div style={{ fontSize: 13, color: "var(--danger)" }}>{error}</div>}
+          {error && <div className="text-footnote text-danger">{error}</div>}
         </div>
 
         <div className="modal-footer">
@@ -191,8 +192,7 @@ function ListModal({ product, onClose, onListed }) {
             {listing ? "Listing…" : "List Product"}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -346,16 +346,16 @@ function PostedPlatforms({ product }) {
   const platforms = [];
 
   if (product.crossPostStatus?.wonni === "active") {
-    platforms.push({ id: "wonni", name: "Wonni", logo: "W", status: "active" });
+    platforms.push({ id: "wonni", status: "active" });
   }
   if (product.crossPostStatus?.tiktok === "active") {
-    platforms.push({ id: "tiktok", name: "TikTok Shop", logo: "TT", status: "active" });
+    platforms.push({ id: "tiktok", status: "active" });
   }
   if (product.crossPostStatus?.ebay === "active" || product.crossPostStatus?.ebay === "posted") {
-    platforms.push({ id: "ebay", name: "eBay", logo: "EB", status: "active" });
+    platforms.push({ id: "ebay", status: "active" });
   }
   if (product.crossPostStatus?.etsy === "active" || product.crossPostStatus?.etsy === "posted") {
-    platforms.push({ id: "etsy", name: "Etsy", logo: "ET", status: "active" });
+    platforms.push({ id: "etsy", status: "active" });
   }
 
   // Mercari: variant-aware logic
@@ -367,19 +367,18 @@ function PostedPlatforms({ product }) {
   if (product.hasVariants && inStockVariants.length > 0) {
     const postedCount = inStockVariants.filter((v) => v.mercariUrl).length;
     if (postedCount === inStockVariants.length) {
-      platforms.push({ id: "mercari", name: "Mercari", logo: "MR", status: "active" });
+      platforms.push({ id: "mercari", status: "active" });
     } else if (postedCount > 0) {
-      platforms.push({ id: "mercari", name: "Mercari", logo: "MR", status: "incomplete" });
+      platforms.push({ id: "mercari", status: "incomplete" });
     }
   } else if (product.crossPostStatus?.mercari === "active") {
-    platforms.push({ id: "mercari", name: "Mercari", logo: "MR", status: "active" });
+    platforms.push({ id: "mercari", status: "active" });
   }
 
   if (platforms.length === 0) return null;
 
   // Capsule per platform with a status dot (green live, orange incomplete);
   // clicking opens the live listing.
-  const short = { "TikTok Shop": "TikTok" };
   return (
     <div className="platform-badges">
       {platforms.map((p) => {
@@ -390,7 +389,7 @@ function PostedPlatforms({ product }) {
             type="button"
             key={p.id}
             className="platform-badge"
-            title={p.name + (incomplete ? " (incomplete)" : "") + (listingUrl ? " · open live listing" : "")}
+            title={platformName(p.id) + (incomplete ? " (incomplete)" : "") + (listingUrl ? " · open live listing" : "")}
             disabled={!listingUrl}
             onClick={(e) => {
               e.stopPropagation();
@@ -400,7 +399,7 @@ function PostedPlatforms({ product }) {
             }}
           >
             <span className="platform-dot" style={{ background: incomplete ? "var(--warning)" : "var(--success)" }} />
-            {short[p.name] ?? p.name}
+            {platformShortName(p.id)}
           </button>
         );
       })}
@@ -517,11 +516,11 @@ function ProductCard({ product, selected = false, onSelect = null, selectMode = 
           {/* Status badge - upper left: Sold Out wins over Draft; live shows nothing
               (the platform badges below already say where it is). */}
           {isSourceSoldOut ? (
-            <span className="product-card-badge" style={{ color: "var(--danger)" }}>Sold Out</span>
+            <span className="product-card-badge text-danger">Sold Out</span>
           ) : isWaitingForAI(product) ? (
-            <span className="product-card-badge" style={{ color: "var(--warning)" }}>Waiting for AI</span>
+            <span className="product-card-badge text-warning">Waiting for AI</span>
           ) : !isLive ? (
-            <span className="product-card-badge" style={{ color: "var(--warning)" }}>Draft</span>
+            <span className="product-card-badge text-warning">Draft</span>
           ) : null}
           {showOrigin && <span className="product-card-origin"><OriginTag product={product} /></span>}
 

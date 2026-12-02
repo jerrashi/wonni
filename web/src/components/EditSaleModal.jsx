@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { doc, updateDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { db } from "../firebase";
+import Modal from "./ui/Modal";
 
 const STATUSES = [
   { id: "pending", label: "Pending" },
@@ -67,28 +68,35 @@ export default function EditSaleModal({ sale, onClose, onSaved }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>✏️ Edit Sale</h2>
-          <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>✕</button>
-        </div>
-
-        <form onSubmit={handleSave}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: "16px 0" }}>
+    <Modal
+      title="✏️ Edit Sale"
+      onClose={onClose}
+      width={540}
+      closeButton
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" form="edit-sale-form" className="btn btn-primary" disabled={saving}>
+            {saving ? "Saving…" : "Save Changes"}
+          </button>
+        </>
+      }
+    >
+        <form id="edit-sale-form" onSubmit={handleSave}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ fontSize: 13, fontWeight: 600 }}>
               {sale.listingTitle || sale.productTitle || "Manual sale"}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                <label className="field-label">
                   Sale Date
                 </label>
                 <input className="input" type="date" value={soldDate} onChange={(e) => setSoldDate(e.target.value)} />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                <label className="field-label">
                   Net Payout ($)
                 </label>
                 <input
@@ -103,7 +111,7 @@ export default function EditSaleModal({ sale, onClose, onSaved }) {
             </div>
 
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Status</label>
+              <label className="field-label">Status</label>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {STATUSES.map((s) => (
                   <button
@@ -121,7 +129,7 @@ export default function EditSaleModal({ sale, onClose, onSaved }) {
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                <label className="field-label">
                   Tracking Number
                 </label>
                 <input
@@ -132,7 +140,7 @@ export default function EditSaleModal({ sale, onClose, onSaved }) {
                 />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Carrier</label>
+                <label className="field-label">Carrier</label>
                 <select className="input" value={carrier} onChange={(e) => setCarrier(e.target.value)}>
                   <option value="">—</option>
                   {CARRIERS.map((c) => (
@@ -143,7 +151,7 @@ export default function EditSaleModal({ sale, onClose, onSaved }) {
             </div>
 
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+              <label className="field-label">
                 Buyer Address (Optional)
               </label>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -159,17 +167,10 @@ export default function EditSaleModal({ sale, onClose, onSaved }) {
               </div>
             </div>
 
-            {error && <div style={{ fontSize: 12, color: "var(--danger)" }}>{error}</div>}
+            {error && <div className="text-caption text-danger">{error}</div>}
           </div>
 
-          <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 8, borderTop: "var(--border-thin) solid var(--border)", paddingTop: 12 }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving…" : "Save Changes"}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }

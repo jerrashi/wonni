@@ -12,6 +12,7 @@
 
 import { useMemo, useState } from "react";
 import { callFunction } from "../firebase";
+import Modal from "./ui/Modal";
 
 const money = (n) => (n == null || Number.isNaN(Number(n)) ? "—" : `$${Number(n).toFixed(2)}`);
 
@@ -197,13 +198,22 @@ export default function MercariReviewModal({ inbox, products, onClose, onInbox, 
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content" style={{ maxWidth: 620, padding: 0 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", borderBottom: "var(--border-thin) solid var(--border)" }}>
-          <h3 style={{ margin: 0 }}>{drafts.length} Mercari sale{drafts.length === 1 ? "" : "s"}</h3>
-          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-        </div>
-        <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
+    <Modal
+      title={`${drafts.length} Mercari sale${drafts.length === 1 ? "" : "s"}`}
+      onClose={onClose}
+      width={620}
+      headerActions={<button className="btn btn-ghost" onClick={onClose}>Cancel</button>}
+      bodyStyle={{ padding: 0, gap: 0 }}
+      footer={
+        <>
+          <span className="text-caption">Click a row to edit it · {selected.length} selected</span>
+          <button className="btn btn-primary" disabled={!selected.length || busy} onClick={doImport}>
+            {busy ? "Importing…" : `Import ${selected.length}`}
+          </button>
+        </>
+      }
+    >
+        <div>
           {needs.length > 0 && <Section label={`Needs info (${needs.length})`} />}
           {needs.map(row)}
           {ready.length > 0 && <Section label={`Ready (${ready.length})`} />}
@@ -213,22 +223,15 @@ export default function MercariReviewModal({ inbox, products, onClose, onInbox, 
             <div key={r.item.mercariItemId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "var(--border-thin) solid var(--border)" }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600 }}>{r.item.title || r.item.mercariItemId}</div>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Won't be imported or shown again</div>
+                <div className="text-caption">Won't be imported or shown again</div>
               </div>
               <button className="btn btn-ghost" onClick={() => discard(toDraft(r), false)}>Restore</button>
             </div>
           ))}
           {!drafts.length && <div style={{ padding: 24, textAlign: "center", color: "var(--muted)" }}>Nothing left to review.</div>}
         </div>
-        {error && <div style={{ color: "var(--danger)", padding: "8px 16px", whiteSpace: "pre-wrap", fontSize: 13 }}>{error}</div>}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "12px 16px", borderTop: "var(--border-thin) solid var(--border)" }}>
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>Click a row to edit it · {selected.length} selected</span>
-          <button className="btn btn-primary" disabled={!selected.length || busy} onClick={doImport}>
-            {busy ? "Importing…" : `Import ${selected.length}`}
-          </button>
-        </div>
-      </div>
-    </div>
+        {error && <div className="text-footnote text-danger" style={{ padding: "8px 16px", whiteSpace: "pre-wrap" }}>{error}</div>}
+    </Modal>
   );
 }
 
@@ -265,35 +268,35 @@ function SaleEditForm({ draft, products, onBack, onSave, onNeverImport }) {
   const field = { display: "grid", gap: 4, fontSize: 13 };
   const input = (bad) => ({ padding: "8px 10px", borderRadius: 8, border: `var(--border-thin) solid ${bad ? "var(--danger)" : "var(--border)"}`, background: "var(--surface-low)", color: "inherit", font: "inherit" });
   return (
-    <div className="modal-backdrop" onClick={onBack}>
-      <div className="modal-content" style={{ maxWidth: 520, padding: 0 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "14px 16px", borderBottom: "var(--border-thin) solid var(--border)" }}>
-          <button className="btn btn-ghost" onClick={onBack}>Back</button>
-          <h3 style={{ margin: 0 }}>Edit sale</h3>
-          <button className="btn btn-primary" disabled={!!miss.length} onClick={() => onSave(d)}>Done</button>
-        </div>
-        <div style={{ display: "grid", gap: 12, padding: 16 }}>
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>
+    <Modal
+      title="Edit sale"
+      onClose={onBack}
+      width={520}
+      headerLeading={<button className="btn btn-ghost" onClick={onBack}>Back</button>}
+      headerActions={<button className="btn btn-primary" disabled={!!miss.length} onClick={() => onSave(d)}>Done</button>}
+    >
+        <div style={{ display: "grid", gap: 12 }}>
+          <div className="text-caption">
             Mercari item {d.id} · <a href={`https://www.mercari.com/us/item/${d.id}/`} target="_blank" rel="noreferrer">Open on Mercari ↗</a>
           </div>
-          <label style={field}><span>Title <b style={{ color: "var(--danger)" }}>*</b></span>
+          <label style={field}><span>Title <b className="text-danger">*</b></span>
             <input style={input(!d.title.trim())} value={d.title} placeholder="What sold" onChange={(e) => set({ title: e.target.value })} />
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <label style={field}><span>Sale price <b style={{ color: "var(--danger)" }}>*</b></span>
+            <label style={field}><span>Sale price <b className="text-danger">*</b></span>
               <input style={input(!(Number(d.price) > 0))} inputMode="decimal" value={d.price ?? ""} placeholder="$0.00"
                 onChange={(e) => {
                   const price = e.target.value === "" ? null : e.target.value;
                   set(d.takeHomeEstimated ? { price, takeHome: estimateTakeHome(price) } : { price });
                 }} />
             </label>
-            <label style={field}><span>Take-home {d.takeHomeEstimated && d.takeHome != null ? <i style={{ color: "var(--muted)" }}>(estimated)</i> : null}</span>
+            <label style={field}><span>Take-home {d.takeHomeEstimated && d.takeHome != null ? <i className="text-muted">(estimated)</i> : null}</span>
               <input style={input(false)} inputMode="decimal" value={d.takeHome ?? ""} placeholder="after fees"
                 onChange={(e) => set({ takeHome: e.target.value === "" ? null : e.target.value, takeHomeEstimated: false })} />
             </label>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <label style={field}><span>Sold on <b style={{ color: "var(--danger)" }}>*</b></span>
+            <label style={field}><span>Sold on <b className="text-danger">*</b></span>
               <input type="date" style={input(!d.date)} value={d.date} onChange={(e) => set({ date: e.target.value })} />
             </label>
             <label style={field}><span>Quantity</span>
@@ -306,16 +309,15 @@ function SaleEditForm({ draft, products, onBack, onSave, onNeverImport }) {
                 {d.productId ? `${d.linkKind === "suggested" ? "Suggested: " : ""}${d.productTitle}` : "Not linked. The sale still counts in your totals, but no stock changes."}
               </span>
               {d.linkKind === "matched"
-                ? <span style={{ fontSize: 12, color: "var(--muted)" }}>Matched by Mercari id</span>
+                ? <span className="text-caption">Matched by Mercari id</span>
                 : <button className="btn btn-ghost" onClick={() => setPicking(true)}>{d.productId ? "Change" : "Link…"}</button>}
             </div>
             {d.productId && d.linkKind !== "matched" && <button className="btn btn-ghost" style={{ justifySelf: "start", fontSize: 12 }} onClick={() => set({ productId: null, productTitle: null, variantSku: null, linkKind: null })}>Unlink</button>}
           </div>
           <button className="btn btn-ghost" style={{ justifySelf: "start", color: "var(--danger)" }} onClick={onNeverImport}>Never import this sale</button>
-          {miss.length > 0 && <div style={{ color: "var(--danger)", fontSize: 13 }}>Fill in {miss.join(", ")} to import this sale.</div>}
+          {miss.length > 0 && <div className="text-footnote text-danger">Fill in {miss.join(", ")} to import this sale.</div>}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -339,13 +341,14 @@ function ProductPicker({ title, price, products, onBack, onPick }) {
   const opt = { display: "block", width: "100%", textAlign: "left", padding: "10px 16px", background: "none", border: 0, borderBottom: "var(--border-thin) solid var(--border)", color: "inherit", font: "inherit", cursor: "pointer" };
 
   return (
-    <div className="modal-backdrop" onClick={onBack}>
-      <div className="modal-content" style={{ maxWidth: 520, padding: 0 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", borderBottom: "var(--border-thin) solid var(--border)" }}>
-          <button className="btn btn-ghost" onClick={() => (chosen ? setChosen(null) : onBack())}>Back</button>
-          <h3 style={{ margin: 0 }}>{chosen ? "Which version sold?" : "Link to product"}</h3>
-          <span style={{ width: 60 }} />
-        </div>
+    <Modal
+      title={chosen ? "Which version sold?" : "Link to product"}
+      onClose={onBack}
+      width={520}
+      headerLeading={<button className="btn btn-ghost" onClick={() => (chosen ? setChosen(null) : onBack())}>Back</button>}
+      bodyStyle={{ padding: 0, gap: 0 }}
+      footer={<span className="text-caption">The Mercari id is saved on this product, so the next refresh records its sales on its own.</span>}
+    >
         <div style={{ padding: "10px 16px", borderBottom: "var(--border-thin) solid var(--border)" }}>
           <b>{title || "Untitled sale"}</b> · {money(price)}
         </div>
@@ -370,10 +373,6 @@ function ProductPicker({ title, price, products, onBack, onPick }) {
             </>
           )}
         </div>
-        <div style={{ padding: "10px 16px", fontSize: 12, color: "var(--muted)" }}>
-          The Mercari id is saved on this product, so the next refresh records its sales on its own.
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

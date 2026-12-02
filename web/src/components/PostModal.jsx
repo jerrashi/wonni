@@ -3,16 +3,11 @@ import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db, auth, callFunction } from "../firebase";
 import { needsBackgroundPost, startPostJob } from "../lib/postJobs";
 import { EbayEditingNoticeModal } from "./EbayEditingNoticeModal";
+import Modal from "./ui/Modal";
 import { resolveListingPrice, variantPrice } from "../lib/pricing";
 import { extensionError } from "../lib/extensionError";
+import { POSTABLE_PLATFORMS as PLATFORMS } from "../lib/platforms";
 
-const PLATFORMS = [
-  { id: "wonni", name: "Wonni", requiresConnected: false, locked: true },
-  { id: "ebay", name: "eBay", requiresConnected: true },
-  { id: "etsy", name: "Etsy", requiresConnected: true },
-  { id: "mercari", name: "Mercari", requiresConnected: false },
-  { id: "tiktok", name: "TikTok Shop", requiresConnected: true },
-];
 
 export function isPlatformAlreadyPosted(platformId, product) {
   if (!product) return false;
@@ -472,9 +467,9 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                         ✓ Live
                       </span>
                     )}
-                    {!isAlreadyPosted && isConnected && !p.locked && <span style={{ fontSize: 11, color: "var(--success)" }}>✓ Connected</span>}
+                    {!isAlreadyPosted && isConnected && !p.locked && <span className="text-caption2 text-success">✓ Connected</span>}
                     {!isAlreadyPosted && !isConnected && p.requiresConnected && (
-                      <span style={{ fontSize: 11, color: "var(--muted)" }}>Not connected</span>
+                      <span className="text-caption2">Not connected</span>
                     )}
                   </label>
 
@@ -546,13 +541,13 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                         </div>
                       )}
 
-                      {loadingEtsyData && <div style={{ fontSize: 12, color: "var(--muted)" }}>Loading Etsy data…</div>}
+                      {loadingEtsyData && <div className="text-caption">Loading Etsy data…</div>}
 
                       {!loadingEtsyData && (
                         <>
                           {/* Category selector */}
                           <div style={{ marginBottom: 12 }}>
-                            <label style={{ fontSize: 12, fontWeight: 500, display: "block", marginBottom: 4 }}>
+                            <label className="field-label">
                               Category
                             </label>
                             <input
@@ -593,7 +588,7 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                           {/* Shipping profile selector */}
                           {etsyShippingProfiles.length > 0 ? (
                             <div style={{ marginBottom: 12 }}>
-                              <label style={{ fontSize: 12, fontWeight: 500, display: "block", marginBottom: 4 }}>
+                              <label className="field-label">
                                 Shipping Profile
                               </label>
                               <select
@@ -619,7 +614,7 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                           {/* Return policy selector */}
                           {etsyReturnPolicies.length > 0 ? (
                             <div style={{ marginBottom: 12 }}>
-                              <label style={{ fontSize: 12, fontWeight: 500, display: "block", marginBottom: 4 }}>
+                              <label className="field-label">
                                 Return Policy
                               </label>
                               <select
@@ -650,12 +645,12 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                   {results[p.id] && (
                     <div style={{ marginTop: 8, paddingLeft: 24 }}>
                       {results[p.id].status === "success" && (
-                        <div style={{ fontSize: 11, color: "var(--success)" }}>
+                        <div className="text-caption2 text-success">
                           ✓ Posted to {p.name}
                         </div>
                       )}
                       {results[p.id].status === "error" && (
-                        <div style={{ fontSize: 11, color: "var(--danger)" }}>
+                        <div className="text-caption2 text-danger">
                           ✕ {results[p.id].message}
                         </div>
                       )}
@@ -690,8 +685,8 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <>
+    <Modal bare onClose={onClose}>
         <div className="modal-header">
           <h2>Post to Platforms</h2>
           <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>
@@ -735,9 +730,9 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                       ✓ Already Posted
                     </span>
                   )}
-                  {!isAlreadyPosted && isConnected && !p.locked && <span style={{ fontSize: 11, color: "var(--success)" }}>✓ Connected</span>}
+                  {!isAlreadyPosted && isConnected && !p.locked && <span className="text-caption2 text-success">✓ Connected</span>}
                   {!isAlreadyPosted && !isConnected && p.requiresConnected && (
-                    <span style={{ fontSize: 11, color: "var(--muted)" }}>Not connected</span>
+                    <span className="text-caption2">Not connected</span>
                   )}
                 </label>
 
@@ -768,13 +763,13 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                       </div>
                     )}
 
-                    {loadingEtsyData && <div style={{ fontSize: 12, color: "var(--muted)" }}>Loading Etsy data…</div>}
+                    {loadingEtsyData && <div className="text-caption">Loading Etsy data…</div>}
 
                     {!loadingEtsyData && (
                       <>
                         {/* Category selector */}
                         <div style={{ marginBottom: 12 }}>
-                          <label style={{ fontSize: 12, fontWeight: 500, display: "block", marginBottom: 4 }}>
+                          <label className="field-label">
                             Category
                           </label>
                           <input
@@ -815,7 +810,7 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                         {/* Shipping profile selector */}
                         {etsyShippingProfiles.length > 0 ? (
                           <div style={{ marginBottom: 12 }}>
-                            <label style={{ fontSize: 12, fontWeight: 500, display: "block", marginBottom: 4 }}>
+                            <label className="field-label">
                               Shipping Profile
                             </label>
                             <select
@@ -841,7 +836,7 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                         {/* Return policy selector */}
                         {etsyReturnPolicies.length > 0 ? (
                           <div style={{ marginBottom: 12 }}>
-                            <label style={{ fontSize: 12, fontWeight: 500, display: "block", marginBottom: 4 }}>
+                            <label className="field-label">
                               Return Policy
                             </label>
                             <select
@@ -872,12 +867,12 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
                 {results[p.id] && (
                   <div style={{ marginTop: 8, paddingLeft: 24 }}>
                     {results[p.id].status === "success" && (
-                      <div style={{ fontSize: 11, color: "var(--success)" }}>
+                      <div className="text-caption2 text-success">
                         ✓ Posted to {p.name}
                       </div>
                     )}
                     {results[p.id].status === "error" && (
-                      <div style={{ fontSize: 11, color: "var(--danger)" }}>
+                      <div className="text-caption2 text-danger">
                         ✕ {results[p.id].message}
                       </div>
                     )}
@@ -906,7 +901,7 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
               {posting ? "Posting…" : "Post"}
             </button>
         </div>
-      </div>
+    </Modal>
 
       <EbayEditingNoticeModal
         isOpen={showEbayNotice}
@@ -915,6 +910,6 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
           onClose();
         }}
       />
-    </div>
+    </>
   );
 }

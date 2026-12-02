@@ -5,6 +5,7 @@ import { db, auth, callFunction, uploadFileToStorage } from "../firebase";
 import { corsImageUrl } from "../lib/media";
 import { useGridSplit, drawGridFrames } from "./useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
+import Modal from "./ui/Modal";
 
 // Helper to convert a File object to Data URL
 function fileToDataUrl(file) {
@@ -854,16 +855,11 @@ export default function CreateDraftModal({ onClose, onCreated }) {
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal modal-lg"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: mode === "split" ? 940 : 680, width: "95vw", maxHeight: "90vh" }}
-      >
+    <Modal bare onClose={onClose} className="modal-lg" style={{ maxWidth: mode === "split" ? 940 : 680, width: "95vw", maxHeight: "90vh" }}>
         <div className="modal-header">
           <div>
             <h2>Create Draft from Photo</h2>
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+            <div className="text-caption">
               Upload photos to create a single product or split 1 photo into multiple listing drafts.
             </div>
           </div>
@@ -915,7 +911,7 @@ export default function CreateDraftModal({ onClose, onCreated }) {
             >
               <div style={{ fontSize: 28, marginBottom: 4 }}>🖼️</div>
               <div style={{ fontWeight: 600 }}>Click or Drag & Drop Photos Here</div>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>Supports PNG, JPG, WEBP</div>
+              <div className="text-caption">Supports PNG, JPG, WEBP</div>
             </label>
           </div>
 
@@ -1513,7 +1509,6 @@ export default function CreateDraftModal({ onClose, onCreated }) {
             </button>
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

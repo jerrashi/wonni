@@ -21,6 +21,7 @@ import { useGridSplit, drawGridFrames } from "../components/useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
 import VariationsPanel from "../components/VariationsPanel";
 import { variationsModel } from "../lib/variations";
+import Modal from "../components/ui/Modal";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -793,7 +794,7 @@ function IdentifyEditor({ image, productId, onSave, onCancel, saving, onBusyChan
   return (
     <div className="img-editor-body">
       {loadError ? (
-        <div className="img-editor-status" style={{ color: "var(--danger)" }}>{loadError}</div>
+        <div className="img-editor-status text-danger">{loadError}</div>
       ) : !boxes ? (
         <div className="img-editor-status">Identifying products with Gemini…</div>
       ) : boxes.length === 0 ? (
@@ -1682,8 +1683,7 @@ function ImageStrip({ images, activeIndex, onHover, onDrop, onEdit, savingMedia,
         </div>
       )}
       {limitInfoOpen && (
-        <div className="modal-overlay" onClick={() => setLimitInfoOpen(false)}>
-          <div className="modal" style={{ maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
+        <Modal bare onClose={() => setLimitInfoOpen(false)} width={360}>
             <div className="modal-header">
               <h2>Per-platform photo limits</h2>
               <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={() => setLimitInfoOpen(false)}>✕</button>
@@ -1707,8 +1707,7 @@ function ImageStrip({ images, activeIndex, onHover, onDrop, onEdit, savingMedia,
             <div className="modal-footer">
               <button className="btn btn-primary" onClick={() => setLimitInfoOpen(false)}>Done</button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
     </div>
   );
@@ -1985,8 +1984,7 @@ function ManageVariationsModal({ options, onChange, onClose, error, initialView 
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={onClose}>
         <div className="modal-header">
           <h2>{view === "edit" ? (options.some((o) => o.id === draftId) ? "Edit variation" : "Add variation") : "Manage variations"}</h2>
           <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose} disabled={saving}>✕</button>
@@ -2003,7 +2001,7 @@ function ManageVariationsModal({ options, onChange, onClose, error, initialView 
                   stops being 1), or if that lone option ever gains a
                   second value through some other path. */}
               {options.length === 0 || (options.length === 1 && options[0].values.length <= 1) ? (
-                <p className="detail-copy" style={{ fontSize: 12, color: "var(--muted)" }}>
+                <p className="detail-copy text-caption">
                   No variations yet — this is a single-SKU listing.
                 </p>
               ) : (
@@ -2011,7 +2009,7 @@ function ManageVariationsModal({ options, onChange, onClose, error, initialView 
                   <div key={opt.id} className="variation-summary-card">
                     <div>
                       <div style={{ fontWeight: 600 }}>{opt.name || "(unnamed)"}</div>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                      <div className="text-caption">
                         {opt.values.length} option{opt.values.length === 1 ? "" : "s"}
                       </div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
@@ -2111,8 +2109,7 @@ function ManageVariationsModal({ options, onChange, onClose, error, initialView 
             </button>
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -2138,8 +2135,7 @@ function SelectPhotoModal({ images, optionName, value, onClose, onSave }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={onClose}>
         <div className="modal-header">
           <h2>Photos for "{value}"</h2>
           <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>✕</button>
@@ -2184,8 +2180,7 @@ function SelectPhotoModal({ images, optionName, value, onClose, onSave }) {
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={() => onSave([...selected])}>Save</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -2468,7 +2463,7 @@ function VariantMercariTile({
         {thumbnail ? (
           <img src={thumbnail} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
-          <span style={{ color: "var(--muted)" }}>No photo</span>
+          <span className="text-muted">No photo</span>
         )}
       </button>
       <div style={{ marginTop: 6, fontWeight: 600, display: "flex", justifyContent: "space-between", alignItems: "start", gap: 4 }}>
@@ -2479,7 +2474,7 @@ function VariantMercariTile({
 
       {status === "active" ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          <a href={variant.mercariUrl || "#"} target="_blank" rel="noreferrer" style={{ color: "var(--success)", fontSize: 11 }}>
+          <a href={variant.mercariUrl || "#"} target="_blank" rel="noreferrer" className="text-caption2 text-success">
             ✓ Live
           </a>
           <button className="btn btn-ghost" style={{ fontSize: 10, padding: "1px 6px" }} onClick={() => onSync(variant)}>
@@ -2500,7 +2495,7 @@ function VariantMercariTile({
           </button>
         </div>
       ) : status === "posting" || status === "updating" ? (
-        <span style={{ color: "var(--muted)" }}>{status === "posting" ? "⏳ Posting…" : "⏳ Syncing…"}</span>
+        <span className="text-muted">{status === "posting" ? "⏳ Posting…" : "⏳ Syncing…"}</span>
       ) : (
         <>
           <div style={{ display: "flex", gap: 4, flexDirection: "column" }}>
@@ -2572,7 +2567,7 @@ function VariantMercariTile({
                 </button>
               </div>
             ))}
-            {photoUrls.length === 0 && <span style={{ color: "var(--muted)" }}>No photos resolved.</span>}
+            {photoUrls.length === 0 && <span className="text-muted">No photos resolved.</span>}
           </div>
         </div>
       )}
@@ -2690,7 +2685,7 @@ function VariantsEditor({
         {hasSubVariation && primaryName && secondaryName ? (
           <span>
             <div>{optValues[primaryName] ?? "—"}</div>
-            <div style={{ fontSize: 11, color: "var(--muted)" }}>{subValue ?? "—"}</div>
+            <div className="text-caption2">{subValue ?? "—"}</div>
             <button
               className="btn btn-ghost"
               style={{ padding: "2px 6px", fontSize: 11, marginTop: 2 }}
@@ -2795,7 +2790,7 @@ function VariantsEditor({
         <button className="btn btn-ghost" style={{ padding: "4px 8px", fontSize: 12 }} onClick={() => onOpenPhotoPicker(options[0].name, key)}>
           {photoCount > 0 ? `📷 ${photoCount}` : "Select photo"}
         </button>
-        <span style={{ fontSize: 11, color: "var(--muted)" }}>
+        <span className="text-caption2">
           Edit SKUs in the {subVariationName} view
         </span>
         <input
@@ -2836,7 +2831,7 @@ function VariantsEditor({
       </div>
 
       {options.length === 0 && (
-        <p className="detail-copy" style={{ fontSize: 12, color: "var(--muted)" }}>
+        <p className="detail-copy text-caption">
           No variations yet — this is a single-SKU listing.
         </p>
       )}
@@ -2863,8 +2858,7 @@ function VariantsEditor({
       )}
 
       {pendingBulkEdit && (
-        <div className="modal-overlay">
-          <div className="modal" style={{ maxWidth: 420 }}>
+        <Modal bare width={420}>
             <div className="modal-body" style={{ fontSize: 13 }}>
               Edits to primary variation details will apply to all sub-variation listings. Edit in
               the {options[1]?.name || "sub-variation"} view instead to apply changes to a specific SKU.
@@ -2874,8 +2868,7 @@ function VariantsEditor({
               <button className="btn btn-ghost" onClick={() => confirmBulkEdit(false)}>Ignore</button>
               <button className="btn btn-primary" onClick={() => confirmBulkEdit(true)}>Never show again</button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
 
       {activeVariants.length > 0 && (
@@ -2940,7 +2933,7 @@ function VariantsEditor({
       {unmatchedVariants.length > 0 && (
         <div className="variants-unmatched">
           <h3>Unmatched — needs review</h3>
-          <p className="detail-copy" style={{ fontSize: 12, color: "var(--muted)" }}>
+          <p className="detail-copy text-caption">
             These variants no longer match a current option combination — their pricing/SKU data is
             preserved below. Merge each one into the correct variant, or discard it if it's no longer
             needed.
@@ -3028,9 +3021,9 @@ function VariantsEditor({
                       }}
                     >
                       <span style={{ fontWeight: 500 }}>{label}</span>
-                      <span style={{ fontSize: 12, color: "var(--muted)" }}>{v.sku || "—"}</span>
-                      <span style={{ fontSize: 12, color: "var(--muted)" }}>{v.price != null ? money(v.price) : "—"}</span>
-                      <span style={{ fontSize: 12, color: "var(--muted)" }}>{v.quantity ?? 0}</span>
+                      <span className="text-caption">{v.sku || "—"}</span>
+                      <span className="text-caption">{v.price != null ? money(v.price) : "—"}</span>
+                      <span className="text-caption">{v.quantity ?? 0}</span>
                       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                         <button
                           type="button"
@@ -3066,8 +3059,8 @@ function VariantsEditor({
         </div>
       )}
 
-      {error && <div style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
-      {saving && <span style={{ fontSize: 12, color: "var(--muted)" }}>Saving…</span>}
+      {error && <div className="text-footnote text-danger">{error}</div>}
+      {saving && <span className="text-caption">Saving…</span>}
     </div>
   );
 }
@@ -3246,8 +3239,7 @@ function MercariModal({
     const allVariants = variants;
     const activeVariants = variants.filter((v) => v.active);
     return (
-      <div className="modal-overlay" onClick={onClose}>
-        <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 720 }}>
+      <Modal bare onClose={onClose} width={720}>
           <div className="modal-header">
             <h2>Mercari Listings</h2>
             <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>✕</button>
@@ -3298,14 +3290,12 @@ function MercariModal({
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+    <Modal bare onClose={onClose} width={480}>
         <div className="modal-header">
           <h2>Cross-Post to Mercari</h2>
           <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>✕</button>
@@ -3323,7 +3313,7 @@ function MercariModal({
               onChange={(e) => setPrice(e.target.value)}
             />
             {productCost(product) != null && (
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>
+              <span className="text-caption2">
                 Cost: ${productCost(product).toFixed(2)} · Est Proceeds: ${(parseFloat(price || 0) * 0.9).toFixed(2)}
               </span>
             )}
@@ -3376,8 +3366,7 @@ function MercariModal({
             {posting ? "Launching…" : hasPendingMediaJobs ? "Waiting for photo save…" : "🚀 Launch Mercari Cross-Post"}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -5324,7 +5313,7 @@ function ProductDetail() {
             Mercari listing changes detected for "{Object.values(mercariPullSyncDiff.variant.optionValues).join(" / ") || mercariPullSyncDiff.variant.sku || "Variant"}"
           </div>
           {mercariPullSyncDiff.noChanges ? (
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>No changes found.</div>
+            <div className="text-caption">No changes found.</div>
           ) : (
             <>
               {mercariPullSyncDiff.diff.titleChanged && (
@@ -5378,7 +5367,7 @@ function ProductDetail() {
             <span>📦 eBay Listing Changes Detected</span>
           </div>
           {ebayPullSyncDiff.diff.length === 0 ? (
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>No differences found. Live eBay listing matches Wonni.</div>
+            <div className="text-caption">No differences found. Live eBay listing matches Wonni.</div>
           ) : (
             <>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
@@ -5439,7 +5428,7 @@ function ProductDetail() {
             <span>🎨 Etsy Listing Changes Detected</span>
           </div>
           {etsyPullSyncDiff.diff.length === 0 ? (
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>No differences found. Live Etsy listing matches Wonni.</div>
+            <div className="text-caption">No differences found. Live Etsy listing matches Wonni.</div>
           ) : (
             <>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
@@ -6103,7 +6092,7 @@ function ProductDetail() {
                   </div>
                   {suggestedTags.filter((t) => !tags.includes(t)).length > 0 && (
                     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 10 }}>
-                      <span style={{ fontSize: 12, color: "var(--muted)" }}>Suggested</span>
+                      <span className="text-caption">Suggested</span>
                       {suggestedTags.filter((t) => !tags.includes(t)).map((tag) => (
                         <span
                           key={tag}
@@ -6123,7 +6112,7 @@ function ProductDetail() {
                 </div>
 
                 <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 12 }}>
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>Listings use these as the base catalog fields.</span>
+                  <span className="text-caption">Listings use these as the base catalog fields.</span>
                 </div>
               </div>
 
@@ -6325,7 +6314,7 @@ function ProductDetail() {
               )}
 
               <div className="modal-field" style={{ marginTop: 8, marginBottom: 8, maxWidth: 200 }}>
-                <label>Listing price <span style={{ color: "var(--danger)" }}>*</span></label>
+                <label>Listing price <span className="text-danger">*</span></label>
                 {aiSuggestedPrice === null && !listingPriceValid && suggestedListingPrice(product) !== null && (
                   <div style={{
                     marginBottom: 6, display: "flex", alignItems: "center", gap: 6,
@@ -6391,7 +6380,7 @@ function ProductDetail() {
               </div>
 
               <div style={{ marginBottom: 8 }}>
-                <label style={{ fontSize: 11, color: "var(--muted)" }}>Paid (cost) - optional</label>
+                <label className="text-caption2">Paid (cost) - optional</label>
                 <DollarInput
                   style={{ maxWidth: 120, marginTop: 2 }}
                   value={sourcePriceInput}
@@ -6440,7 +6429,7 @@ function ProductDetail() {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 12 }}>
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                  <span className="text-caption2">
                     Used for Mercari prepaid labels & weight calculations.
                   </span>
                 </div>
@@ -6719,8 +6708,7 @@ function ProductDetail() {
 
       {/* Legacy Mercari Link Modal */}
       {showLegacyMercariLinkModal && (
-        <div className="modal-overlay" onClick={() => setShowLegacyMercariLinkModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <Modal bare onClose={() => setShowLegacyMercariLinkModal(false)}>
             <div className="modal-header">
               <h2>Link Mercari Listing</h2>
               <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={() => setShowLegacyMercariLinkModal(false)}>✕</button>
@@ -6765,8 +6753,7 @@ function ProductDetail() {
                 {legacyMercariLinkLoading ? "Linking…" : "Link"}
               </button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
 
       {/* Mercari Cross-Post Modal */}

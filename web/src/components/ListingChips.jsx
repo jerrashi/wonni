@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { startPostJob, visibleJob } from "../lib/postJobs";
+import { platformName } from "../lib/platforms";
 
 /** "eBay: Live · 3 listings ▾" with a menu of one link per listing. Used only
  *  when a product was split across several platform listings. */
@@ -55,15 +56,13 @@ export function SplitListingChip({ platformName, word, urls }) {
   );
 }
 
-const NAMES = { ebay: "eBay", etsy: "Etsy" };
-
 /** Progress / failure chip for a background post job. Renders nothing when
  *  there is no job to show. `onRetry` defaults to starting a new job. */
 export function PostJobChip({ job, productId }) {
   const [busy, setBusy] = useState(false);
   const shown = visibleJob(job);
   if (!shown) return null;
-  const name = NAMES[shown.platform] || shown.platform;
+  const name = platformName(shown.platform);
   const total = shown.groupsTotal;
   const done = shown.groupsDone ?? 0;
 

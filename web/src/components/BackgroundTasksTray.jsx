@@ -40,9 +40,9 @@ export default function BackgroundTasksTray() {
         <span>
           {activeCount > 0 && <span style={{ color: "var(--accent)" }}>{activeCount} processing</span>}
           {activeCount > 0 && errorCount > 0 && " · "}
-          {errorCount > 0 && <span style={{ color: "var(--danger)" }}>{errorCount} failed</span>}
+          {errorCount > 0 && <span className="text-danger">{errorCount} failed</span>}
         </span>
-        <span style={{ color: "var(--muted)" }}>{collapsed ? "▲" : "▼"}</span>
+        <span className="text-muted">{collapsed ? "▲" : "▼"}</span>
       </div>
 
       {!collapsed && (
@@ -64,11 +64,11 @@ export default function BackgroundTasksTray() {
               <Link to={`/products/${job.productId}`} style={{ color: "var(--text)" }}>
                 {LABELS[job.type]?.(job) ?? job.type}
               </Link>
-              {job.status === "processing" && <span style={{ color: "var(--muted)" }}>⏳ Working…</span>}
-              {job.status === "queued" && <span style={{ color: "var(--muted)" }}>Queued…</span>}
+              {job.status === "processing" && <span className="text-muted">⏳ Working…</span>}
+              {job.status === "queued" && <span className="text-muted">Queued…</span>}
               {job.status === "error" && (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                  <span style={{ color: "var(--danger)" }}>{job.error}</span>
+                  <span className="text-danger">{job.error}</span>
                   <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
                     <button className="btn btn-ghost" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => retry(job.id)}>
                       Retry

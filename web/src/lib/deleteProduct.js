@@ -1,5 +1,6 @@
 import { doc, deleteDoc } from "firebase/firestore";
 import { db } from "../firebase";
+import { platformName } from "./platforms.js";
 
 // Wonni is the master listing (see CLAUDE.md's eBay listing lifecycle
 // section): deleting it here means "stop selling this item everywhere," not
@@ -8,7 +9,6 @@ import { db } from "../firebase";
 // always posts to Wonni first). Shared by the single-product delete
 // (ProductDetail) and the bulk delete (Dashboard select-mode toolbar).
 const DELETE_FNS = { ebay: "ebayDeleteListing", etsy: "etsyDeleteListing", tiktok: "tiktokDeleteListing" };
-const PLATFORM_NAMES = { ebay: "eBay", etsy: "Etsy", tiktok: "TikTok Shop" };
 
 export function liveApiPlatforms(product) {
   return [
@@ -29,7 +29,7 @@ export function platformNoteFor(product) {
   const platforms = liveApiPlatforms(product);
   const onMercari = isLiveOnMercari(product);
   if (!platforms.length && !onMercari) return "";
-  const names = [...platforms.map((p) => PLATFORM_NAMES[p]), onMercari ? "Mercari" : null].filter(Boolean);
+  const names = [...platforms.map((p) => platformName(p)), onMercari ? "Mercari" : null].filter(Boolean);
   return ` This will also remove it from ${names.join(", ")}.`;
 }
 
@@ -47,7 +47,7 @@ export async function deleteProductEverywhere(product, callFunction) {
   if (failed.length) {
     return {
       ok: false,
-      error: `Couldn't remove "${product?.title ?? productId}" from ${failed.map((p) => PLATFORM_NAMES[p]).join(", ")} — delete it there manually, then try again.`,
+      error: `Couldn't remove "${product?.title ?? productId}" from ${failed.map((p) => platformName(p)).join(", ")} — delete it there manually, then try again.`,
     };
   }
   await deleteDoc(doc(db, "products", productId));

@@ -3,17 +3,12 @@ import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db, auth, callFunction } from "../firebase";
 import { needsBackgroundPost, startPostJob } from "../lib/postJobs";
 import { EbayEditingNoticeModal } from "./EbayEditingNoticeModal";
+import Modal from "./ui/Modal";
 import { isPlatformAlreadyPosted } from "./PostModal";
 import { resolveListingPrice, variantPrice } from "../lib/pricing";
 import { extensionError } from "../lib/extensionError";
+import { POSTABLE_PLATFORMS as PLATFORMS } from "../lib/platforms";
 
-const PLATFORMS = [
-  { id: "wonni", name: "Wonni", locked: true },
-  { id: "ebay", name: "eBay", requiresConnected: true },
-  { id: "etsy", name: "Etsy", requiresConnected: true },
-  { id: "mercari", name: "Mercari", requiresConnected: false },
-  { id: "tiktok", name: "TikTok Shop", requiresConnected: true },
-];
 
 export default function BulkPostModal({ products, onClose }) {
   const [integrations, setIntegrations] = useState({});
@@ -228,8 +223,8 @@ export default function BulkPostModal({ products, onClose }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <>
+    <Modal bare onClose={onClose}>
         <div className="modal-header">
           <h2>Post {products.length} Products</h2>
           <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>
@@ -254,12 +249,12 @@ export default function BulkPostModal({ products, onClose }) {
             <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>Products:</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {products.slice(0, 5).map((p) => (
-                <div key={p.id} style={{ fontSize: 12, color: "var(--muted)" }}>
+                <div key={p.id} className="text-caption">
                   • {p.title.slice(0, 60)}{p.title.length > 60 ? "…" : ""}
                 </div>
               ))}
               {products.length > 5 && (
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                <div className="text-caption">
                   + {products.length - 5} more
                 </div>
               )}
@@ -297,9 +292,9 @@ export default function BulkPostModal({ products, onClose }) {
                       ✓ All already posted
                     </span>
                   )}
-                  {!allAlreadyPosted && isConnected && !p.locked && <span style={{ fontSize: 11, color: "var(--success)" }}>✓ Connected</span>}
+                  {!allAlreadyPosted && isConnected && !p.locked && <span className="text-caption2 text-success">✓ Connected</span>}
                   {!allAlreadyPosted && !isConnected && p.requiresConnected && (
-                    <span style={{ fontSize: 11, color: "var(--muted)" }}>Not connected</span>
+                    <span className="text-caption2">Not connected</span>
                   )}
                 </label>
               </div>
@@ -319,7 +314,7 @@ export default function BulkPostModal({ products, onClose }) {
             {posting ? "Posting…" : "Post"}
           </button>
         </div>
-      </div>
+    </Modal>
 
       <EbayEditingNoticeModal
         isOpen={showEbayNotice}
@@ -328,6 +323,6 @@ export default function BulkPostModal({ products, onClose }) {
           onClose();
         }}
       />
-    </div>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { ref, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../firebase";
 import { useAuthState } from "../hooks/useAuthState";
+import Modal from "../components/ui/Modal";
 
 const CONDITION_MAP = {
   new: "New",
@@ -326,48 +327,48 @@ export default function PublicListingDetail() {
 
       {/* Offer Modal */}
       {offerModalOpen && (
-        <div className="modal-backdrop" onClick={() => setOfferModalOpen(false)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400 }}>
-            <h3>Make an Offer</h3>
-            <p style={{ color: "var(--text-secondary)", marginBottom: 16, fontSize: 14 }}>
-              Current listing price: <strong>${price != null ? Number(price).toFixed(2) : "--"}</strong>
-            </p>
-            {offerSent ? (
-              <div className="offer-success-message">
-                ✓ Offer submitted to seller!
+        <Modal
+          title="Make an Offer"
+          onClose={() => setOfferModalOpen(false)}
+          width={400}
+          footer={offerSent ? null : (
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setOfferModalOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" form="offer-form" className="btn btn-primary">
+                Send Offer
+              </button>
+            </>
+          )}
+        >
+          <p style={{ color: "var(--text-secondary)", fontSize: 14 }}>
+            Current listing price: <strong>${price != null ? Number(price).toFixed(2) : "--"}</strong>
+          </p>
+          {offerSent ? (
+            <div className="offer-success-message">
+              ✓ Offer submitted to seller!
+            </div>
+          ) : (
+            <form id="offer-form" onSubmit={handleSendOffer}>
+              <div className="modal-field">
+                <label htmlFor="offer-amount">Your Offer Amount ($ USD)</label>
+                <input
+                  id="offer-amount"
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  className="input"
+                  placeholder="e.g. 25.00"
+                  value={offerAmount}
+                  onChange={(e) => setOfferAmount(e.target.value)}
+                  required
+                  autoFocus
+                />
               </div>
-            ) : (
-              <form onSubmit={handleSendOffer}>
-                <div className="form-group" style={{ marginBottom: 16 }}>
-                  <label className="form-label">Your Offer Amount ($ USD)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    className="form-input"
-                    placeholder="e.g. 25.00"
-                    value={offerAmount}
-                    onChange={(e) => setOfferAmount(e.target.value)}
-                    required
-                    autoFocus
-                  />
-                </div>
-                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => setOfferModalOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    Send Offer
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
+            </form>
+          )}
+        </Modal>
       )}
     </div>
   );

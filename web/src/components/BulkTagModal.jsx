@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { doc, updateDoc, arrayUnion, arrayRemove, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
+import Modal from "./ui/Modal";
 
 export default function BulkTagModal({ products, allUserTags = [], onClose, onUpdated }) {
   const [tagInput, setTagInput] = useState("");
@@ -90,12 +91,11 @@ export default function BulkTagModal({ products, allUserTags = [], onClose, onUp
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={onClose} width={520}>
         <div className="modal-header">
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>🏷️ Bulk Tag Products</h2>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            <span className="text-caption">
               Applying to {products.length} selected product{products.length === 1 ? "" : "s"}
             </span>
           </div>
@@ -296,7 +296,6 @@ export default function BulkTagModal({ products, allUserTags = [], onClose, onUp
             {updating ? "Updating Tags…" : "Apply Tag Changes"}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

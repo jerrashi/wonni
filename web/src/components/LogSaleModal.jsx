@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { auth, callFunction } from "../firebase";
+import Modal from "./ui/Modal";
+import { platformInfo, platformName } from "../lib/platforms";
 
-const PLATFORMS = [
-  { id: "mercari", label: "Mercari", icon: "🔴" },
-  { id: "ebay", label: "eBay", icon: "🔵" },
-  { id: "etsy", label: "Etsy", icon: "🟠" },
-  { id: "wonni", label: "Wonni", icon: "🟣" },
-  { id: "manual", label: "In Person / Other", icon: "⚪" },
-];
+const PLATFORMS = ["mercari", "ebay", "etsy", "wonni", "manual"].map((id) => ({
+  id,
+  label: id === "manual" ? "In Person / Other" : platformName(id),
+  icon: platformInfo(id).icon,
+}));
 
 export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
   const [platform, setPlatform] = useState("mercari");
@@ -139,15 +139,24 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>💰 Log Sale</h2>
-          <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose}>✕</button>
-        </div>
-
-        <form onSubmit={handleSubmit}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: "16px 0" }}>
+    <Modal
+      title="💰 Log Sale"
+      onClose={onClose}
+      width={540}
+      closeButton
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="log-sale-form" className="btn btn-primary" disabled={saving || !salePrice}>
+            {saving ? "Saving…" : "Save Sale"}
+          </button>
+        </>
+      }
+    >
+        <form id="log-sale-form" onSubmit={handleSubmit}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {/* Platform Selector */}
             <div>
               <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6 }}>
@@ -170,7 +179,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
 
             {/* Mercari / External Listing URL */}
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+              <label className="field-label">
                 {platform === "mercari" ? "Mercari Item URL (Auto-Match Product)" : "Listing or Receipt URL (Optional)"}
               </label>
               <input
@@ -187,7 +196,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
 
             {/* Associated Product Selection */}
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+              <label className="field-label">
                 Associated Product
               </label>
               <input
@@ -256,7 +265,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
             {/* Variant Selector if product has variations */}
             {variants.length > 0 && (
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                <label className="field-label">
                   Variant / Size Sold
                 </label>
                 <select
@@ -278,7 +287,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
             {/* Sale Price & Quantity */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                <label className="field-label">
                   Sale Price ($) *
                 </label>
                 <input
@@ -293,7 +302,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
                 />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                <label className="field-label">
                   Quantity Sold
                 </label>
                 <input
@@ -311,7 +320,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
             {(platform === "ebay" || platform === "etsy") && (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
-                  <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                  <label className="field-label">
                     {platform === "ebay" ? "eBay Order ID" : "Etsy Receipt ID"} (Optional)
                   </label>
                   <input
@@ -323,7 +332,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                  <label className="field-label">
                     Net Payout ($)
                   </label>
                   <div style={{ display: "flex", gap: 6 }}>
@@ -351,7 +360,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
 
             {/* Date Sold */}
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+              <label className="field-label">
                 Sale Date
               </label>
               <input
@@ -376,7 +385,7 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
 
             {/* Notes */}
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
+              <label className="field-label">
                 Notes (Optional)
               </label>
               <input
@@ -388,19 +397,10 @@ export default function LogSaleModal({ products = [], onClose, onSaleLogged }) {
               />
             </div>
 
-            {error && <div style={{ fontSize: 12, color: "var(--danger)" }}>{error}</div>}
+            {error && <div className="text-caption text-danger">{error}</div>}
           </div>
 
-          <div className="modal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 8, borderTop: "var(--border-thin) solid var(--border)", paddingTop: 12 }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={saving || !salePrice}>
-              {saving ? "Saving…" : "Save Sale"}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }

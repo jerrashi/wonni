@@ -1,11 +1,9 @@
+import Modal from "./ui/Modal";
 // Shown when the user tries to navigate away from a draft with unsaved
-// edits still staged in pendingEdits. Mirrors the modal-overlay/modal
-// styling convention used inline throughout ProductDetail.jsx (e.g.
-// MercariModal) — there's no shared <Modal> primitive in this codebase yet.
+// edits still staged in pendingEdits.
 export default function UnsavedChangesModal({ saving, error, onSave, onDiscard, onCancel }) {
   return (
-    <div className="modal-overlay" onClick={onCancel}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+    <Modal bare onClose={onCancel} width={420}>
         <div className="modal-header">
           <h2>Save changes?</h2>
         </div>
@@ -20,7 +18,6 @@ export default function UnsavedChangesModal({ saving, error, onSave, onDiscard, 
             {saving ? "Saving…" : "Save"}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

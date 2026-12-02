@@ -2,6 +2,8 @@ import { useState } from "react";
 import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db, callFunction } from "../firebase";
 import { bulkEditPatch, hasAnyEdit, hasVariantPriceOverrides, adjustQuantity, quantityWarning, HANDLING_DAYS } from "../lib/bulkEdit";
+import { platformShortName } from "../lib/platforms";
+import Modal from "./ui/Modal";
 
 // Bulk Edit (2026-11-24): the web port of iOS BulkEditSheet (mock
 // https://claude.ai/artifact/BDdEGHAbyNDsxjj52FWopG, approved without the preview).
@@ -10,7 +12,6 @@ import { bulkEditPatch, hasAnyEdit, hasVariantPriceOverrides, adjustQuantity, qu
 // Quantity (Remove / Set / Add, mock https://claude.ai/artifact/8Z2t5BCtMsWaeuMw4iJS9t)
 // through adjustQuantityAndCascade: 0 = sold out, from 0 = restock, pushed everywhere.
 
-const PLATFORM = { ebay: "eBay", etsy: "Etsy", tiktok: "TikTok", mercari: "Mercari" };
 const CONDITIONS = [["new", "New"], ["likenew", "Like new"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]];
 
 export default function BulkEditModal({ products, onClose, onDone }) {
@@ -64,7 +65,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
           if (patch) {
             const res = await callFunction("pushProductEdits", { timeout: 300000 })({ productId: p.id });
             for (const pl of res.data?.updated ?? []) pushedTo[pl] = (pushedTo[pl] ?? 0) + 1;
-            for (const f of res.data?.failed ?? []) failures.push(`${p.title}: ${PLATFORM[f.platform] ?? f.platform} said "${f.error}"`);
+            for (const f of res.data?.failed ?? []) failures.push(`${p.title}: ${platformShortName(f.platform)} said "${f.error}"`);
             for (const m of res.data?.manualUpdate ?? []) manual.add(m);
           }
           if (qtyActive) {
@@ -73,7 +74,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
             });
             const outcome = res.data?.outcome;
             if (outcome && outcome !== "unchanged") qtyCounts[outcome] = (qtyCounts[outcome] ?? 0) + 1;
-            for (const [pl, err] of Object.entries(res.data?.errors ?? {})) failures.push(`${p.title}: ${PLATFORM[pl] ?? pl} said "${err}"`);
+            for (const [pl, err] of Object.entries(res.data?.errors ?? {})) failures.push(`${p.title}: ${platformShortName(pl)} said "${err}"`);
           }
         }
       } catch (err) {
@@ -88,7 +89,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
     if (qn("updated")) lines.push(`Changed the quantity of ${qn("updated")}.`);
     if (qn("sold-out")) lines.push(`Marked ${qn("sold-out")} out of stock.`);
     if (qn("restocked")) lines.push(`Restocked ${qn("restocked")}.`);
-    const pushed = Object.entries(pushedTo).map(([pl, n]) => `${PLATFORM[pl] ?? pl} for ${n}`);
+    const pushed = Object.entries(pushedTo).map(([pl, n]) => `${platformShortName(pl)} for ${n}`);
     if (pushed.length) lines.push(`Updated the live listings on ${pushed.join(", ")}.`);
     if (manual.has("mercari")) lines.push("Mercari listings don't update automatically. Edit them on Mercari or with the extension.");
     setProgress(null);
@@ -99,8 +100,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
   const handleClose = () => { if (!progress) onClose(); };
 
   return (
-    <div className="modal-overlay" onClick={handleClose}>
-      <div className="modal" style={{ maxWidth: 620 }} onClick={(ev) => ev.stopPropagation()} role="dialog" aria-labelledby="bulk-edit-title">
+    <Modal bare onClose={handleClose} width={620} role="dialog" labelledBy="bulk-edit-title">
         <div className="modal-header">
           <h2 id="bulk-edit-title">Bulk Edit ({products.length})</h2>
           <button className="btn btn-plain" onClick={handleClose} disabled={!!progress}>{result ? "Done" : "Cancel"}</button>
@@ -110,7 +110,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
           <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {result.lines.map((l) => <p key={l} style={{ margin: 0 }}>{l}</p>)}
             {result.failures.length > 0 && (
-              <div role="alert" style={{ fontSize: 13, color: "var(--danger)" }}>
+              <div role="alert" className="text-footnote text-danger">
                 <b>{result.failures.length} didn't go through:</b>
                 <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{result.failures.map((f) => <li key={f}>{f}</li>)}</ul>
               </div>
@@ -200,7 +200,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
                 )}
               </div>
               {e.quantity.mode && <div className="form-group-footer">Products that track quantity per variant get the change on every variant.</div>}
-              {qtyWarning && <div className="form-group-footer" style={{ color: "var(--warning)" }}>{qtyWarning}</div>}
+              {qtyWarning && <div className="form-group-footer text-warning">{qtyWarning}</div>}
             </section>
 
             <section>
@@ -238,18 +238,18 @@ export default function BulkEditModal({ products, onClose, onDone }) {
                 <div className="form-row">
                   <label className="form-row-label" htmlFor="be-lb">Weight</label>
                   <input id="be-lb" className="input" type="number" min="0" placeholder="0" value={e.weightLbs} onChange={set("weightLbs")} style={{ width: 70 }} />
-                  <span style={{ color: "var(--muted)" }}>lb</span>
+                  <span className="text-muted">lb</span>
                   <input className="input" type="number" min="0" max="15.9" step="0.1" placeholder="0" aria-label="Ounces" value={e.weightOz} onChange={set("weightOz")} style={{ width: 70 }} />
-                  <span style={{ color: "var(--muted)" }}>oz</span>
+                  <span className="text-muted">oz</span>
                 </div>
                 <div className="form-row">
                   <label className="form-row-label" htmlFor="be-l">L × W × H</label>
                   <input id="be-l" className="input" type="number" min="0" placeholder="L" value={e.lengthIn} onChange={set("lengthIn")} style={{ width: 60 }} />
-                  <span style={{ color: "var(--muted)" }}>×</span>
+                  <span className="text-muted">×</span>
                   <input className="input" type="number" min="0" placeholder="W" aria-label="Width" value={e.widthIn} onChange={set("widthIn")} style={{ width: 60 }} />
-                  <span style={{ color: "var(--muted)" }}>×</span>
+                  <span className="text-muted">×</span>
                   <input className="input" type="number" min="0" placeholder="H" aria-label="Height" value={e.heightIn} onChange={set("heightIn")} style={{ width: 60 }} />
-                  <span style={{ color: "var(--muted)" }}>in</span>
+                  <span className="text-muted">in</span>
                 </div>
               </div>
               <div className="form-group-footer">Leave blank to keep each product's own weight and size. Size applies only when all three are filled.</div>
@@ -283,7 +283,6 @@ export default function BulkEditModal({ products, onClose, onDone }) {
             </>
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

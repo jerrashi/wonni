@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { callFunction } from "../firebase";
+import Modal from "./ui/Modal";
 
 // "Choose photos" for a proposal in the text-to-listings review (2026-10-15):
 // the web twin of the iOS DraftPhotoChooserSheet, on the same backend search
@@ -129,8 +130,7 @@ export default function DraftPhotoChooserModal({ proposal, onClose, onImport }) 
   }
 
   return (
-    <div className="modal-overlay" onClick={importing ? undefined : onClose}>
-      <div className="modal" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={importing ? undefined : onClose} width={640}>
         <div className="modal-header">
           <div>
             <h2>Choose photos</h2>
@@ -154,16 +154,16 @@ export default function DraftPhotoChooserModal({ proposal, onClose, onImport }) 
               {searching ? "Searching…" : "Search"}
             </button>
           </div>
-          {error && <div style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
+          {error && <div className="text-footnote text-danger">{error}</div>}
           {!searching && !candidates.length && (
-            <div style={{ color: "var(--muted)", fontSize: 13 }}>No listings with photos found. Try different words.</div>
+            <div className="text-footnote">No listings with photos found. Try different words.</div>
           )}
           {strong.length > 0 && (
             <div>
               <div style={{ fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>
                 {others.length ? "Best matches" : "eBay listings"}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{strong.map(card)}</div>
+              <div className="stack">{strong.map(card)}</div>
             </div>
           )}
           {others.length > 0 && (
@@ -171,7 +171,7 @@ export default function DraftPhotoChooserModal({ proposal, onClose, onImport }) 
               <div style={{ fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>
                 {strong.length ? "Other results" : "eBay listings"}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{others.map(card)}</div>
+              <div className="stack">{others.map(card)}</div>
             </div>
           )}
         </div>
@@ -188,7 +188,6 @@ export default function DraftPhotoChooserModal({ proposal, onClose, onImport }) 
             {importing ? "Importing…" : "Import"}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import Modal from "./ui/Modal";
 export default function ApplyMercariEditsModal({
   hasDrift,
   onApplyEdits,
@@ -7,8 +8,7 @@ export default function ApplyMercariEditsModal({
   if (!hasDrift) return null;
 
   return (
-    <div className="modal-overlay" onClick={onDontChange}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={onDontChange}>
         <div className="modal-header">
           <h2>Unapplied Mercari Changes</h2>
         </div>
@@ -17,7 +17,7 @@ export default function ApplyMercariEditsModal({
           <p style={{ fontSize: 13, marginBottom: 12 }}>
             You have made changes to this product's title, description, price, or photos that haven't been synced to Mercari yet.
           </p>
-          <p style={{ fontSize: 13, color: "var(--muted)" }}>
+          <p className="text-footnote">
             Would you like to apply these changes to your live Mercari listing before leaving?
           </p>
         </div>
@@ -34,7 +34,6 @@ export default function ApplyMercariEditsModal({
             {applying ? "Applying…" : "Apply Edits"}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

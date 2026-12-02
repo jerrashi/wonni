@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { callFunction } from "../firebase";
+import Modal from "./ui/Modal";
 
 // Preview a Weverse shop/artist section, let the user pick items in a
 // tile grid, then import only the selected ones. See weverseShopPreview /
@@ -167,8 +168,7 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
   // ── Sub-screen: confirm item type for items Gemini couldn't classify ───
   if (pendingConfirm) {
     return (
-      <div className="modal-overlay">
-        <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+      <Modal bare width={480}>
           <div className="modal-header">
             <h2 style={{ margin: 0, fontSize: 18 }}>Confirm Item Type</h2>
           </div>
@@ -217,16 +217,14 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
               </button>
             </div>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   // ── Sub-screen: Weverse account has no saved shipping address ──────────
   if (missingAddress) {
     return (
-      <div className="modal-overlay">
-        <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+      <Modal bare width={420}>
           <div className="modal-header">
             <h2 style={{ margin: 0, fontSize: 18 }}>Add a Shipping Address</h2>
           </div>
@@ -259,18 +257,16 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
               </button>
             </div>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   return (
-    <div className="modal-overlay" onClick={importing ? undefined : onClose}>
-      <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
+    <Modal bare onClose={importing ? undefined : onClose} width={760}>
         <div className="modal-header">
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Import Shop Section</h2>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            <span className="text-caption">
               {loading ? "Loading preview…" : `${items.length} item${items.length === 1 ? "" : "s"} found`}
             </span>
           </div>
@@ -293,7 +289,7 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
           {!loading && items.length > 0 && (
             <>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                <span className="label-caps" style={{ color: "var(--muted)" }}>
+                <span className="label-caps text-muted">
                   Tap items to select — nothing is imported until you confirm
                 </span>
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--text-secondary)", cursor: "pointer" }}>
@@ -337,7 +333,7 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
             </>
           )}
 
-          {error && items.length === 0 && <div style={{ fontSize: 13, color: "var(--danger)" }}>{error}</div>}
+          {error && items.length === 0 && <div className="text-footnote text-danger">{error}</div>}
         </div>
 
         <div className="weverse-sticky-bar">
@@ -347,9 +343,9 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
             </div>
             {/* Errors go here, next to the button: below a long tile grid they were never seen. */}
             {error && items.length > 0 ? (
-              <div role="alert" style={{ fontSize: 12, color: "var(--danger)" }}>{error}</div>
+              <div role="alert" className="text-caption text-danger">{error}</div>
             ) : (
-              <div style={{ fontSize: 11, color: "var(--muted)" }}>
+              <div className="text-caption2">
                 {status || "Shipping estimated per item type during import"}
               </div>
             )}
@@ -365,8 +361,7 @@ export default function WeverseShopImportModal({ shopUrl, onClose, onImported })
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 

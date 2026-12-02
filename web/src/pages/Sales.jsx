@@ -8,15 +8,15 @@ import EditSaleModal from "../components/EditSaleModal";
 import MercariReviewModal, { MercariSalesBanner } from "../components/MercariReview";
 import { aggregate, trend } from "../lib/salesMetrics";
 import { BUILT_IN_SALE_STAGES, BUILT_IN_CHIP_CLASS } from "../lib/saleStages";
+import { platformInfo } from "../lib/platforms";
 
-const PLATFORM_LABELS = {
-  mercari: { label: "Mercari", color: "#e11d48", icon: "🔴" },
-  ebay: { label: "eBay", color: "#0064d2", icon: "🔵" },
-  etsy: { label: "Etsy", color: "#f97316", icon: "🟠" },
-  tiktok: { label: "TikTok", color: "#111827", icon: "⚫" },
-  wonni: { label: "Wonni", color: "#8b5cf6", icon: "🟣" },
-  manual: { label: "In Person", color: "#64748b", icon: "⚪" },
-};
+// Filter chips list the sales platforms in this order.
+const PLATFORM_LABELS = Object.fromEntries(
+  ["mercari", "ebay", "etsy", "tiktok", "wonni", "manual"].map((id) => {
+    const p = platformInfo(id);
+    return [id, { label: p.shortName, color: p.color, icon: p.icon }];
+  }),
+);
 
 const VIEW_STORAGE_KEY = "wonni.sales.view";
 
@@ -400,7 +400,7 @@ export default function Sales() {
           <div className="metric-label">
             Total Revenue
           </div>
-          <div className="metric-value" style={{ color: "var(--success)" }}>
+          <div className="metric-value text-success">
             ${totals.revenue.toFixed(2)}
           </div>
         </div>
@@ -469,9 +469,9 @@ export default function Sales() {
         <div className="card" style={{ padding: 16 }}>
           <h3 style={{ margin: "0 0 12px 0", fontSize: 14 }}>Sales by Tag</h3>
           {byTag.groups.length === 0 ? (
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>No tagged sales recorded yet.</div>
+            <div className="text-footnote">No tagged sales recorded yet.</div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div className="stack">
               {byTag.groups.map(({ key: tag, totals: t }) => (
                 <div
                   key={tag}
@@ -502,9 +502,9 @@ export default function Sales() {
         <div className="card" style={{ padding: 16 }}>
           <h3 style={{ margin: "0 0 12px 0", fontSize: 14 }}>Sales by Platform</h3>
           {byPlatform.groups.length === 0 ? (
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>No platform sales recorded yet.</div>
+            <div className="text-footnote">No platform sales recorded yet.</div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div className="stack">
               {byPlatform.groups.map(({ key: plat, totals: t }) => (
                 <div
                   key={plat}
@@ -626,7 +626,7 @@ export default function Sales() {
                   <span style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.03em", color: "var(--muted)" }}>
                     {stage.label}
                   </span>
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>{stageSales.length}</span>
+                  <span className="text-caption2">{stageSales.length}</span>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 40 }}>
                   {stageSales.map((s) => {
@@ -759,7 +759,7 @@ export default function Sales() {
                     <td style={{ padding: "12px 16px", fontSize: 12 }}>
                       {s.variantSku ? <span style={{ fontFamily: "monospace" }}>{s.variantSku}</span> : "—"}
                       {s.variantOptionValues && (
-                        <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                        <div className="text-caption2">
                           {Object.entries(s.variantOptionValues).map(([k, v]) => `${k}: ${v}`).join(", ")}
                         </div>
                       )}
@@ -813,7 +813,7 @@ export default function Sales() {
                           ))}
                         </div>
                       ) : (
-                        <span style={{ fontSize: 12, color: "var(--muted)" }}>—</span>
+                        <span className="text-caption">—</span>
                       )}
                     </td>
 
@@ -849,8 +849,8 @@ export default function Sales() {
       {deletedSales.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <button
-            className="btn btn-ghost"
-            style={{ fontSize: 12, color: "var(--muted)" }}
+            className="btn btn-ghost text-caption"
+
             onClick={() => setShowDeleted((v) => !v)}
           >
             {showDeleted ? "▾" : "▸"} Deleted ({deletedSales.length})

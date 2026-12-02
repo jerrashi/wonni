@@ -4,6 +4,7 @@
 // doc, calls build(model of that doc) and writes the returned fields.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { variationsModel, FLAGS } from "../lib/variations.js";
+import Modal from "./ui/Modal";
 
 const MERCARI_ALERT_KEY = "wonni.subVariationMercariAlertHidden";
 
@@ -193,8 +194,7 @@ export default function VariationsPanel({ product, applyPatch, uploadPhotos, pos
       {error && <div className="vp-error" role="alert">{error}</div>}
 
       {mercariAlert && (
-        <div className="modal-overlay" role="presentation">
-          <div className="modal" role="alertdialog" aria-labelledby="vp-alert-title" style={{ maxWidth: 320, textAlign: "center" }}>
+        <Modal bare role="alertdialog" labelledBy="vp-alert-title" width={320} style={{ textAlign: "center" }}>
             <div className="modal-body">
               <strong id="vp-alert-title">Mercari only</strong>
               <p style={{ margin: "6px 0 0", fontSize: 13 }}>
@@ -208,13 +208,11 @@ export default function VariationsPanel({ product, applyPatch, uploadPhotos, pos
               }}>Don&apos;t show again</button>
               <button type="button" className="btn btn-primary" onClick={() => setMercariAlert(false)}>OK</button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
 
       {confirmDelete && (
-        <div className="modal-overlay" role="presentation">
-          <div className="modal" role="alertdialog" style={{ maxWidth: 340 }}>
+        <Modal bare role="alertdialog" width={340}>
             <div className="modal-body">
               <strong>Delete {confirmDelete}?</strong>
               <p style={{ margin: "6px 0 0", fontSize: 13 }}>Its sizes, prices and quantities are deleted. Its photos stay on the listing.</p>
@@ -228,8 +226,7 @@ export default function VariationsPanel({ product, applyPatch, uploadPhotos, pos
                 await write((m) => m.deletingVariation(value));
               }}>Delete</button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
     </div>
   );

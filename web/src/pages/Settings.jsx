@@ -755,7 +755,7 @@ export default function Settings() {
         <form onSubmit={handleSaveSellingSettings}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
             <div style={{ gridColumn: "1 / -1" }}>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 Street Address
               </label>
               <input
@@ -768,7 +768,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 City
               </label>
               <input
@@ -781,7 +781,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 State / Province
               </label>
               <input
@@ -794,7 +794,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 Postal Code
               </label>
               <input
@@ -807,7 +807,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 Country
               </label>
               <input
@@ -820,7 +820,7 @@ export default function Settings() {
               />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 Default Shipping Type
               </label>
               <select
@@ -835,7 +835,7 @@ export default function Settings() {
               </select>
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+              <label className="field-label">
                 Handling Time (Days)
               </label>
               <input
@@ -888,7 +888,7 @@ export default function Settings() {
               {savingSettings ? "Saving…" : "Save Seller Settings"}
             </button>
             {settingsSavedMessage && (
-              <span style={{ fontSize: 13, color: "var(--success)" }}>{settingsSavedMessage}</span>
+              <span className="text-footnote text-success">{settingsSavedMessage}</span>
             )}
           </div>
         </form>
@@ -985,8 +985,8 @@ export default function Settings() {
           <button className="btn btn-primary" onClick={handleSaveStages} disabled={savingStages}>
             {savingStages ? "Saving…" : "Save Stages"}
           </button>
-          {stagesSavedMessage && <span style={{ fontSize: 13, color: "var(--success)" }}>{stagesSavedMessage}</span>}
-          {stagesError && <span style={{ fontSize: 13, color: "var(--danger)" }}>{stagesError}</span>}
+          {stagesSavedMessage && <span className="text-footnote text-success">{stagesSavedMessage}</span>}
+          {stagesError && <span className="text-footnote text-danger">{stagesError}</span>}
         </div>
       </div>
 
