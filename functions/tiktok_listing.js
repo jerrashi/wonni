@@ -22,8 +22,9 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const { tiktokClientFor, TT_APP_KEY, TT_APP_SECRET } = require("./tiktok_auth");
-const { listingImagesFor, toTiktokProductPayload, resolveListingPrice, variantPriceOr, sharedPoolQuantity } = require("./platform_adapters");
+const { toTiktokProductPayload, resolveListingPrice, variantPriceOr, sharedPoolQuantity } = require("./platform_adapters");
 const { platformView, isVariationPool, siblingIndexes } = require("./variation_model");
+const { photoGroups, imageVariesBy, variantPhotos, galleryPhotos } = require("./variation_photos");
 const { isSharedPool } = require("./quantity_model");
 const { fetchBytes } = require("./source_links");
 const { resolveTiktokCategory, categoryProblem } = require("./tiktok_category");
@@ -98,7 +99,7 @@ function variantSkuFor(productId, variant, index) {
 }
 
 /** One SKU per active variant (or one for a plain product). */
-function buildTiktokSkus(product, productId, { warehouseId }) {
+function buildTiktokSkus(product, productId, { warehouseId, imageUriByUrl = null }) {
   const base = resolveListingPrice(product);
   const money = (n) => ({ amount: Number(n).toFixed(2), currency: "USD" });
   if (!hasVariantSkus(product)) {
@@ -111,21 +112,28 @@ function buildTiktokSkus(product, productId, { warehouseId }) {
   }
   // Resolved prices; a menu flattened to one sales attribute ("Hoodie - M").
   const view = platformView(product);
+  // Variation photos: TikTok takes one image per value of the FIRST sales
+  // attribute (the variation, or the menu item).
+  const groups = photoGroups(product);
+  const photoFor = imageUriByUrl && imageVariesBy(product, groups)
+    ? (index) => imageUriByUrl.get(variantPhotos(product, product.variants[index], groups)[0]) || null
+    : () => null;
   const optionNames = (Array.isArray(view.options) ? view.options : []).map((o) => o?.name).filter(Boolean);
   return activeVariants(view).map(({ v, index }) => {
     const values = v.optionValues ?? {};
     const names = optionNames.length ? optionNames : Object.keys(values);
+    const uri = photoFor(index);
     return {
       seller_sku: variantSkuFor(productId, v, index),
       sales_attributes: names.filter((n) => values[n] != null && values[n] !== "")
-        .map((n) => ({ name: n, value_name: String(values[n]) })),
+        .map((n, k) => ({ name: n, value_name: String(values[n]), ...(k === 0 && uri ? { sku_img: { uri } } : {}) })),
       price: money(variantPriceOr(v, base)),
       inventory: [{ warehouse_id: warehouseId, quantity: skuQuantity(product, v) }],
     };
   });
 }
 
-function buildTiktokCreatePayload(product, productId, { categoryId, titleOverride, imageUris, warehouseId, productAttributes = [] }) {
+function buildTiktokCreatePayload(product, productId, { categoryId, titleOverride, imageUris, warehouseId, productAttributes = [], imageUriByUrl = null }) {
   const { images: _unused, price: _p, attributes: manual, ...base } = toTiktokProductPayload(product, { titleOverride, categoryId });
   // Hand-set `product.tiktokAttributes` win over the filled ones, per attribute id.
   const byId = new Map(productAttributes.map((a) => [String(a.id), a]));
@@ -135,7 +143,7 @@ function buildTiktokCreatePayload(product, productId, { categoryId, titleOverrid
     ...base,
     ...(attributes.length ? { product_attributes: attributes } : {}),
     main_images: imageUris.map((uri) => ({ uri })),
-    skus: buildTiktokSkus(product, productId, { warehouseId }),
+    skus: buildTiktokSkus(product, productId, { warehouseId, imageUriByUrl }),
     ...tiktokPackage(product),
   };
 }
@@ -231,20 +239,37 @@ async function createTiktokListingCore(db, uid, client, { productId, titleOverri
   const problem = categoryProblem(category);
   if (problem) throw new HttpsError("failed-precondition", problem);
 
+  // Main photos (9 max): listing photos, then one per variation, then the rest.
+  // Each variation's first photo is also needed as its SKU image.
   const imageUris = [];
-  for (const url of listingImagesFor(product, 9)) {
+  const imageUriByUrl = new Map();
+  const uploadOnce = async (url) => {
+    if (imageUriByUrl.has(url)) return imageUriByUrl.get(url);
     try {
       const uri = await uploadImage(client, url, fetchBytesImpl);
-      if (uri) imageUris.push(uri);
+      if (uri) imageUriByUrl.set(url, uri);
+      return uri;
     } catch (e) {
       console.warn(`[tiktokCreateListing] photo skipped for ${productId}: ${e.message}`);
+      return null;
     }
+  };
+  for (const url of galleryPhotos(product, 9)) {
+    const uri = await uploadOnce(url);
+    if (uri) imageUris.push(uri);
   }
   if (!imageUris.length) throw new HttpsError("failed-precondition", "No photos could be uploaded to TikTok.");
+  const groups = photoGroups(product);
+  if (imageVariesBy(product, groups)) {
+    for (const v of Array.isArray(product.variants) ? product.variants : []) {
+      const first = v && v.active !== false ? variantPhotos(product, v, groups)[0] : null;
+      if (first) await uploadOnce(first);
+    }
+  }
 
   const warehouseId = await shopWarehouse(db, uid, client);
   const payload = buildTiktokCreatePayload(product, productId, {
-    categoryId: category.categoryId, titleOverride, imageUris, warehouseId, productAttributes: category.attributes,
+    categoryId: category.categoryId, titleOverride, imageUris, warehouseId, productAttributes: category.attributes, imageUriByUrl,
   });
   const data = await client.request("POST", "/product/202309/products", { body: payload, what: "Posting to TikTok" });
   const patch = createResultPatch(product, productId, data, warehouseId, category.categoryId);

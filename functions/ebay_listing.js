@@ -2,6 +2,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isSharedPool } = require("./quantity_model");
 const { ebayVariationNames } = require("./variation_names");
 const { platformView, resolvedVariantPrice } = require("./variation_model");
+const { photoGroups, imageVariesBy, variantPhotos, galleryPhotos } = require("./variation_photos");
 const admin = require("firebase-admin");
 const { ebayRequest, ebayApiHost, EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_ENV, throwIfCredentialsRejected } = require("./ebay_auth");
 const {
@@ -1556,6 +1557,17 @@ async function postVariantGroup(ctx, { groupKey, activeVariants }) {
     return { variantIndex: i, sku, qty, price: variantPriceOr(v, basePrice), aspects };
   });
 
+  // Variation photos: the group shows the gallery (listing photos, one per
+  // variation, then the rest — 24 max) and switches by `aspectsImageVariesBy`;
+  // each variant's item carries its own photos (12 max). Nothing tagged = the
+  // listing's photos everywhere, as before.
+  const docVariants = Array.isArray(product.variants) ? product.variants : [];
+  const pGroups = photoGroups(product);
+  const varyBy = imageVariesBy(product, pGroups);
+  for (const pv of perVariant) {
+    pv.images = varyBy ? variantPhotos(product, docVariants[pv.variantIndex], pGroups).slice(0, 12) : [];
+  }
+
   // variesBy values = exactly the (mapped) values the variants actually use,
   // deduped — so the group's dimension list and the per-variant values align.
   const variesByValues = {};
@@ -1567,6 +1579,7 @@ async function postVariantGroup(ctx, { groupKey, activeVariants }) {
   }
 
   const sharedProduct = toEbayInventoryProduct(product, { imageLimit: 12, title });
+  if (varyBy) sharedProduct.imageUrls = galleryPhotos(product, 24, pGroups);
   const packageWeightAndSize = ebayPackageWeightAndSize(product);
   // Non-varying required aspects (Brand/Type/…) live on the group; each
   // variant item carries those + its own option values (Size/Color). Drop
@@ -1584,7 +1597,11 @@ async function postVariantGroup(ctx, { groupKey, activeVariants }) {
     perVariant.map((pv) => ({
       sku: pv.sku,
       body: {
-        product: { ...sharedProduct, aspects: { ...productAspects, ...addedAspects, ...pv.aspects } },
+        product: {
+          ...sharedProduct,
+          imageUrls: pv.images.length ? pv.images : sharedProduct.imageUrls,
+          aspects: { ...productAspects, ...addedAspects, ...pv.aspects },
+        },
         ...conditionFields(conditionEnum, conditionDescriptors, condition),
         packageWeightAndSize,
         availability: { shipToLocationAvailability: { quantity: pv.qty } },
@@ -1597,6 +1614,7 @@ async function postVariantGroup(ctx, { groupKey, activeVariants }) {
     imageUrls: sharedProduct.imageUrls,
     aspects: { ...productAspects, ...addedAspects },
     variesBy: {
+      ...(varyBy ? { aspectsImageVariesBy: [nameFor(varyBy)] } : {}),
       specifications: options.map((opt) => ({
         name: nameFor(opt.name),
         values: [...(variesByValues[nameFor(opt.name)] || new Set())],

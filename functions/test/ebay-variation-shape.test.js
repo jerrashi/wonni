@@ -88,3 +88,40 @@ test("regression: a grid posts with both dimensions", async () => {
   ]);
   assert.deepEqual(offers().map((o) => o.pricingSummary.price.value), ["30.00", "30.00", "30.00", "30.00"]);
 });
+
+test("grid with member photos: photos switch by Member; each item carries its member's photos", async () => {
+  log = [];
+  const U = (n) => `https://img.example/${n}.jpg`;
+  const assets = [
+    { url: U("P1") },
+    { url: U("hanni1"), variantTags: [{ optionName: "Member", value: "Hanni" }] },
+    { url: U("hyein1"), variantTags: [{ optionName: "Member", value: "Hyein" }] },
+    { url: U("hanniS"), variantTags: [{ optionName: "Member", value: "Hanni" }, { optionName: "Size", value: "S" }] },
+  ];
+  const product = {
+    listingPrice: 30, quantityVariesByVariant: true,
+    listingImages: assets.map((a) => a.url), imageAssets: assets,
+    options: [{ name: "Member", values: ["Hanni", "Hyein"] }, { name: "Size", values: ["S", "M"] }],
+    variants: ["Hanni", "Hyein"].flatMap((m) => ["S", "M"].map((s) => variant(`${m}${s}`, { Member: m, Size: s }))),
+  };
+  const { ctx } = ctxFor(product);
+  await _internal.postMultiVariant(ctx);
+  const group = groupCall().body;
+  assert.deepEqual(group.variesBy.aspectsImageVariesBy, ["Member"]);
+  assert.deepEqual(group.imageUrls, [U("P1"), U("hanni1"), U("hyein1")]);
+  // Size photos are Mercari only on a grid: Hanni S shows Hanni's photos.
+  assert.deepEqual(items().map((r) => r.product.imageUrls), [[U("hanni1")], [U("hanni1")], [U("hyein1")], [U("hyein1")]]);
+});
+
+test("regression: no tagged photos = no aspectsImageVariesBy, the listing's photos on every item", async () => {
+  log = [];
+  const product = {
+    listingPrice: 30, quantityVariesByVariant: true, listingImages: ["https://img.example/a.jpg"],
+    options: [{ name: "Size", values: ["S", "M"] }],
+    variants: [variant("s", { Size: "S" }), variant("m", { Size: "M" })],
+  };
+  const { ctx } = ctxFor(product);
+  await _internal.postMultiVariant(ctx);
+  assert.equal(groupCall().body.variesBy.aspectsImageVariesBy, undefined);
+  assert.ok(items().every((r) => r.product.imageUrls[0] === "https://img.example/a.jpg"));
+});

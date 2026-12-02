@@ -24,6 +24,7 @@ const { validated } = require("./contracts");
 const { getActiveEtsyToken } = require("./etsy_auth");
 const { resolveListingPrice, variantPriceOr, listingImagesFor, sharedPoolQuantity } = require("./platform_adapters");
 const { platformView } = require("./variation_model");
+const { photoGroups, imageVariesBy, photoUnits, galleryPhotos } = require("./variation_photos");
 const { _internal: salesInternal } = require("./sales");
 const { groupKeyFor, groupTitle, stripGroupTitle } = require("./ebay_variant_groups");
 const {
@@ -195,10 +196,14 @@ function downloadBuffer(url) {
   });
 }
 
-async function uploadListingImages(shopId, listingId, imageUrls, { accessToken, clientId }) {
+// Etsy takes up to 20 photos per listing. `idsByUrl` (optional Map) collects each
+// uploaded photo's listing_image_id, which variation images refer to.
+const ETSY_MAX_IMAGES = 20;
+
+async function uploadListingImages(shopId, listingId, imageUrls, { accessToken, clientId }, idsByUrl = null) {
   let rank = 1;
   let uploaded = 0;
-  for (const url of imageUrls.slice(0, 10)) {
+  for (const url of imageUrls.slice(0, ETSY_MAX_IMAGES)) {
     try {
       const buf = await downloadBuffer(url);
       const boundary = `----WonniBoundary${Date.now()}${rank}`;
@@ -218,14 +223,68 @@ async function uploadListingImages(shopId, listingId, imageUrls, { accessToken, 
         },
         body,
       });
-      if (res.ok) uploaded++;
-      else console.error(`[etsy] image rank ${rank} failed (${res.status})`);
+      if (res.ok) {
+        uploaded++;
+        if (idsByUrl) {
+          const json = await res.json().catch(() => null);
+          if (json?.listing_image_id) idsByUrl.set(url, json.listing_image_id);
+        }
+      } else console.error(`[etsy] image rank ${rank} failed (${res.status})`);
       rank++;
     } catch (e) {
       console.error(`[etsy] image ${url} failed: ${e.message}`);
     }
   }
   return uploaded;
+}
+
+// ── Variation images ───────────────────────────────────────────────────────
+
+/**
+ * `POST …/variation-images` body: each variation value (or menu item) → its first
+ * photo, using the value_ids Etsy assigned in the saved inventory. Pure. Values
+ * with no photo, or whose photo did not upload, are left out.
+ */
+function etsyVariationImagesBody(inventory, propertyName, units, idsByUrl) {
+  const valueIds = new Map();
+  for (const prod of Array.isArray(inventory?.products) ? inventory.products : []) {
+    for (const pv of Array.isArray(prod.property_values) ? prod.property_values : []) {
+      if (pv?.property_name !== propertyName) continue;
+      (pv.values || []).forEach((val, k) => {
+        const id = (pv.value_ids || [])[k];
+        if (id != null && !valueIds.has(val)) valueIds.set(val, { property_id: pv.property_id, value_id: id });
+      });
+    }
+  }
+  const variation_images = [];
+  for (const u of units) {
+    const ids = valueIds.get(u.key);
+    const imageId = u.photos[0] ? idsByUrl.get(u.photos[0]) : null;
+    if (ids && imageId) variation_images.push({ ...ids, image_id: imageId });
+  }
+  return { variation_images };
+}
+
+/** Link each variation's first photo to it on Etsy. Never fails the post. */
+async function attachEtsyVariationImages(auth, listingId, product, idsByUrl, req = etsyReq) {
+  try {
+    const groups = photoGroups(product);
+    const varyBy = imageVariesBy(product, groups);
+    if (!varyBy || !idsByUrl?.size) return 0;
+    const inv = await req("GET", `/v3/application/listings/${listingId}/inventory`, auth);
+    if (inv.status !== 200) return 0;
+    const body = etsyVariationImagesBody(inv.data, varyBy, photoUnits(product, groups), idsByUrl);
+    if (!body.variation_images.length) return 0;
+    const res = await req("POST", `/v3/application/shops/${auth.shopId}/listings/${listingId}/variation-images`, { ...auth, body });
+    if (res.status !== 200) {
+      console.warn(`[etsy] variation images for ${listingId} refused (${res.status}): ${etsyErrorText(res.data)}`);
+      return 0;
+    }
+    return body.variation_images.length;
+  } catch (e) {
+    console.warn(`[etsy] variation images for ${listingId} failed: ${e.message}`);
+    return 0;
+  }
 }
 
 // ── Payload builders (pure) ───────────────────────────────────────────────
@@ -473,13 +532,15 @@ async function syncEtsyGroups({ ref, product, productId, plan, auth, price, read
       needsPublish = state !== "active";
     }
 
+    const imageIds = new Map();
     if (needsPublish) {
-      const images = listingImagesFor(product, 10);
-      const uploaded = images.length ? await upload(shopId, listingId, images, auth) : 0;
+      const images = galleryPhotos(product, ETSY_MAX_IMAGES);
+      const uploaded = images.length ? await upload(shopId, listingId, images, auth, imageIds) : 0;
       if (uploaded < 1) throw new HttpsError("failed-precondition", `Etsy draft ${listingId} created but no photo uploaded — Etsy needs at least one photo to publish.`);
     }
     const inv = await etsyReq("PUT", `/v3/application/listings/${listingId}/inventory`, { ...auth, body: payload });
     if (inv.status !== 200) throw new HttpsError("internal", `Etsy inventory update failed (${inv.status}) for "${title}": ${etsyErrorText(inv.data)}`);
+    if (imageIds.size) await attachEtsyVariationImages(auth, listingId, product, imageIds);
     if (needsPublish && !draftOnly) {
       const pub = await etsyReq("PATCH", `/v3/application/shops/${shopId}/listings/${listingId}`, { ...auth, body: { state: "active" } });
       if (pub.status !== 200) throw new Error(`Etsy publish failed (${pub.status}): ${etsyErrorText(pub.data)}`);
@@ -555,8 +616,9 @@ async function etsyCreateListingCore(uid, data) {
       await ref.set({ etsyListingId, crossPostListingIds: { etsy: etsyListingId } }, { merge: true });
     }
 
-    const images = listingImagesFor(product, 10);
-    const uploaded = images.length ? await uploadListingImages(shopId, etsyListingId, images, auth) : 0;
+    const images = galleryPhotos(product, ETSY_MAX_IMAGES);
+    const imageIds = new Map();
+    const uploaded = images.length ? await uploadListingImages(shopId, etsyListingId, images, auth, imageIds) : 0;
 
     const variants = (platformView(product).variants || []).filter((v) => v.active !== false);
     if (variants.length > 1) {
@@ -565,6 +627,7 @@ async function etsyCreateListingCore(uid, data) {
           { ...auth, body: buildEtsyInventoryPayload(variants, priceAmount(price), readinessStateId, { sharedQuantity: sharedPoolQuantity(product) }) });
         // Draft mode exists to see what Etsy accepts, so a rejection must show.
         if (draftOnly && inv.status !== 200) throw new Error(`Etsy inventory rejected (${inv.status}): ${etsyErrorText(inv.data)}`);
+        if (inv.status === 200) await attachEtsyVariationImages({ ...auth, shopId }, etsyListingId, product, imageIds);
       } catch (e) {
         if (draftOnly) throw e;
         console.warn(`[etsyCreateListing] inventory update failed: ${e.message}`);
@@ -816,6 +879,7 @@ exports.getEtsyReturnPolicies = onCall(
 
 exports._internal = {
   matchEtsyTaxonomyId, categoryWords, buildEtsyInventoryPayload, buildEtsyCreateBody, ETSY_MAX_PRODUCTS, etsyGroupLimit, planEtsyListings,
+  etsyVariationImagesBody, attachEtsyVariationImages,
   etsyDriftDiff, etsyImportUpdates, productTotalQuantity, priceAmount, etsyIdOf,
   etsyCreateListingCore, syncEtsyGroups, planForProduct, etsyListingsOf,
   recentWhenMade, whenMadeFromEnumError, flattenTaxonomyLeaves, pickShippingProfile,
