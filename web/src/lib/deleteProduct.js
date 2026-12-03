@@ -10,9 +10,18 @@ import { platformName } from "./platforms.js";
 // (ProductDetail) and the bulk delete (Dashboard select-mode toolbar).
 const DELETE_FNS = { ebay: "ebayDeleteListing", etsy: "etsyDeleteListing", tiktok: "tiktokDeleteListing" };
 
+// Any sign of an eBay listing, not just status "active": a status overwritten by a
+// failed edit or never written (old app posts) still has a live listing behind it.
+// Same test as ebayDeleteListing's own `hasEbay`.
+export function hasEbayListing(product) {
+  const st = product?.crossPostStatus?.ebay;
+  return product?.ebayStatus === "active" || st === "active" || st === "posted"
+    || !!(product?.crossPostListingIds?.ebay || product?.ebayListingId || product?.ebayOfferId || product?.ebayInventoryItemGroupKey);
+}
+
 export function liveApiPlatforms(product) {
   return [
-    (product?.ebayStatus === "active" || product?.crossPostStatus?.ebay === "active" || product?.crossPostStatus?.ebay === "posted") ? "ebay" : null,
+    hasEbayListing(product) ? "ebay" : null,
     (product?.etsyStatus === "active" || product?.crossPostStatus?.etsy === "active" || product?.crossPostStatus?.etsy === "posted") ? "etsy" : null,
     // tiktokCreateListing writes crossPostStatus.tiktok; `tiktokStatus` is a legacy
     // field nothing writes anymore, so checking only it left TikTok listings live.

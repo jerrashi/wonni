@@ -1878,10 +1878,11 @@ exports.ebayCreateListing = onCall(
 async function withdrawEbayListing(uid, product, productId, call = ebayRequest) {
   const alreadyGone = (e) => {
     const code = e?.ebayErrors?.[0]?.errorId;
-    // 25702 = nothing published to withdraw; 404 / 25713 = offer or group already gone.
+    // 25702 = nothing published to withdraw; 404 / 25713 = offer or group not found.
     return code === 25702 || code === 25713 || e?.status === 404;
   };
-  if (product.ebayHasVariations || product.ebayInventoryItemGroupKey) {
+  const multi = !!(product.ebayHasVariations || product.ebayInventoryItemGroupKey);
+  if (multi) {
     // A big product is several eBay listings (`ebayGroups`); withdraw every one.
     const groupKeys = Array.isArray(product.ebayGroups) && product.ebayGroups.length
       ? product.ebayGroups.map((g) => g.groupKey)
@@ -1894,27 +1895,80 @@ async function withdrawEbayListing(uid, product, productId, call = ebayRequest) 
         });
       } catch (e) {
         if (!alreadyGone(e)) throw e;
+        console.warn(`[withdrawEbayListing] ${productId}: group ${groupKey} not found / nothing published (${e?.ebayErrors?.[0]?.errorId ?? e?.status})`);
       }
     }
-    return;
-  }
-  let offerId = product.ebayOfferId;
-  if (!offerId) {
-    try {
-      offerId = (await resolveEbayOffer(uid, product, productId))?.offerId;
-    } catch (_) {
-      throw new HttpsError(
-        "not-found",
-        "No eBay offer found for this listing. If you already ended it manually on eBay, you can mark it as removed here."
-      );
+  } else {
+    let offerId = product.ebayOfferId;
+    if (!offerId) {
+      try {
+        offerId = (await resolveEbayOffer(uid, product, productId))?.offerId;
+      } catch (_) {
+        throw new HttpsError(
+          "not-found",
+          "No eBay offer found for this listing. If you already ended it manually on eBay, you can mark it as removed here."
+        );
+      }
+    }
+    if (offerId) {
+      try {
+        await call(uid, "POST", `/sell/inventory/v1/offer/${offerId}/withdraw`);
+      } catch (e) {
+        if (!alreadyGone(e)) throw e;
+        console.warn(`[withdrawEbayListing] ${productId}: offer ${offerId} not found / nothing published (${e?.ebayErrors?.[0]?.errorId ?? e?.status})`);
+      }
     }
   }
-  if (!offerId) return;
-  try {
-    await call(uid, "POST", `/sell/inventory/v1/offer/${offerId}/withdraw`);
-  } catch (e) {
-    if (!alreadyGone(e)) throw e;
+
+  // Never report success while eBay still sells it (2026-12-03: a bulk delete on the web
+  // left listings live — a stored offer id that eBay no longer knew counted as "already
+  // gone"). Look the product's SKUs up and withdraw any offer still published.
+  let live = await findPublishedEbayOffers(uid, product, productId, call);
+  if (live.length && !multi) {
+    for (const o of live) {
+      try {
+        await call(uid, "POST", `/sell/inventory/v1/offer/${o.offerId}/withdraw`);
+      } catch (e) {
+        if (!alreadyGone(e)) throw e;
+      }
+    }
+    live = await findPublishedEbayOffers(uid, product, productId, call);
   }
+  if (live.length) {
+    const ids = [...new Set(live.map((o) => o.listingId || o.offerId))].join(", ");
+    console.error(`[withdrawEbayListing] ${productId}: still published after withdraw: ${ids}`);
+    throw new HttpsError(
+      "failed-precondition",
+      `eBay still shows this item for sale (listing ${ids}). End it on eBay, then delete again.`
+    );
+  }
+}
+
+/** The product's SKUs on eBay: the product id, or one per variant. */
+function ebaySkusFor(product, productId) {
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const multi = product.ebayHasVariations || product.ebayInventoryItemGroupKey;
+  if (!multi || !variants.length) return [productId];
+  return variants.map((v, i) => v?.ebayVariantSku || variantSkuFor(productId, v, i)).filter(Boolean);
+}
+
+/** Offers for the product's SKUs that eBay still has PUBLISHED. A SKU eBay doesn't know = none. */
+async function findPublishedEbayOffers(uid, product, productId, call = ebayRequest) {
+  const out = [];
+  for (const sku of ebaySkusFor(product, productId)) {
+    let res;
+    try {
+      res = await call(uid, "GET", `/sell/inventory/v1/offer?sku=${encodeURIComponent(sku)}&marketplace_id=${MARKETPLACE_ID}`);
+    } catch (e) {
+      const code = e?.ebayErrors?.[0]?.errorId;
+      if (e?.status === 404 || code === 25713 || code === 25702) continue;
+      throw e;
+    }
+    for (const o of res?.offers || []) {
+      if (o?.status === "PUBLISHED") out.push({ sku, offerId: o.offerId, listingId: o.listing?.listingId || null });
+    }
+  }
+  return out;
 }
 
 // Remove an eBay listing: withdraw the offer(s) so the item is no longer
@@ -2751,7 +2805,7 @@ module.exports = {
     ebayPolicyError,
     toAspectArrays, resolveItemCondition, conditionFields,
     resolveCategoryId,
-    ebayImportListingCore, ebayCreateListingCore, withdrawEbayListing,
+    ebayImportListingCore, ebayCreateListingCore, withdrawEbayListing, findPublishedEbayOffers,
     buildShippingRuleName, buildShippingRulePayload,
     validateListingFormatInput, buildEbayOfferPayload,
     buildSingleVariantEditPayloads, pushSingleVariantEdit, pushEbayEdit, mapLimit, postMultiVariant,
