@@ -775,6 +775,42 @@ export default function Settings() {
       </div>
 
       <div className="settings-section">
+        <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>When sold out</h2>
+        <div className="stack" style={{ gap: 16 }}>
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="field-label">eBay</span>
+            <Segmented
+              label="eBay when sold out"
+              value={ebaySoldOutAction}
+              onChange={(v) => saveSoldOutAction(["sellingSettings", "default"], "ebaySoldOutAction", v, setEbaySoldOutAction, ebaySoldOutAction)}
+              style={{ alignSelf: "flex-start" }}
+              options={[{ value: "zero", label: "Set quantity to 0" }, { value: "end", label: "End listing" }]}
+            />
+            <span className="text-footnote">
+              {ebaySoldOutAction === "end"
+                ? "The listing ends. A restock posts it again."
+                : "Stays up as out of stock if eBay's out-of-stock option is on; otherwise eBay ends it."}
+            </span>
+          </div>
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="field-label">Mercari</span>
+            <Segmented
+              label="Mercari when sold out"
+              value={mercariSoldOutAction}
+              onChange={(v) => saveSoldOutAction(["settings", "mercariShipping"], "soldOutAction", v, setMercariSoldOutAction, mercariSoldOutAction)}
+              style={{ alignSelf: "flex-start" }}
+              options={[{ value: "deactivate", label: "Deactivate" }, { value: "delete", label: "Delete" }]}
+            />
+            <span className="text-footnote">
+              {mercariSoldOutAction === "delete"
+                ? "Removes it from Mercari. A restock posts it again from scratch."
+                : "Keeps its likes and views for a restock."}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-section">
         <h2>Seller & Shipping Settings (eBay)</h2>
         <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>
           eBay requires a ship-from address and business policy settings to publish listings.
@@ -1042,42 +1078,6 @@ export default function Settings() {
         </div>
         <div style={{ marginTop: 8, fontSize: 12, color: "var(--muted)" }}>
           Default 7.5% = 5% referral + 2.5% transaction. Used by the Chrome extension margin calculator.
-        </div>
-      </div>
-
-      <div className="settings-section">
-        <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>When sold out</h2>
-        <div className="stack" style={{ gap: 16 }}>
-          <div className="stack" style={{ gap: 6 }}>
-            <span className="field-label">eBay</span>
-            <Segmented
-              label="eBay when sold out"
-              value={ebaySoldOutAction}
-              onChange={(v) => saveSoldOutAction(["sellingSettings", "default"], "ebaySoldOutAction", v, setEbaySoldOutAction, ebaySoldOutAction)}
-              style={{ alignSelf: "flex-start" }}
-              options={[{ value: "zero", label: "Set quantity to 0" }, { value: "end", label: "End listing" }]}
-            />
-            <span className="text-footnote">
-              {ebaySoldOutAction === "end"
-                ? "The listing ends. A restock posts it again."
-                : "Stays up as out of stock if eBay's out-of-stock option is on; otherwise eBay ends it."}
-            </span>
-          </div>
-          <div className="stack" style={{ gap: 6 }}>
-            <span className="field-label">Mercari</span>
-            <Segmented
-              label="Mercari when sold out"
-              value={mercariSoldOutAction}
-              onChange={(v) => saveSoldOutAction(["settings", "mercariShipping"], "soldOutAction", v, setMercariSoldOutAction, mercariSoldOutAction)}
-              style={{ alignSelf: "flex-start" }}
-              options={[{ value: "deactivate", label: "Deactivate" }, { value: "delete", label: "Delete" }]}
-            />
-            <span className="text-footnote">
-              {mercariSoldOutAction === "delete"
-                ? "Removes it from Mercari. A restock posts it again from scratch."
-                : "Keeps its likes and views for a restock."}
-            </span>
-          </div>
         </div>
       </div>
 
