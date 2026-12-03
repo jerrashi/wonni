@@ -281,7 +281,7 @@ async function pushEbayQuantity(uid, product, productId, variantSku, newQty) {
  * a re-post re-publishes the same offer. Dotted map paths via update() — a merge
  * set() can't delete one key of a map.
  */
-async function clearEndedEbayListing(db, productId) {
+async function clearEndedEbayListing(db, productId, { endedWhenSoldOut = false } = {}) {
   const del = admin.firestore.FieldValue.delete();
   await db.collection("products").doc(productId).update({
     "crossPostStatus.ebay": del,
@@ -289,8 +289,28 @@ async function clearEndedEbayListing(db, productId) {
     "crossPostUrls.ebay": del,
     ebayListingId: del,
     ebayListingUrl: del,
+    // Ended because the product sold out: restockCore re-posts it (same offers).
+    ...(endedWhenSoldOut ? { ebayEndedWhenSoldOut: true } : {}),
   });
 }
+
+/**
+ * What "sold out" does on eBay, account-wide (Settings, web + iOS):
+ *   "zero" (default) — quantity 0. The listing stays up as out of stock only when the
+ *                      seller's eBay "out-of-stock option" is on; otherwise eBay ends it.
+ *   "end"            — Wonni ends (withdraws) the listing. Restock re-posts it.
+ * users/{uid}/sellingSettings/default.ebaySoldOutAction
+ */
+async function ebaySoldOutAction(db, uid) {
+  const snap = await db.collection("users").doc(uid).collection("sellingSettings").doc("default").get().catch(() => null);
+  return snap?.exists && snap.data()?.ebaySoldOutAction === "end" ? "end" : "zero";
+}
+
+/** eBay withdraw; tests swap it via _internal.setEbayEnd. */
+let ebayEnd = (uid, product, productId) =>
+  require("./ebay_listing")._internal.withdrawEbayListing(uid, product, productId, ebayCall);
+/** eBay re-post after a restock; tests swap it via _internal.setEbayRepost. */
+let ebayRepost = (uid, productId) => require("./ebay_listing")._internal.ebayCreateListingCore(uid, productId);
 
 async function pushEtsyQuantity(uid, product, newQty) {
   const etsyListingId = product.etsyListingId || product.crossPostListingIds?.etsy;
@@ -432,9 +452,24 @@ async function cascade(db, uid, product, productId, { variantSku, newQuantity, s
   // Same for one stock number per variation: the other sizes under it must move.
   const sharedVariants = (isSharedPool(product) || isVariationPool(product))
     && Array.isArray(product.variants) && product.variants.length > 1;
+  // The whole product is out (not just one size): the eBay sold-out setting applies.
+  const wholeProductOut = soldOut === true && product.saleStatus === "sold";
   for (const p of ["ebay", "etsy", "tiktok"]) {
-    if ((p === soldOnPlatform && !sharedVariants) || skip.has(p)) { platforms[p] = "skipped"; continue; }
-    if (product.crossPostStatus?.[p] !== "active") { platforms[p] = "skipped"; continue; }
+    if (skip.has(p) || product.crossPostStatus?.[p] !== "active") { platforms[p] = "skipped"; continue; }
+    if (p === "ebay" && wholeProductOut && (await ebaySoldOutAction(db, uid)) === "end") {
+      // Before the sold-on-eBay skip: the last unit selling on eBay ends it too.
+      try {
+        await ebayEnd(uid, product, productId);
+        await clearEndedEbayListing(db, productId, { endedWhenSoldOut: true });
+        platforms.ebay = "ended";
+      } catch (e) {
+        console.error(`[cascade] ending eBay listing failed for ${productId}:`, e.message);
+        platforms.ebay = "failed";
+        errors.ebay = String(e.message || "Failed").slice(0, 300);
+      }
+      continue;
+    }
+    if (p === soldOnPlatform && !sharedVariants) { platforms[p] = "skipped"; continue; }
     try {
       if (p === "ebay") {
         platforms.ebay = await pushEbayQuantity(uid, product, productId, variantSku, newQuantity ?? 0);
@@ -451,7 +486,7 @@ async function cascade(db, uid, product, productId, { variantSku, newQuantity, s
         // calling it live so the next cascade doesn't hit the same wall.
         console.warn(`[cascade] ebay listing already ended for ${productId}: ${e.message}`);
         platforms.ebay = "ended";
-        await clearEndedEbayListing(db, productId).catch((err) =>
+        await clearEndedEbayListing(db, productId, { endedWhenSoldOut: wholeProductOut }).catch((err) =>
           console.error(`[cascade] clearing ended eBay listing failed for ${productId}:`, err.message));
         continue;
       }
@@ -760,8 +795,22 @@ async function restockCore(db, uid, { productId, variantSku = null, quantity, de
       return rest;
     });
   }
+  // eBay ended when it sold out (the "End listing" setting, or eBay closing it at 0):
+  // back in stock re-posts it, reusing the kept offer(s). A failure is recorded on
+  // crossPostStatus.ebay by ebayCreateListingCore; the restock itself still stands.
+  let ebay = null;
+  if (applied.product?.ebayEndedWhenSoldOut && applied.newQuantity > 0) {
+    clear.ebayEndedWhenSoldOut = del;
+    try {
+      await ebayRepost(uid, productId);
+      ebay = "relisted";
+    } catch (e) {
+      console.error(`[restock] eBay re-post failed for ${productId}:`, e.message);
+      ebay = "failed";
+    }
+  }
   await db.collection("products").doc(data.productId).set(clear, { merge: true });
-  return { newQuantity: applied.newQuantity, previousQuantity: applied.previousQuantity };
+  return { newQuantity: applied.newQuantity, previousQuantity: applied.previousQuantity, ebay };
 }
 
 async function markSoldOutCore(db, uid, productId, skipPlatforms = []) {
@@ -983,5 +1032,8 @@ exports._internal = {
   loadOwnedProduct, shouldAdvanceStatus, applyMercariFlags, updateSaleStatusCore,
   reassignSaleStageCore, pushEbayQuantity,
   setEbayRequest: (fn) => { ebayCall = fn || ebayRequest; },
+  setEbayEnd: (fn) => { ebayEnd = fn || ((uid, product, productId) => require("./ebay_listing")._internal.withdrawEbayListing(uid, product, productId, ebayCall)); },
+  setEbayRepost: (fn) => { ebayRepost = fn || ((uid, productId) => require("./ebay_listing")._internal.ebayCreateListingCore(uid, productId)); },
+  ebaySoldOutAction,
 };
 exports.EBAY_SECRETS = EBAY_SECRETS;

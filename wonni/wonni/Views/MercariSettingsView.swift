@@ -2,8 +2,8 @@
 //  MercariSettingsView.swift
 //  wonni
 //
-//  Every Mercari preference on one page (mock approved 2026-11-02): Smart Pricing,
-//  what "sold out" does on Mercari, and the autofill shipping choices, with the
+//  Every Mercari preference on one page (mock approved 2026-11-02): Smart Pricing
+//  and the autofill shipping choices, with the
 //  carrier checklist on a small sub-page. Replaces MercariShippingPreferencesView,
 //  and is also the one-time setup shown before the first Mercari cross-post
 //  (`isFirstTimeSetup`).
@@ -25,6 +25,7 @@ struct MercariSettingsView: View {
     @AppStorage("mercariSelectedCarriers") private var selectedCarriersRaw = Carrier.usps.rawValue
     @AppStorage("mercariPrefsConfigured") private var prefsConfigured = false
     @AppStorage("mercariKeepSmartPricing") private var keepSmartPricingStored = false
+    /// Edited in Settings › When sold out (SoldOutSettingsSection); saved through unchanged here.
     @AppStorage(MercariSoldOutAction.storageKey) private var soldOutActionRaw = MercariSoldOutAction.deactivate.rawValue
     /// Read by SalesDashboardView's next refresh (it clears it).
     @AppStorage("mercariFullRescanRequested") private var fullRescanRequested = false
@@ -35,7 +36,6 @@ struct MercariSettingsView: View {
 
     // Local editing copies, committed on Save.
     @State private var smartPricing = false
-    @State private var soldOutAction: MercariSoldOutAction = .deactivate
     @State private var useMercariLabels = true
     @State private var acceptSuggestionsLocal = true
     @State private var carriers: Set<Carrier> = Set(Carrier.allCases)
@@ -49,23 +49,6 @@ struct MercariSettingsView: View {
                 Text("Pricing")
             } footer: {
                 Text("Listings under $10 always have Smart Pricing off. Mercari's minimum smart price is $9.")
-            }
-
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("How to handle sold out listings?")
-                    Picker("Sold out action", selection: $soldOutAction) {
-                        ForEach(MercariSoldOutAction.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityIdentifier("mercariSoldOutActionPicker")
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Sold out")
-            } footer: {
-                Text("Deactivate keeps the listing's likes and views for a restock. Delete removes it from Mercari, and a restock posts it again from scratch. Applies to sold-out runs you start and to sell-outs after a sale on another platform.")
             }
 
             Section {
@@ -123,7 +106,6 @@ struct MercariSettingsView: View {
 
     private func loadLocal() {
         smartPricing = keepSmartPricingStored
-        soldOutAction = MercariSoldOutAction(rawValue: soldOutActionRaw) ?? .deactivate
         acceptSuggestionsLocal = acceptSuggestions
         let mode = ShippingMode(rawValue: shippingModeRaw) ?? .cheapestPrepaid
         useMercariLabels = mode != .shipOnOwn
@@ -135,7 +117,6 @@ struct MercariSettingsView: View {
         let mode = Self.shippingMode(useMercariLabels: useMercariLabels, carriers: carriers)
         let carrierList = Carrier.allCases.filter(carriers.contains).map(\.rawValue)
         keepSmartPricingStored = smartPricing
-        soldOutActionRaw = soldOutAction.rawValue
         acceptSuggestions = acceptSuggestionsLocal
         shippingModeRaw = mode.rawValue
         selectedCarriersRaw = carrierList.joined(separator: ",")
@@ -143,7 +124,7 @@ struct MercariSettingsView: View {
         Task {
             await IntegrationRepository.shared.saveMercariShippingPreferences(
                 acceptSuggestions: acceptSuggestionsLocal, mode: mode.rawValue, carriers: carrierList,
-                keepSmartPricing: smartPricing, soldOutAction: soldOutAction.rawValue
+                keepSmartPricing: smartPricing, soldOutAction: soldOutActionRaw
             )
         }
         onSaved?()

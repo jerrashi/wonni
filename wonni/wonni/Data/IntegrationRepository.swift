@@ -202,7 +202,9 @@ public class IntegrationRepository: ObservableObject {
                 .collection("settings")
                 .document("mercariShipping")
                 .getDocument()
-            guard doc.exists, let data = doc.data() else { return nil }
+            // `mode` marks a completed setup: the web / Settings › When sold out can create
+            // this doc holding only `soldOutAction`, which must not skip first-time setup.
+            guard doc.exists, let data = doc.data(), data["mode"] != nil else { return nil }
             let accept = data["acceptSuggestions"] as? Bool ?? true
             let mode = data["mode"] as? String ?? "cheapestPrepaid"
             let carriers = data["carriers"] as? [String] ?? ["usps"]

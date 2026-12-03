@@ -119,6 +119,8 @@ struct MainView: View {
             uploadManager.sweepFailedPublishDrafts(modelContext: modelContext)
             await uploadManager.checkInterruptedCrossPosts()
             soldOutRunner.checkInterrupted()
+            // Sold-out choices may have changed on the web (Settings › When sold out).
+            await SoldOutSettings.refreshFromCloud()
         }
         // Sold-out queue: the pill reopens its progress list here; a run the process
         // did not live to finish is offered for resume.

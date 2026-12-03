@@ -1869,6 +1869,54 @@ exports.ebayCreateListing = onCall(
   }
 );
 
+/**
+ * Withdraw a product's eBay listing(s): the item stops being purchasable, the offer(s)
+ * stay, so a re-post re-publishes the same offer and usually the same listing id.
+ * Shared by ebayDeleteListing and the "End listing" sold-out setting (sales.js).
+ * `call` is the eBay transport (tests swap it). Already-withdrawn / gone is success.
+ */
+async function withdrawEbayListing(uid, product, productId, call = ebayRequest) {
+  const alreadyGone = (e) => {
+    const code = e?.ebayErrors?.[0]?.errorId;
+    // 25702 = nothing published to withdraw; 404 / 25713 = offer or group already gone.
+    return code === 25702 || code === 25713 || e?.status === 404;
+  };
+  if (product.ebayHasVariations || product.ebayInventoryItemGroupKey) {
+    // A big product is several eBay listings (`ebayGroups`); withdraw every one.
+    const groupKeys = Array.isArray(product.ebayGroups) && product.ebayGroups.length
+      ? product.ebayGroups.map((g) => g.groupKey)
+      : [product.ebayInventoryItemGroupKey || productId];
+    for (const groupKey of groupKeys) {
+      try {
+        await call(uid, "POST", "/sell/inventory/v1/offer/withdraw_by_inventory_item_group", {
+          inventoryItemGroupKey: groupKey,
+          marketplaceId: MARKETPLACE_ID,
+        });
+      } catch (e) {
+        if (!alreadyGone(e)) throw e;
+      }
+    }
+    return;
+  }
+  let offerId = product.ebayOfferId;
+  if (!offerId) {
+    try {
+      offerId = (await resolveEbayOffer(uid, product, productId))?.offerId;
+    } catch (_) {
+      throw new HttpsError(
+        "not-found",
+        "No eBay offer found for this listing. If you already ended it manually on eBay, you can mark it as removed here."
+      );
+    }
+  }
+  if (!offerId) return;
+  try {
+    await call(uid, "POST", `/sell/inventory/v1/offer/${offerId}/withdraw`);
+  } catch (e) {
+    if (!alreadyGone(e)) throw e;
+  }
+}
+
 // Remove an eBay listing: withdraw the offer(s) so the item is no longer
 // purchasable, but KEEP the stable offer pointer(s) (`ebayOfferId` /
 // `ebayInventoryItemGroupKey` / `variants[i].ebayOfferId`) so a later re-post
@@ -1898,50 +1946,11 @@ exports.ebayDeleteListing = onCall(
       throw new HttpsError("failed-precondition", "No eBay listing found.");
     }
 
-    const isMultiVariant = product.ebayHasVariations || !!product.ebayInventoryItemGroupKey;
-
     // force=true: user has confirmed they already ended the listing on eBay
     // manually — skip the API call, just clear the Firestore record.
     if (!force) {
       try {
-        if (isMultiVariant) {
-          // A big product is several eBay listings (`ebayGroups`); withdraw every one.
-          const groupKeys = Array.isArray(product.ebayGroups) && product.ebayGroups.length
-            ? product.ebayGroups.map((g) => g.groupKey)
-            : [product.ebayInventoryItemGroupKey || productId];
-          for (const groupKey of groupKeys) {
-            try {
-              await ebayRequest(uid, "POST", "/sell/inventory/v1/offer/withdraw_by_inventory_item_group", {
-                inventoryItemGroupKey: groupKey,
-                marketplaceId: MARKETPLACE_ID,
-              });
-            } catch (withdrawErr) {
-              // 25702 = nothing published to withdraw; 404 / 25713 = group already gone — all fine.
-              const code = withdrawErr.ebayErrors?.[0]?.errorId;
-              if (code !== 25702 && code !== 25713 && withdrawErr.status !== 404) throw withdrawErr;
-            }
-          }
-        } else {
-          let offerId = product.ebayOfferId;
-          if (!offerId) {
-            try {
-              offerId = (await resolveEbayOffer(uid, product, productId))?.offerId;
-            } catch (_) {
-              throw new HttpsError(
-                "not-found",
-                "No eBay offer found for this listing. If you already ended it manually on eBay, you can mark it as removed here."
-              );
-            }
-          }
-          if (offerId) {
-            try {
-              await ebayRequest(uid, "POST", `/sell/inventory/v1/offer/${offerId}/withdraw`);
-            } catch (withdrawErr) {
-              const code = withdrawErr.ebayErrors?.[0]?.errorId;
-              if (code !== 25702 && code !== 25713 && withdrawErr.status !== 404) throw withdrawErr;
-            }
-          }
-        }
+        await withdrawEbayListing(uid, product, productId);
       } catch (e) {
         if (e instanceof HttpsError) throw e;
         const errorMsg = e.ebayErrors?.map((err) => `${err.errorId}: ${err.message}`).join("; ") || e.message;
@@ -1956,6 +1965,8 @@ exports.ebayDeleteListing = onCall(
       ebayListingId: admin.firestore.FieldValue.delete(),
       ebayListingUrl: admin.firestore.FieldValue.delete(),
       ebayLastSyncedAt: admin.firestore.FieldValue.delete(),
+      // Removed on purpose: a restock must not put it back (sales.js restockCore).
+      ebayEndedWhenSoldOut: admin.firestore.FieldValue.delete(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       // KEPT: ebayHasVariations, ebayOfferId, ebayInventoryItemGroupKey, and
       // every variants[i].* (ebayVariantSku / ebayOfferId included) so a
@@ -2740,7 +2751,7 @@ module.exports = {
     ebayPolicyError,
     toAspectArrays, resolveItemCondition, conditionFields,
     resolveCategoryId,
-    ebayImportListingCore, ebayCreateListingCore,
+    ebayImportListingCore, ebayCreateListingCore, withdrawEbayListing,
     buildShippingRuleName, buildShippingRulePayload,
     validateListingFormatInput, buildEbayOfferPayload,
     buildSingleVariantEditPayloads, pushSingleVariantEdit, pushEbayEdit, mapLimit, postMultiVariant,

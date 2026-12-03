@@ -897,3 +897,122 @@ test("regression: mark sold out remembers the stock so a restock starts from it 
   assert.equal(db.peek("listings", "p1").quantityBeforeSoldOut, 15, "the app's copy carries it for the restock sheet");
   assert.equal(db.peek("listings", "p1").status, "sold");
 });
+
+// ── eBay sold-out setting (2026-12-03): "zero" (default) vs "end" ─────────────
+
+function withEbayEnd(fn) {
+  _internal.setEbayEnd(fn);
+  return () => _internal.setEbayEnd(null);
+}
+
+const endSetting = (action) => ({ "users/user_1/sellingSettings": { default: { ebaySoldOutAction: action } } });
+
+test("eBay sold-out setting: unset means quantity 0 (today's behavior)", async () => {
+  const db = new FakeFirestore({});
+  assert.equal(await _internal.ebaySoldOutAction(db, UID), "zero");
+  const db2 = new FakeFirestore(endSetting("end"));
+  assert.equal(await _internal.ebaySoldOutAction(db2, UID), "end");
+});
+
+test("eBay 'End listing': mark sold out withdraws the listing, keeps the offer, and flags it for restock", async () => {
+  const ended = [];
+  const restoreEnd = withEbayEnd(async (_uid, _product, productId) => { ended.push(productId); });
+  let quantityPushed = false;
+  const restore = withEbay(async () => { quantityPushed = true; return { responses: [] }; });
+  try {
+    const product = ebayProduct({ saleStatus: "sold" });
+    const db = new FakeFirestore({ products: { p1: product }, ...endSetting("end") });
+    const r = await cascade(db, UID, product, "p1", { variantSku: null, newQuantity: 0, soldOut: true, soldOnPlatform: null });
+    assert.deepEqual(ended, ["p1"]);
+    assert.equal(quantityPushed, false, "no quantity push when the listing is ended");
+    assert.equal(r.platforms.ebay, "ended");
+    const stored = db.peek("products", "p1");
+    assert.equal(stored.crossPostStatus.ebay, undefined);
+    assert.equal(stored.ebayOfferId, "311390543011", "offer kept so the re-post reuses it");
+    assert.equal(stored.ebayEndedWhenSoldOut, true);
+  } finally { restore(); restoreEnd(); }
+});
+
+test("eBay 'End listing': the last unit selling ON eBay still ends the listing", async () => {
+  const ended = [];
+  const restoreEnd = withEbayEnd(async (_u, _p, id) => { ended.push(id); });
+  try {
+    const product = ebayProduct({ saleStatus: "sold" });
+    const db = new FakeFirestore({ products: { p1: product }, ...endSetting("end") });
+    const r = await cascade(db, UID, product, "p1", { variantSku: null, newQuantity: 0, soldOut: true, soldOnPlatform: "ebay" });
+    assert.deepEqual(ended, ["p1"]);
+    assert.equal(r.platforms.ebay, "ended");
+  } finally { restoreEnd(); }
+});
+
+test("eBay 'End listing': one size running out on a per-size listing only zeroes that size", async () => {
+  const ended = [];
+  const restoreEnd = withEbayEnd(async (_u, _p, id) => { ended.push(id); });
+  const sent = [];
+  const restore = withEbay(async (_uid, _m, _p, body) => { sent.push(...body.requests); return { responses: [] }; });
+  try {
+    const product = plainProduct({
+      hasVariants: true, quantityVariesByVariant: true, saleStatus: "active",
+      crossPostStatus: { ebay: "active" }, crossPostListingIds: { ebay: "1" },
+      variants: [
+        { id: "vS", sku: "TEE-S", quantity: 0, active: true, ebayOfferId: "o1", ebayVariantSku: "p1vS" },
+        { id: "vM", sku: "TEE-M", quantity: 2, active: true, ebayOfferId: "o2", ebayVariantSku: "p1vM" },
+      ],
+    });
+    const db = new FakeFirestore({ products: { p1: product }, ...endSetting("end") });
+    const r = await cascade(db, UID, product, "p1", { variantSku: "TEE-S", newQuantity: 0, soldOut: true, soldOnPlatform: "etsy" });
+    assert.deepEqual(ended, []);
+    assert.equal(r.platforms.ebay, "updated");
+    assert.deepEqual(sent.map((q) => [q.offers[0].offerId, q.offers[0].availableQuantity]), [["o1", 0]]);
+  } finally { restore(); restoreEnd(); }
+});
+
+test("eBay 'End listing': a failed withdraw is a failure and the listing stays live", async () => {
+  const restoreEnd = withEbayEnd(async () => { throw new Error("eBay down"); });
+  try {
+    const product = ebayProduct({ saleStatus: "sold" });
+    const db = new FakeFirestore({ products: { p1: product }, ...endSetting("end") });
+    const r = await cascade(db, UID, product, "p1", { variantSku: null, newQuantity: 0, soldOut: true, soldOnPlatform: null });
+    assert.equal(r.platforms.ebay, "failed");
+    assert.equal(r.errors.ebay, "eBay down");
+    assert.equal(db.peek("products", "p1").crossPostStatus.ebay, "active");
+    assert.equal(db.peek("products", "p1").ebayEndedWhenSoldOut, undefined);
+  } finally { restoreEnd(); }
+});
+
+test("'Set quantity to 0': eBay closing the listing at 0 also flags it for restock", async () => {
+  const restore = withEbay(async () => { const e = new Error("eBay API error (400)"); e.body = ENDED_BODY; throw e; });
+  try {
+    const product = ebayProduct({ saleStatus: "sold" });
+    const db = new FakeFirestore({ products: { p1: product } });
+    await cascade(db, UID, product, "p1", { variantSku: null, newQuantity: 0, soldOut: true, soldOnPlatform: null });
+    assert.equal(db.peek("products", "p1").ebayEndedWhenSoldOut, true);
+  } finally { restore(); }
+});
+
+test("restock re-posts an eBay listing that ended when it sold out, once", async () => {
+  const reposted = [];
+  _internal.setEbayRepost(async (_uid, id) => { reposted.push(id); return { listingId: "1" }; });
+  try {
+    const db = new FakeFirestore({
+      products: { p1: plainProduct({ quantity: 0, saleStatus: "sold", ebayOfferId: "o", ebayEndedWhenSoldOut: true, crossPostStatus: {} }) },
+    });
+    const r = await _internal.restockCore(db, UID, { productId: "p1", quantity: 4 });
+    assert.equal(r.ebay, "relisted");
+    assert.deepEqual(reposted, ["p1"]);
+    assert.equal(db.peek("products", "p1").ebayEndedWhenSoldOut, undefined, "flag cleared");
+    await _internal.restockCore(db, UID, { productId: "p1", quantity: 5 });
+    assert.deepEqual(reposted, ["p1"], "no second re-post");
+  } finally { _internal.setEbayRepost(null); }
+});
+
+test("restock leaves eBay alone when the listing was removed by hand (no flag)", async () => {
+  let called = false;
+  _internal.setEbayRepost(async () => { called = true; });
+  try {
+    const db = new FakeFirestore({ products: { p1: plainProduct({ quantity: 0, saleStatus: "sold", crossPostStatus: {} }) } });
+    const r = await _internal.restockCore(db, UID, { productId: "p1", quantity: 2 });
+    assert.equal(called, false);
+    assert.equal(r.ebay, null);
+  } finally { _internal.setEbayRepost(null); }
+});

@@ -2339,13 +2339,15 @@ struct SettingsSheet: View {
                     }
                 }
 
+                SoldOutSettingsSection()
+
                 Section(header: Text("Mercari")) {
                     NavigationLink {
                         MercariSettingsView()
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Mercari settings")
-                            Text("Smart Pricing, what sold out does on Mercari, and how autofill picks labels and carriers.")
+                            Text("Smart Pricing, and how autofill picks labels and carriers.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }

@@ -19,6 +19,10 @@ struct SoldOutConfirmSheet: View {
     @State private var enabled: Set<String> = []
 
     private let action = SoldOutRunner.mercariAction
+    /// Settings › When sold out; the server applies it.
+    private let ebayAction = EbaySoldOutAction(
+        rawValue: UserDefaults.standard.string(forKey: EbaySoldOutAction.storageKey) ?? ""
+    ) ?? .zero
 
     /// The jobs these listings would become, used only to work out the toggles.
     private var previewJobs: [SoldOutJob] {
@@ -52,6 +56,11 @@ struct SoldOutConfirmSheet: View {
                                     Text(action.label)
                                         .font(.footnote)
                                         .foregroundStyle(action == .delete ? Color.red : Color.secondary)
+                                } else if platform == "ebay" {
+                                    Spacer()
+                                    Text(ebayAction.label)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
