@@ -22,6 +22,8 @@ import { duplicateFrame } from "../lib/gridSplit";
 import VariationsPanel from "../components/VariationsPanel";
 import { variationsModel } from "../lib/variations";
 import Modal from "../components/ui/Modal";
+import MercariLinkField from "../components/MercariLinkField";
+import { parseMercariId, mercariItemUrl, mercariLinkPatch } from "../lib/mercari";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -118,6 +120,11 @@ export function normalizeOptions(product) {
 export function normalizeVariants(product) {
   return Array.isArray(product?.variants)
     ? product.variants.map((v) => ({
+        // Every stored field first: platform pointers (ebayOfferId / ebayVariantSku,
+        // etsyGroupKey, tiktokSkuId, crossPostListingIds.mercari), photo tags, …
+        // These rows are written back whole (listing-price edits, the options editor),
+        // so anything not carried here was deleted from the doc.
+        ...v,
         id: v.id,
         optionValues: v.optionValues ?? {},
         sku: v.sku ?? null,
@@ -2586,6 +2593,7 @@ function VariantsEditor({
   onVariantQuantityCommit,
   onOptionsChange,
   onVariantFieldChange,
+  onVariantMercariLink,
   onBulkFieldChange,
   onBulkSetActive,
   onMergeUnmatched,
@@ -2747,11 +2755,11 @@ function VariantsEditor({
             title={v.mercariUrl}
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey) return;
-              const url = prompt("Edit Mercari URL or item ID:", v.mercariUrl);
+              const url = prompt("Edit Mercari URL or item ID (empty to unlink):", v.mercariUrl);
               if (url !== null) {
                 e.preventDefault();
-                onVariantFieldChange(v.id, "mercariUrl", url || null);
-                onCommit();
+                const err = onVariantMercariLink(v.id, url);
+                if (err) alert(err);
               }
             }}
           >
@@ -2765,8 +2773,8 @@ function VariantsEditor({
             onClick={() => {
               const url = prompt("Paste Mercari URL or item ID:");
               if (url) {
-                onVariantFieldChange(v.id, "mercariUrl", url);
-                onCommit();
+                const err = onVariantMercariLink(v.id, url);
+                if (err) alert(err);
               }
             }}
           >
@@ -4327,6 +4335,29 @@ function ProductDetail() {
     setVariants((prev) => prev.map((v) => (v.id === variantId ? { ...v, [field]: value } : v)));
   }
 
+  // A size's Mercari link from pasted text (URL, share text or id); "" / null unlinks.
+  // Returns an error message, or null. Builds and saves in one step: setting the row
+  // and committing separately saved the old rows.
+  function setVariantMercariLink(variantId, input) {
+    const text = (input ?? "").trim();
+    const id = text ? parseMercariId(text) : null;
+    if (text && !id) return "No Mercari item ID found in that link.";
+    const next = variants.map((v) => {
+      if (v.id !== variantId) return v;
+      const ids = { ...(v.crossPostListingIds ?? {}) };
+      if (id) ids.mercari = id; else delete ids.mercari;
+      return {
+        ...v,
+        crossPostListingIds: ids,
+        mercariListingId: id,
+        mercariUrl: id ? mercariItemUrl(id) : null,
+        mercariStatus: id ? "active" : (v.mercariStatus === "active" ? "draft" : v.mercariStatus ?? null),
+      };
+    });
+    persistVariants(options, next);
+    return null;
+  }
+
   function commitVariantsNow() {
     persistVariants(options, variants);
   }
@@ -4614,10 +4645,8 @@ function ProductDetail() {
       return;
     }
     await updateDoc(doc(db, "products", product.id), {
-      "listingStatus.mercari": "draft",
-      "listingId.mercari": deleteField(),
-      "listingUrl.mercari": deleteField(),
-      "listingError.mercari": deleteField(),
+      ...mercariLinkPatch(null, deleteField),
+      "crossPostErrors.mercari": deleteField(),
       mercariSyncedTitle: deleteField(),
       mercariSyncedDescription: deleteField(),
       mercariSyncedPrice: deleteField(),
@@ -4887,6 +4916,7 @@ function ProductDetail() {
     await updateDoc(doc(db, "products", product.id), {
       variants: variants.map((v) => (v.id === variant.id ? {
         ...v,
+        crossPostListingIds: (() => { const { mercari, ...rest } = v.crossPostListingIds ?? {}; return rest; })(),
         mercariStatus: "draft",
         mercariListingId: null,
         mercariUrl: null,
@@ -4912,16 +4942,6 @@ function ProductDetail() {
     });
   }
 
-  function parseMercariId(input) {
-    const trimmed = (input ?? "").trim();
-    if (!trimmed) return null;
-    const itemMatch = trimmed.match(/\/item\/(m[A-Za-z0-9]+)/);
-    if (itemMatch) return itemMatch[1];
-    const bareMatch = trimmed.match(/^m[A-Za-z0-9]+$/);
-    if (bareMatch) return bareMatch[0];
-    return null;
-  }
-
   async function linkVariantMercariListing(variant, input) {
     if (!product) return;
     const mercariId = parseMercariId(input);
@@ -4934,11 +4954,13 @@ function ProductDetail() {
         `This Mercari listing is already linked to variant "${Object.values(duplicate.optionValues).join(" / ") || duplicate.sku || "Variant"}".`
       );
     }
-    const url = `https://www.mercari.com/us/item/${mercariId}/`;
+    const url = mercariItemUrl(mercariId);
     await updateDoc(doc(db, "products", product.id), {
       variants: variants.map((v) => (v.id === variant.id
         ? {
           ...v,
+          // iOS + the sales cascade read the size's id here (PostToPlan.variantsSettingMercari).
+          crossPostListingIds: { ...(v.crossPostListingIds ?? {}), mercari: mercariId },
           mercariStatus: "active",
           mercariListingId: mercariId,
           mercariUrl: url,
@@ -4965,11 +4987,8 @@ function ProductDetail() {
         `This Mercari listing is already linked to variant "${Object.values(variantDuplicate.optionValues).join(" / ") || variantDuplicate.sku || "Variant"}".`
       );
     }
-    const url = `https://www.mercari.com/us/item/${mercariId}/`;
     await updateDoc(doc(db, "products", product.id), {
-      "listingStatus.mercari": "active",
-      "listingId.mercari": mercariId,
-      "listingUrl.mercari": url,
+      ...mercariLinkPatch(mercariId, deleteField),
       updatedAt: serverTimestamp(),
     });
   }
@@ -6279,38 +6298,15 @@ function ProductDetail() {
                 )}
               </div>
 
-              {/* Mercari URL field for non-variant products */}
-              {!product?.hasVariants && mercariStatus && (
-                <div className="modal-field" style={{ marginTop: 12, marginBottom: 8, maxWidth: 300 }}>
-                  <div style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
-                    <span>✏️ Mercari listing URL</span>
-                  </div>
-                  <input
-                    className="input"
-                    type="text"
-                    placeholder="https://www.mercari.com/sell/item/m..."
-                    value={mercariUrl || ""}
-                    onChange={(e) => {
-                      const url = e.target.value;
-                      markFieldsDirty({ "listingUrl.mercari": url || null });
-                    }}
-                    onBlur={(e) => {
-                      const url = e.target.value.trim();
-                      if (url) {
-                        const id = url.match(/item\/([a-z0-9]+)/i)?.[1];
-                        if (id) {
-                          markFieldsDirty({ "listingId.mercari": id });
-                        }
-                      } else {
-                        markFieldsDirty({ "listingUrl.mercari": null, "listingId.mercari": null });
-                      }
-                    }}
-                    style={{ fontSize: 12 }}
-                  />
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>
-                    Paste the Mercari listing URL. Leave empty to unlink. Mercari ID is auto-extracted.
-                  </div>
-                </div>
+              {/* Mercari link for non-variant products (sizes link theirs in the variants table) */}
+              {!product?.hasVariants && (
+                <MercariLinkField
+                  linkedId={product?.crossPostListingIds?.mercari ?? null}
+                  onSave={(id) => updateDoc(doc(db, "products", product.id), {
+                    ...mercariLinkPatch(id, deleteField),
+                    updatedAt: serverTimestamp(),
+                  })}
+                />
               )}
 
               <div className="modal-field" style={{ marginTop: 8, marginBottom: 8, maxWidth: 200 }}>
@@ -6502,6 +6498,7 @@ function ProductDetail() {
               onVariantQuantityCommit={handleVariantQuantityCommit}
               onOptionsChange={handleOptionsChange}
               onVariantFieldChange={updateVariantField}
+              onVariantMercariLink={setVariantMercariLink}
               onBulkFieldChange={bulkSetFieldForPrimaryValue}
               onBulkSetActive={bulkSetActive}
               onMergeUnmatched={mergeUnmatchedInto}
