@@ -742,7 +742,8 @@ export default function CreateDraftModal({ onClose, onCreated }) {
         userId: uid,
         source: "photo_upload",
         title: finalTitle,
-        brand: brand.trim() || undefined,
+        // Firestore refuses `undefined`: leave the field off when Brand is blank.
+        ...(brand.trim() ? { brand: brand.trim() } : {}),
         description: description.trim(),
         images: storedImages,
         imageAssets: storedImageAssets,
