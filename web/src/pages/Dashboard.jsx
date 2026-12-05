@@ -196,9 +196,12 @@ function ListModal({ product, onClose, onListed }) {
   );
 }
 
-// ── Import bar ────────────────────────────────────────────────────────────────
+// ── "+ Text" dialog ───────────────────────────────────────────────────────────
 
-function ImportBar({ onImported }) {
+// Paste links or describe items (was an always-open card on Products; 2026-12-06 the
+// user asked for just "+ Photo" / "+ Text" buttons). Closes itself once everything
+// imported; stays open to show failures.
+function TextImportModal({ onClose, onImported }) {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
@@ -224,7 +227,7 @@ function ImportBar({ onImported }) {
       ? `${lines.length} ${lines.length === 1 ? "product link" : "product links"} · imports with variants`
       : lines.length
         ? `${lines.length} line${lines.length === 1 ? "" : "s"}${urls.length ? ` · ${urls.length} link${urls.length === 1 ? "" : "s"}` : ""}`
-        : "Paste product links or describe what you're selling. Weverse and AliExpress links import as before; Amazon, eBay and other links, and plain text, become drafts.";
+        : "Links or a description. One item per line.";
 
   async function handleImport() {
     if (!lines.length) return;
@@ -239,9 +242,8 @@ function ImportBar({ onImported }) {
         const url = lines[0];
         const fn = url.includes("shop.weverse.io") ? "weverseImportProduct" : "aliexpressImportProduct";
         const result = await callFunction(fn)({ productUrl: url });
-        setText("");
-        setStatus("");
         onImported?.(result.data.productId);
+        onClose();
       } else if (lines.every(isWeverseSale)) {
         // 10 per call: the server refuses more than 25 (2026-11-28).
         const res = { importedCount: 0, existingCount: 0, errors: [], productIds: [] };
@@ -266,6 +268,7 @@ function ImportBar({ onImported }) {
           setError(`${errors.length} item${errors.length === 1 ? "" : "s"} failed — ${preview}${errors.length > 3 ? "…" : ""}`);
         }
         onImported?.(res?.productIds?.[0]);
+        if (!errors.length) onClose();
       } else {
         // Several AliExpress links (or a mix): one importer call each, in order.
         let imported = 0;
@@ -281,8 +284,9 @@ function ImportBar({ onImported }) {
         }
         setText("");
         setStatus(`${imported} imported.`);
-        if (failures.length) setError(failures.slice(0, 3).join("; "));
         onImported?.();
+        if (failures.length) setError(failures.slice(0, 3).join("; "));
+        else onClose();
       }
     } catch (e) {
       setError(e.message ?? "Import failed");
@@ -292,50 +296,54 @@ function ImportBar({ onImported }) {
     }
   }
 
+  // The follow-up dialogs replace this one rather than stacking on it.
+  if (shopModalUrl) {
+    return (
+      <WeverseShopImportModal
+        shopUrl={shopModalUrl}
+        onClose={onClose}
+        onImported={(productIds) => productIds.forEach((id) => onImported?.(id))}
+      />
+    );
+  }
+  if (textModal != null) {
+    return (
+      <TextToListingsModal
+        text={textModal}
+        onClose={onClose}
+        onCreated={(ids) => ids.forEach((id) => onImported?.(id))}
+      />
+    );
+  }
+
   return (
-    <div className="card" style={{ marginBottom: 24 }}>
-      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>{hint}</div>
-
-      <div className="input-group" style={{ flexDirection: "column", gap: 8 }}>
-        <textarea
-          className="input"
-          rows={lines.length > 1 || urls.length ? 4 : 2}
-          placeholder={"iphone 18 pro case https://www.amazon.com/dp/B0CHX1W1XY\namazing spider man issues 211-215, bagged and boarded\nhttps://shop.weverse.io/en/shop/USD/artists/.../sales/..."}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleImport(); }}
-        />
-        <button
-          className="btn btn-primary"
-          style={{ alignSelf: "flex-end" }}
-          onClick={handleImport}
-          disabled={loading || !text.trim()}
-        >
-          {loading ? "Importing…" : isShopSectionUrl ? "Preview Items" : "Import"}
-        </button>
-      </div>
-
-      {status && <div style={{ marginTop: 8, fontSize: 13, color: "var(--success)" }}>{status}</div>}
-      {error && <div style={{ marginTop: 8, fontSize: 13, color: "var(--danger)" }}>{error}</div>}
-
-      {shopModalUrl && (
-        <WeverseShopImportModal
-          shopUrl={shopModalUrl}
-          onClose={() => setShopModalUrl(null)}
-          onImported={(productIds) => {
-            setText("");
-            productIds.forEach((id) => onImported?.(id));
-          }}
-        />
-      )}
-      {textModal != null && (
-        <TextToListingsModal
-          text={textModal}
-          onClose={() => setTextModal(null)}
-          onCreated={(ids) => { setText(""); ids.forEach((id) => onImported?.(id)); }}
-        />
-      )}
-    </div>
+    <Modal
+      title="Add from text"
+      onClose={loading ? undefined : onClose}
+      width={560}
+      footer={
+        <>
+          <button className="btn btn-ghost" onClick={onClose} disabled={loading}>Cancel</button>
+          <button className="btn btn-primary" onClick={handleImport} disabled={loading || !text.trim()}>
+            {loading ? "Importing…" : isShopSectionUrl ? "Preview Items" : "Import"}
+          </button>
+        </>
+      }
+    >
+      <textarea
+        className="input"
+        autoFocus
+        rows={6}
+        style={{ width: "100%" }}
+        placeholder={"iphone 18 pro case https://www.amazon.com/dp/B0CHX1W1XY\namazing spider man issues 211-215, bagged and boarded\nhttps://shop.weverse.io/en/shop/USD/artists/.../sales/..."}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleImport(); }}
+      />
+      <div className="text-footnote text-muted" style={{ marginTop: 6 }}>{hint}</div>
+      {status && <div className="text-footnote text-success" style={{ marginTop: 8 }}>{status}</div>}
+      {error && <div className="text-footnote text-danger" style={{ marginTop: 8 }}>{error}</div>}
+    </Modal>
   );
 }
 
@@ -583,6 +591,7 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showTextModal, setShowTextModal] = useState(false);
   const [phoneOnly, setPhoneOnly] = useState(false); // the Phone button
   const [showPhoneDrafts, setShowPhoneDrafts] = useState(false); // account setting
   const [view, setView] = useState(readView);
@@ -822,10 +831,10 @@ export default function Dashboard() {
             </button>
           </>
         ) : !selectMode ? (
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Draft from Photo
-          </button>
+          <>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>+ Photo</button>
+            <button className="btn btn-primary" onClick={() => setShowTextModal(true)}>+ Text</button>
+          </>
         ) : null}
       </div>
 
@@ -838,7 +847,9 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <ImportBar onImported={() => setFilter("all")} />
+      {showTextModal && (
+        <TextImportModal onClose={() => setShowTextModal(false)} onImported={() => setFilter("all")} />
+      )}
 
       {error && <div className="card" style={{ marginBottom: 20, color: "var(--danger)" }}>{error}</div>}
 
@@ -855,10 +866,11 @@ export default function Dashboard() {
       ) : regularProducts.length === 0 ? (
         <div className="empty-state">
           <div style={{ fontSize: 32 }}>📦</div>
-          <p>No products yet. Import from Weverse, AliExpress, or create a draft from a photo.</p>
-          <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => setShowCreateModal(true)}>
-            📷 Create Draft from Photo
-          </button>
+          <p>No products yet.</p>
+          <div className="hstack" style={{ marginTop: 12, gap: 8, justifyContent: "center" }}>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>+ Photo</button>
+            <button className="btn btn-primary" onClick={() => setShowTextModal(true)}>+ Text</button>
+          </div>
         </div>
       ) : (
         <>
