@@ -18,6 +18,8 @@ import { confirmDeleteProduct, isLiveOnMercari } from "../lib/deleteProduct";
 import { deleteProduct } from "../lib/productOps";
 import { madeOn, isWaitingForAI, visibleProducts } from "../lib/draftOrigin";
 import { orderProducts, moveId } from "../lib/productOrder";
+import { splitSoldOut } from "../lib/soldOut";
+import SoldOutSection from "../components/SoldOutSection";
 import { platformName, platformShortName } from "../lib/platforms";
 import Modal from "../components/ui/Modal";
 
@@ -726,6 +728,10 @@ export default function Dashboard() {
     );
   }
 
+  // Sold-out products leave the list for the collapsed "N Sold Out" section (same as the app).
+  const [listedProducts, soldOutProducts] = splitSoldOut(filteredProducts);
+  filteredProducts = listedProducts;
+
   const allSelected = filteredProducts.length > 0 && filteredProducts.every((p) => selectedIds.has(p.id));
   const someSelected = filteredProducts.some((p) => selectedIds.has(p.id));
 
@@ -981,6 +987,7 @@ export default function Dashboard() {
               );
             })}
           </div>
+          {!selectMode && <SoldOutSection products={soldOutProducts} />}
         </>
       )}
 

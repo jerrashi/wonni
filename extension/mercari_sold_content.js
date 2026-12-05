@@ -3,10 +3,10 @@
 // Does NOTHING on its own (it used to auto-record every sale it saw). The web
 // dashboard's Sales refresh asks background.js to open each list in a background
 // tab; background.js then sends this script MERCARI_SCAN_TAB {knownIds} and it:
-//   1. scrolls + extracts the rows, newest first (same three-phase extraction as
+//   1. scrolls + extracts the rows, last updated first (same three-phase extraction as
 //      the iOS app's MercariScanJS, which is fixture-tested — keep them in step);
-//   2. stops at the first row whose id is already known (recorded, waiting or
-//      hidden): the list is newest first, so everything below it was seen before;
+//   2. skips rows whose id is already known (recorded, waiting or hidden) and stops
+//      after 10 known in a row: everything further down was seen before;
 //   3. enriches each new row from its item + order-status pages (price, take-home,
 //      sold date, photo) where those pages carry them;
 //   4. answers with the rows. Recording happens on the dashboard
@@ -54,7 +54,7 @@
     return { name, price: priceText ? parseFloat(priceText) || null : null };
   }
 
-  /** Rows currently on the page, in page order (newest first with sortBy=7). */
+  /** Rows currently on the page, in page order (most recently updated first with sortBy=7). */
   function extractRows() {
     const results = [];
     const seen = new Set();
@@ -157,13 +157,22 @@
     // Wait for the list to render (Mercari is a client-rendered app).
     for (let i = 0; i < 15 && !document.querySelector('a[href*="/item/m"], #__NEXT_DATA__'); i++) await sleep(700);
 
+    // The list is sorted by LAST UPDATED (sortBy=7), not sold date: an old sale that was
+    // just shipped, delivered or rated jumps to the top. Stopping at the first known row
+    // hid every new sale below it, so known rows are skipped and the scan stops only after
+    // KNOWN_RUN_TO_STOP of them in a row (same rule as the app: knownRunToStop).
+    const KNOWN_RUN_TO_STOP = 10;
     const fresh = [];
-    let stopped = false, lastCount = 0, still = 0;
+    let stopped = false, lastCount = 0, still = 0, knownRun = 0;
     for (let round = 0; round < 30 && !stopped; round++) {
       const rows = extractRows();
       for (const r of rows.slice(lastCount)) {
-        if (known.has(r.id)) { stopped = true; break; }
-        fresh.push(r);
+        if (known.has(r.id)) {
+          if (++knownRun >= KNOWN_RUN_TO_STOP) { stopped = true; break; }
+          continue;
+        }
+        knownRun = 0;
+        if (!fresh.some((f) => f.id === r.id)) fresh.push(r);
       }
       if (stopped) break;
       if (rows.length <= lastCount) { if (++still >= 3) break; } else { still = 0; lastCount = rows.length; }

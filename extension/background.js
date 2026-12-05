@@ -363,8 +363,8 @@ async function reportMercariStatus(idToken, productId, outcome) {
 }
 
 // Sales refresh from the web dashboard: reads Mercari's "in progress" then
-// "complete" list (newest first) in a background tab each, stopping per list at
-// the first already-known id, and returns the new rows. Records nothing — the
+// "complete" list (sortBy=7 = Last updated) in a background tab each, skipping
+// already-known ids and stopping after 10 in a row, and returns the new rows. Records nothing — the
 // dashboard sends the rows to reviewMercariSales. (Replaced the old auto-record
 // on every visit to the in-progress page, 2026-11-14.)
 async function handleScanMercariSales(knownIds = []) {
