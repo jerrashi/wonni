@@ -34,8 +34,9 @@ const weverseOrderTasks = require("./weverse_order_tasks");
 const bulkDrafts = require("./bulk_drafts");
 const tiktok = require("./tiktok");
 const aliexpress = require("./aliexpress");
+const productOps = require("./product_ops");
 
-const domains = { sales, mercari, listings, ebay, etsy, enrichment, settings, crossPostRules, weverseOrderTasks, bulkDrafts, tiktok, aliexpress };
+const domains = { sales, mercari, listings, ebay, etsy, enrichment, settings, crossPostRules, weverseOrderTasks, bulkDrafts, tiktok, aliexpress, productOps };
 
 /** Flat list of every contract: [{ name, summary, request, response, domain }]. */
 const ALL = Object.entries(domains).flatMap(([domain, mod]) =>
@@ -107,6 +108,8 @@ module.exports = {
   PendingItemSchema: bulkDrafts.PendingItemSchema,
   SourceProductSchema: bulkDrafts.SourceProductSchema,
   CommitErrorSchema: bulkDrafts.CommitErrorSchema,
+  ProductOpResultSchema: productOps.ProductOpResultSchema,
+  PlatformOutcomeSchema: productOps.PlatformOutcomeSchema,
   ALL,
   RequestSchemas,
   ResponseSchemas,

@@ -1,0 +1,185 @@
+/**
+ * product_update.js — `productUpdate {productId, fields}`.
+ *
+ * The one way either app saves a product edit (2026-12-06, user: "edits, once
+ * saved, should just sync with connected marketplaces instantly"). Replaces the
+ * web's direct updateDoc + ebayUpdateListing, the Sync / "Update eBay" dialog,
+ * and iOS's copy-then-ebayUpdateListing (`ProductRepository.pushListingEdits`).
+ *
+ *   1. Refuse fields only the server writes (marketplace ids / statuses) and dotted
+ *      paths (a `variants.0.x` path turns the array into a map).
+ *   2. Keep each variant's marketplace pointers (ebayOfferId, tiktokSkuId, …) when
+ *      the app sends a variant without them — iOS used to drop them on every edit.
+ *   3. Check every photo URL in our bucket exists. A missing one (an upload that
+ *      never finished) still saves, but nothing is pushed: eBay would list the
+ *      product with no photos.
+ *   4. Write the fields, then push to every live marketplace when a field a
+ *      marketplace shows changed. Each outcome lands in `platformSync.<platform>`
+ *      on the doc and in the response.
+ */
+
+"use strict";
+
+const admin = require("firebase-admin");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { validated } = require("./contracts");
+const { livePlatforms } = require("./cascade_delete")._internal;
+
+const BUCKET = "wonni-app.firebasestorage.app";
+
+/** Top-level fields the server owns. Marketplace handlers write these. */
+const SERVER_OWNED = new Set([
+  "userId", "createdAt", "updatedAt", "importedAt", "platformSync",
+  "crossPostStatus", "crossPostListingIds", "crossPostErrors",
+  "ebayOfferId", "ebayListingId", "ebayListingUrl", "ebayInventoryItemGroupKey", "ebayStatus",
+  "ebayEndedWhenSoldOut", "ebayListingGroups",
+  "etsyListingId", "etsyStatus", "etsyListingUrl",
+  "tiktokProductId", "tiktokStatus", "tiktokSkuId",
+]);
+
+/** Variant keys a marketplace handler owns: kept from the stored variant. */
+const isVariantPointer = (key) => /^(ebay|etsy|tiktok)[A-Z]/.test(key);
+
+/** Fields a marketplace shows. Only these trigger a push. */
+const MARKETPLACE_FIELDS = new Set([
+  "title", "description", "listingPrice", "quantity", "condition", "brand", "category", "tags",
+  "images", "listingImages", "imageAssets", "options", "variants", "hasVariants",
+  "quantityVariesByVariant", "priceVariesByVariant", "variationPrices", "priceVariesBySubVariation",
+  "quantityVariesBySubVariation", "photosVaryByVariation", "photosVaryBySubVariation",
+  "weightLbs", "weightOz", "lengthIn", "widthIn", "heightIn", "handlingTimeDays", "buyerPaysShipping",
+  "ebayCategoryId", "ebayConditionId", "itemSpecifics", "geminiItemSpecifics", "shortTitle",
+  "grader", "grade", "gradeCertNumber",
+]);
+
+function refusedFields(fields) {
+  return Object.keys(fields).filter((k) => k.includes(".") || SERVER_OWNED.has(k));
+}
+
+/** Incoming variants keep the stored marketplace pointers they don't carry. */
+function mergeVariantPointers(incoming, stored) {
+  const byId = new Map((Array.isArray(stored) ? stored : []).map((v) => [v?.id, v]));
+  return incoming.map((v) => {
+    const old = byId.get(v.id);
+    if (!old) return v;
+    const kept = {};
+    for (const [k, val] of Object.entries(old)) {
+      if (isVariantPointer(k) && !(k in v)) kept[k] = val;
+    }
+    return { ...v, ...kept };
+  });
+}
+
+/** Storage object path for a URL in our bucket, or null for anything else. */
+function objectPathFor(url) {
+  if (typeof url !== "string") return null;
+  const plain = `https://storage.googleapis.com/${BUCKET}/`;
+  if (url.startsWith(plain)) return decodeURIComponent(url.slice(plain.length).split("?")[0]);
+  const api = `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/`;
+  if (url.startsWith(api)) return decodeURIComponent(url.slice(api.length).split("?")[0]);
+  return null;
+}
+
+/** Every photo field in the patch, deduped. */
+function photoUrls(fields) {
+  const urls = [
+    ...(fields.images ?? []),
+    ...(fields.listingImages ?? []),
+    ...(fields.imageAssets ?? []).map((a) => a?.url),
+  ];
+  return [...new Set(urls.filter(Boolean))];
+}
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+async function productUpdateCore({ db, uid, productId, fields, deps }) {
+  const refused = refusedFields(fields);
+  if (refused.length) {
+    throw new HttpsError("invalid-argument", `These fields can't be edited directly: ${refused.join(", ")}.`);
+  }
+
+  const ref = db.collection("products").doc(productId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "Product not found.");
+  const stored = snap.data();
+  if (stored.userId !== uid) throw new HttpsError("permission-denied", "Not your product.");
+
+  const patch = { ...fields };
+  if (Array.isArray(patch.variants)) patch.variants = mergeVariantPointers(patch.variants, stored.variants);
+
+  const changed = Object.keys(patch).filter((k) => !same(patch[k], stored[k]));
+  const warnings = [];
+
+  // Photos: only ones in our bucket can be checked; external URLs are taken as is.
+  const paths = photoUrls(patch).map(objectPathFor).filter(Boolean);
+  const exists = await Promise.all(paths.map((p) => deps.photoExists(p).catch(() => false)));
+  const missing = paths.filter((_, i) => !exists[i]).length;
+  if (missing) {
+    warnings.push(`${missing} photo${missing === 1 ? " isn't" : "s aren't"} uploaded. Add ${missing === 1 ? "it" : "them"} again, then save.`);
+  }
+
+  const now = deps.now();
+  if (changed.length) await ref.update({ ...patch, updatedAt: now });
+
+  const product = { ...stored, ...patch };
+  const { api, manual } = livePlatforms(product);
+  const needsPush = changed.some((k) => MARKETPLACE_FIELDS.has(k));
+  const platforms = {};
+  if (needsPush) {
+    if (missing) {
+      for (const p of api) platforms[p] = { state: "skipped", message: "Not updated: photos are missing." };
+    } else {
+      const results = await Promise.allSettled(api.map((p) => deps.updaters[p](productId)));
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") platforms[api[i]] = { state: "updated", message: null };
+        else {
+          const message = r.reason?.message ?? String(r.reason);
+          console.error(`[productUpdate] ${api[i]} failed for ${productId}: ${message}`);
+          platforms[api[i]] = { state: "failed", message };
+        }
+      });
+    }
+    for (const p of manual) platforms[p] = { state: "needsClient", message: "Update it on Mercari." };
+  }
+
+  // Remember the last outcome per marketplace so both apps can show it later.
+  if (Object.keys(platforms).length) {
+    const platformSync = { ...(stored.platformSync ?? {}) };
+    for (const [p, o] of Object.entries(platforms)) platformSync[p] = { ...o, at: now };
+    await ref.update({ platformSync });
+  }
+
+  return { productId, changed, platforms, warnings };
+}
+
+// Required lazily: these modules register their own onCall functions at load.
+function realDeps(uid) {
+  const run = (fn) => (productId) => fn.run({ auth: { uid }, data: { productId } });
+  const bucket = admin.storage().bucket(BUCKET);
+  return {
+    now: () => admin.firestore.FieldValue.serverTimestamp(),
+    photoExists: async (path) => (await bucket.file(path).exists())[0],
+    updaters: {
+      ebay: run(require("./ebay_listing").ebayUpdateListing),
+      etsy: run(require("./etsy_listing").etsyUpdateListing),
+      tiktok: run(require("./tiktok_listing").tiktokUpdateListing),
+    },
+  };
+}
+
+const { EBAY_CLIENT_ID, EBAY_CLIENT_SECRET } = require("./ebay_auth");
+const { TT_APP_KEY, TT_APP_SECRET } = require("./tiktok_auth");
+
+exports.productUpdate = onCall(
+  // The marketplace handlers run in THIS process, so bind the secrets they read
+  // (Etsy reads Secret Manager directly and needs none).
+  { secrets: [EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, TT_APP_KEY, TT_APP_SECRET], timeoutSeconds: 300, memory: "512MiB" },
+  validated("productUpdate", async (data, request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Must be signed in.");
+    return productUpdateCore({
+      db: admin.firestore(), uid, productId: data.productId, fields: data.fields, deps: realDeps(uid),
+    });
+  }),
+);
+
+exports._internal = { productUpdateCore, mergeVariantPointers, objectPathFor, refusedFields, MARKETPLACE_FIELDS };

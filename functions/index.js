@@ -61,6 +61,7 @@ const { syncSales, syncSalesScheduled, getOrderTakeHome } = require("./sale_poll
 const { postToWonni } = require("./wonni_listing");
 const { deleteProductEverywhere } = require("./cascade_delete");
 const { pushProductEdits } = require("./push_product_edits");
+const { productUpdate } = require("./product_update");
 const { startPostJob, onPostJobCreated } = require("./post_jobs");
 const { watchStockSourcesScheduled } = require("./stock_watch");
 const { applyCrossPostRules } = require("./cross_post");
@@ -172,6 +173,7 @@ module.exports = {
   postToWonni,
   deleteProductEverywhere,
   pushProductEdits,
+  productUpdate,
   startPostJob,
   onPostJobCreated,
 
