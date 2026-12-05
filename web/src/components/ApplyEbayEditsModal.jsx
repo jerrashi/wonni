@@ -27,10 +27,17 @@ export default function ApplyEbayEditsModal({ product, listingDetails, onApply, 
           background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 12, padding: 24, maxWidth: 400, boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)"
         }}>
           <h3>eBay & Wonni are in sync</h3>
-          <p style={{ color: "var(--muted)", marginTop: 8, marginBottom: 16 }}>Title, description, price, quantity, and photos all match. No changes needed.</p>
-          <button className="btn btn-primary" onClick={onCancel} style={{ width: "100%" }}>
-            Close
-          </button>
+          {/* Photos are compared by count only (eBay re-hosts them under its own
+              URLs), so a swapped photo still reads as in sync — hence the push. */}
+          <p style={{ color: "var(--muted)", marginTop: 8, marginBottom: 16 }}>Title, description, price and quantity match. Photos are compared by count only.</p>
+          <div style={{ display: "flex", gap: 12 }}>
+            <button className="btn btn-ghost" onClick={onCancel} disabled={isLoading} style={{ flex: 1 }}>
+              Close
+            </button>
+            <button className="btn btn-primary" onClick={() => onApply("wonni")} disabled={isLoading} style={{ flex: 1 }}>
+              {isLoading ? "Updating…" : "Update eBay"}
+            </button>
+          </div>
         </div>
       </div>
     );
