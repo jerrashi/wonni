@@ -16,6 +16,10 @@ import { usePostJobs } from "../lib/postJobs";
 import { SplitListingChip, PostJobChip } from "../components/ListingChips";
 import { resolveListingPrice, variantPrice, suggestedListingPrice, productCost } from "../lib/pricing";
 import { confirmDeleteProduct, deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
+
+// Live on eBay right now: an active status or a listing id. Offer pointers alone
+// don't count (they outlive a withdrawn listing, which must not be revised).
+const isLiveOnEbay = (p) => p?.crossPostStatus?.ebay === "active" || !!p?.crossPostListingIds?.ebay;
 import { extensionError } from "../lib/extensionError";
 import { useGridSplit, drawGridFrames } from "../components/useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
@@ -3551,6 +3555,26 @@ function ProductDetail() {
   }
   const scheduleWriteFields = useDebouncedCallback(writeFieldsNow, 1000);
 
+  // ── Auto-sync to eBay ───────────────────────────────────────────────────────
+  // Wonni is the master listing: every edit saved here is pushed to the live eBay
+  // listing a few seconds after the last change (so typing doesn't revise eBay per
+  // keystroke). ebayUpdateListing re-reads products/{id}, so it sends what's saved.
+  const [ebaySync, setEbaySync] = useState(null); // null | "syncing" | "done" | { error }
+  async function pushEditsToEbay() {
+    await writeFieldsNow();
+    setEbaySync("syncing");
+    try {
+      await callFunction("ebayUpdateListing")({ productId });
+      setEbaySync("done");
+    } catch (e) {
+      console.warn("Could not update eBay:", e);
+      setEbaySync({ error: e.message || "eBay update failed." });
+    }
+  }
+  const scheduleEbayPush = useDebouncedCallback(pushEditsToEbay, 4000);
+  // Leaving the page mid-wait still sends the last edit.
+  useEffect(() => () => scheduleEbayPush.flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
   function markFieldsDirty(patch) {
     const fields = { ...(localFieldsRef.current ?? {}), ...patch };
     localFieldsRef.current = fields;
@@ -3567,6 +3591,10 @@ function ProductDetail() {
         if (!snap.exists()) { setProduct(null); setError("Product not found."); setLoading(false); return; }
         const next = { id: snap.id, ...snap.data() };
         setProduct(next);
+        // A write from THIS tab (any of the page's save paths) shows up here first
+        // with pending writes; server echoes, other devices and the eBay function's
+        // own bookkeeping don't, so they never trigger a push.
+        if (snap.metadata.hasPendingWrites && isLiveOnEbay(next)) scheduleEbayPush();
 
         // This tab's own in-flight edits (always freshest) win over the server's
         // echo. Once the debounced write lands, localFieldsRef is cleared, so the
@@ -5241,7 +5269,12 @@ function ProductDetail() {
         <span className="spacer" />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {saving && <span className="page-subtitle">Saving…</span>}
-          {!saving && lastSaveTime && <span className="page-subtitle">Saved</span>}
+          {!saving && lastSaveTime && !ebaySync && <span className="page-subtitle">Saved</span>}
+          {!saving && ebaySync === "syncing" && <span className="page-subtitle">Updating eBay…</span>}
+          {!saving && ebaySync === "done" && <span className="page-subtitle">Saved · eBay updated</span>}
+          {!saving && ebaySync?.error && (
+            <span className="page-subtitle text-danger" title={ebaySync.error}>eBay not updated</span>
+          )}
           {product && (
             <button
               ref={postButtonRef}
