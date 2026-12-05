@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
@@ -36,6 +36,19 @@ export default function Layout({ children }) {
     try { return localStorage.getItem("sidebarCollapsed") === "1"; } catch { return false; }
   });
 
+  // On phones the nav is a sticky top bar; publish its height so a page's own pinned
+  // block (.page-sticky) sits under it instead of behind it.
+  const navRef = useRef(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const set = () => document.documentElement.style.setProperty("--nav-bar-h", `${nav.offsetHeight}px`);
+    const ro = new ResizeObserver(set);
+    ro.observe(nav);
+    set();
+    return () => ro.disconnect();
+  }, []);
+
   async function handleSignOut() {
     await signOut(auth);
     navigate("/login");
@@ -49,7 +62,7 @@ export default function Layout({ children }) {
 
   return (
     <div className={`app-layout ${collapsed ? "sidebar-collapsed" : ""}`}>
-      <nav className="sidebar" aria-label="Main">
+      <nav className="sidebar" aria-label="Main" ref={navRef}>
         <div className="sidebar-top">
           <span className="sidebar-logo">Wonni</span>
           <button

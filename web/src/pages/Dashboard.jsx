@@ -802,6 +802,8 @@ export default function Dashboard() {
     <Layout>
       {/* iOS top bar: (Select | Done · Select All) · actions trailing. Once
           something is selected the trailing side becomes the selection actions. */}
+      {/* Toolbar, title, filters and tags stay pinned while the products scroll. */}
+      <div className="page-sticky">
       <div className="page-toolbar">
         <button
           className="btn btn-plain"
@@ -846,6 +848,83 @@ export default function Dashboard() {
           </span>
         </div>
       </div>
+      {/* Segmented status filter + one scrolling row of tag chips. */}
+      {!loading && regularProducts.length > 0 && (
+      <div className="filter-bar">
+        <div className="segmented" role="group" aria-label="Filter products">
+          {[
+            ["all", "All", regularProducts.length],
+            ["draft", "Drafts", regularProducts.filter((p) => !isLive(p)).length],
+            ["live", "Live", regularProducts.filter(isLive).length],
+          ].map(([f, label, count]) => (
+            <button
+              key={f}
+              className={filter === f ? "active" : ""}
+              aria-pressed={filter === f}
+              onClick={() => { setFilter(f); setSelectedIds(new Set()); }}
+            >
+              {label} {count}
+            </button>
+          ))}
+        </div>
+
+        <div className="view-controls">
+          {(phoneOnly || phoneDraftCount > 0) && (
+            <button
+              className={`btn btn-ghost btn-sm ${phoneOnly ? "active" : ""}`}
+              aria-pressed={phoneOnly}
+              onClick={() => { setPhoneOnly(!phoneOnly); setSelectedIds(new Set()); }}
+            >
+              {phoneOnly ? "‹ All products" : `📱 Phone drafts ${phoneDraftCount}`}
+            </button>
+          )}
+          <div className="segmented" role="group" aria-label="Sort">
+            {[["newest", "Newest"], ["custom", "Custom"]].map(([m, label]) => (
+              <button
+                key={m}
+                className={sortMode === m ? "active" : ""}
+                aria-pressed={sortMode === m}
+                disabled={m === "custom" && !customOrder.length}
+                title={m === "custom" && !customOrder.length ? "Drag a product to start a custom order" : undefined}
+                onClick={() => chooseSort(m)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="segmented" role="group" aria-label="View">
+            {[["tiles", "Tiles"], ["rows", "Rows"]].map(([v, label]) => (
+              <button key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => chooseView(v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {allTags.length > 0 && (
+          <div className="chip-row" role="group" aria-label="Filter by tag">
+            <button
+              className={`chip-filter ${selectedTag === null ? "active" : ""}`}
+              aria-pressed={selectedTag === null}
+              onClick={() => { setSelectedTag(null); setSelectedIds(new Set()); }}
+            >
+              All tags
+            </button>
+            {allTags.map((tag) => (
+              <button
+                key={tag}
+                className={`chip-filter ${selectedTag === tag ? "active" : ""}`}
+                aria-pressed={selectedTag === tag}
+                onClick={() => { setSelectedTag(selectedTag === tag ? null : tag); setSelectedIds(new Set()); }}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      )}
+      </div>
 
       {showTextModal && (
         <TextImportModal onClose={() => setShowTextModal(false)} onImported={() => setFilter("all")} />
@@ -874,81 +953,6 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          {/* Segmented status filter + one scrolling row of tag chips. */}
-          <div className="filter-bar">
-            <div className="segmented" role="group" aria-label="Filter products">
-              {[
-                ["all", "All", regularProducts.length],
-                ["draft", "Drafts", regularProducts.filter((p) => !isLive(p)).length],
-                ["live", "Live", regularProducts.filter(isLive).length],
-              ].map(([f, label, count]) => (
-                <button
-                  key={f}
-                  className={filter === f ? "active" : ""}
-                  aria-pressed={filter === f}
-                  onClick={() => { setFilter(f); setSelectedIds(new Set()); }}
-                >
-                  {label} {count}
-                </button>
-              ))}
-            </div>
-
-            <div className="view-controls">
-              {(phoneOnly || phoneDraftCount > 0) && (
-                <button
-                  className={`btn btn-ghost btn-sm ${phoneOnly ? "active" : ""}`}
-                  aria-pressed={phoneOnly}
-                  onClick={() => { setPhoneOnly(!phoneOnly); setSelectedIds(new Set()); }}
-                >
-                  {phoneOnly ? "‹ All products" : `📱 Phone drafts ${phoneDraftCount}`}
-                </button>
-              )}
-              <div className="segmented" role="group" aria-label="Sort">
-                {[["newest", "Newest"], ["custom", "Custom"]].map(([m, label]) => (
-                  <button
-                    key={m}
-                    className={sortMode === m ? "active" : ""}
-                    aria-pressed={sortMode === m}
-                    disabled={m === "custom" && !customOrder.length}
-                    title={m === "custom" && !customOrder.length ? "Drag a product to start a custom order" : undefined}
-                    onClick={() => chooseSort(m)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="segmented" role="group" aria-label="View">
-                {[["tiles", "Tiles"], ["rows", "Rows"]].map(([v, label]) => (
-                  <button key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => chooseView(v)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {allTags.length > 0 && (
-              <div className="chip-row" role="group" aria-label="Filter by tag">
-                <button
-                  className={`chip-filter ${selectedTag === null ? "active" : ""}`}
-                  aria-pressed={selectedTag === null}
-                  onClick={() => { setSelectedTag(null); setSelectedIds(new Set()); }}
-                >
-                  All tags
-                </button>
-                {allTags.map((tag) => (
-                  <button
-                    key={tag}
-                    className={`chip-filter ${selectedTag === tag ? "active" : ""}`}
-                    aria-pressed={selectedTag === tag}
-                    onClick={() => { setSelectedTag(selectedTag === tag ? null : tag); setSelectedIds(new Set()); }}
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
           <div className={view === "rows" ? "draft-tile-list" : "product-grid"}>
             {filteredProducts.map((p) => {
               const Tile = view === "rows" ? ProductRow : ProductCard;
