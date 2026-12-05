@@ -534,14 +534,14 @@ struct BulkEditSheet: View {
                         resetHandlingTimeDays: resetHandlingTimeToDefault
                     )
 
-                    // Copies each edit into products/{id}, then pushProductEdits updates
-                    // every live eBay / Etsy / TikTok listing (server decides where it
-                    // is live). Skipped when going out of stock: markSoldOutAndCascade
+                    // productUpdate saves each edit to products/{id} and updates every
+                    // live eBay / Etsy / TikTok listing (server decides where it is
+                    // live). Skipped when going out of stock: markSoldOutAndCascade
                     // ends/hides those listings anyway.
                     if !markOutOfStock {
                         for id in changedIds {
                             Task {
-                                try? await ProductRepository.shared.pushListingEdits(listingId: id, function: "pushProductEdits")
+                                try? await ProductRepository.shared.pushListingEdits(listingId: id)
                             }
                         }
                     }

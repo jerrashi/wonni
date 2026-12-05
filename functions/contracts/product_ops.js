@@ -19,10 +19,12 @@ const { z } = require("zod");
 const { ProductIdSchema } = require("./_shared");
 
 /** What happened on one marketplace because of an operation. */
+/** updated = pushed; failed = pushed and refused; skipped = not pushed (see message);
+ *  needsClient = no API (Mercari) — the app or extension must apply it. */
+const PlatformOutcomeStateSchema = z.enum(["updated", "failed", "skipped", "needsClient"]);
+
 const PlatformOutcomeSchema = z.object({
-  /** updated = pushed; failed = pushed and refused; skipped = not pushed (see message);
-   *  needsClient = no API (Mercari) — the app or extension must apply it. */
-  state: z.enum(["updated", "failed", "skipped", "needsClient"]),
+  state: PlatformOutcomeStateSchema,
   message: z.string().nullish(),
 });
 
@@ -50,10 +52,15 @@ const ProductFieldsPatchSchema = z.object({
   /** Fetchable photo URLs, in order. Every one must exist. */
   images: z.array(z.string()).optional(),
   listingImages: z.array(z.string()).optional(),
-  imageAssets: z.array(z.object({ url: z.string() }).passthrough()).optional(),
-  options: z.array(z.object({ name: z.string(), values: z.array(z.string()) }).passthrough()).optional(),
+  // Plain objects in the contract (each still checked below) so the Swift codegen
+  // doesn't mint new structs that steal the names of the doc-shape types.
+  imageAssets: z.array(z.record(z.string(), z.unknown()))
+    .refine((a) => a.every((x) => typeof x.url === "string"), "every imageAssets entry needs a url").optional(),
+  options: z.array(z.record(z.string(), z.unknown()))
+    .refine((a) => a.every((o) => typeof o.name === "string" && Array.isArray(o.values)), "every option needs a name and values").optional(),
   /** Whole array, never a dotted path. Marketplace pointers (ebayOfferId, …) are kept server-side. */
-  variants: z.array(z.object({ id: z.string().min(1) }).passthrough()).optional(),
+  variants: z.array(z.record(z.string(), z.unknown()))
+    .refine((a) => a.every((v) => typeof v.id === "string" && v.id.length > 0), "every variant needs an id").optional(),
   weightLbs: z.number().nonnegative().nullish(),
   weightOz: z.number().nonnegative().nullish(),
   lengthIn: z.number().nonnegative().nullish(),
@@ -76,4 +83,4 @@ const contracts = [
   },
 ];
 
-module.exports = { PlatformOutcomeSchema, ProductOpResultSchema, ProductFieldsPatchSchema, contracts };
+module.exports = { PlatformOutcomeStateSchema, PlatformOutcomeSchema, ProductOpResultSchema, ProductFieldsPatchSchema, contracts };

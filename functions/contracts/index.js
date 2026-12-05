@@ -110,6 +110,7 @@ module.exports = {
   CommitErrorSchema: bulkDrafts.CommitErrorSchema,
   ProductOpResultSchema: productOps.ProductOpResultSchema,
   PlatformOutcomeSchema: productOps.PlatformOutcomeSchema,
+  PlatformOutcomeStateSchema: productOps.PlatformOutcomeStateSchema,
   ALL,
   RequestSchemas,
   ResponseSchemas,

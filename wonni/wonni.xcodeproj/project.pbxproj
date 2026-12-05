@@ -121,9 +121,11 @@
 		AF1271838F6624E84D677BBB /* DeleteAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F42B5F211D314136D6C1E34 /* DeleteAccountView.swift */; };
 		B02F2E0D8C10F3EFEB9588F2 /* BulkImportProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 954511D35EA0839747028ADA /* BulkImportProgressView.swift */; };
 		B2C3D4E5F6071829304A5B02 /* PostToPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B01 /* PostToPlan.swift */; };
+		C3D4E5F6071829304A5B6C02 /* ProductOps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6071829304A5B6C01 /* ProductOps.swift */; };
 		B2C3D4E5F6071829304A5B04 /* PlatformRemovalRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */; };
 		B2C3D4E5F6071829304A5B06 /* PostToSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B05 /* PostToSection.swift */; };
 		B2C3D4E5F6071829304A5B08 /* PostToPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */; };
+		C3D4E5F6071829304A5B6C04 /* ProductOpsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6071829304A5B6C03 /* ProductOpsTests.swift */; };
 		B7C6A5F67D6BFF30A2B0984F /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E0D66AD929C5151C102693 /* DesignSystem.swift */; };
 		BA84B11A8C0F8D5B789AC1DF /* AddSaleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 170EF2F9EA31030386E584A7 /* AddSaleSheet.swift */; };
 		C0FFEE5A6700000000000001 /* SuggestedTagsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE5A6700000000000002 /* SuggestedTagsTests.swift */; };
@@ -285,9 +287,11 @@
 		AABB00112233445566778801 /* AppTaskQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTaskQueue.swift; sourceTree = "<group>"; };
 		B1E0D66AD929C5151C102693 /* DesignSystem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B01 /* PostToPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToPlan.swift; sourceTree = "<group>"; };
+		C3D4E5F6071829304A5B6C01 /* ProductOps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductOps.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformRemovalRunner.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B05 /* PostToSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToSection.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToPlanTests.swift; sourceTree = "<group>"; };
+		C3D4E5F6071829304A5B6C03 /* ProductOpsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductOpsTests.swift; sourceTree = "<group>"; };
 		B511C7FE2120552C67E7C065 /* WeverseShippingProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WeverseShippingProbe.swift; sourceTree = "<group>"; };
 		B67872FCF7164B9293FECE64 /* SalesMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalesMetrics.swift; sourceTree = "<group>"; };
 		BE61D7FFD8544A048901939D /* wonniUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = wonniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -557,6 +561,7 @@
 				A1B2C3D4E5F60718293A4B5D /* MercariVariantSplit.swift */,
 				B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */,
 				B2C3D4E5F6071829304A5B01 /* PostToPlan.swift */,
+				C3D4E5F6071829304A5B6C01 /* ProductOps.swift */,
 				A01EEF505FA085AC4A238CA4 /* WeverseURL.swift */,
 				B511C7FE2120552C67E7C065 /* WeverseShippingProbe.swift */,
 				E69300CA50F2D390503B8164 /* VariationPhotos.swift */,
@@ -599,6 +604,7 @@
 				570CA587E17CD5EDC122D8CE /* VariantEditingTests.swift */,
 				A1B2C3D4E5F60718293A4B5F /* MercariVariantSplitTests.swift */,
 				B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */,
+				C3D4E5F6071829304A5B6C03 /* ProductOpsTests.swift */,
 				E85E88794B38261E935C2BDC /* VariantMercariPostQueueTests.swift */,
 				5121852831692CE5F5B61CAF /* VariationsEditorTests.swift */,
 			);
@@ -845,6 +851,7 @@
 				A1B2C3D4E5F60718293A4B5C /* MercariVariantSplit.swift in Sources */,
 				B2C3D4E5F6071829304A5B04 /* PlatformRemovalRunner.swift in Sources */,
 				B2C3D4E5F6071829304A5B02 /* PostToPlan.swift in Sources */,
+				C3D4E5F6071829304A5B6C02 /* ProductOps.swift in Sources */,
 				24E9F656BC753E8A80F7625A /* VariantMercariBatchPostView.swift in Sources */,
 				41D185212358506C7F0F6258 /* BackendContracts.swift in Sources */,
 				241EE93C39789DC8617C2337 /* DraftThumbnailView.swift in Sources */,
@@ -881,6 +888,7 @@
 				5AE27094F4F4DED09BBA82BE /* VariantEditingTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5E /* MercariVariantSplitTests.swift in Sources */,
 				B2C3D4E5F6071829304A5B08 /* PostToPlanTests.swift in Sources */,
+				C3D4E5F6071829304A5B6C04 /* ProductOpsTests.swift in Sources */,
 				460667840A20621A2C2DF35F /* VariantMercariPostQueueTests.swift in Sources */,
 				5111D82B60D14B9D92384C0F /* VariationsEditorTests.swift in Sources */,
 			);

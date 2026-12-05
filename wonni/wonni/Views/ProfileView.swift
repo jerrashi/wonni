@@ -1927,25 +1927,28 @@ struct EditListingSheet: View {
 
             var newWebJobs: [CrossPostJob] = []
 
-            // Push edits to already-live eBay listings.
-            // Push edits to already-live API listings
-            for platform in alreadyPosted where platform == "ebay" || platform == "etsy" {
-                let fn = platform == "ebay" ? "ebayUpdateListing" : "etsyUpdateListing"
-                Task {
-                    do {
-                        // Copies the edit into products/{id} first — the update functions
-                        // read that doc, not the listing this screen just saved.
-                        try await ProductRepository.shared.pushListingEdits(listingId: id, function: fn)
-                    } catch {
-                        let msg = extractCrossPostErrorMessage(error)
-                        if msg.localizedLowercase.contains("not found") {
-                            try? await Firestore.firestore().collection("listings").document(id).updateData([
-                                "crossPostStatus.\(platform)": "deleted"
-                            ])
-                        } else {
-                            await MainActor.run { crossPostErrorMessage = msg; showCrossPostError = true }
+            // Save goes through productUpdate (same as the web): it writes products/{id}
+            // and updates every marketplace the listing is live on.
+            Task {
+                do {
+                    guard let result = try await ProductRepository.shared.pushListingEdits(listingId: id) else { return }
+                    // A listing eBay/Etsy no longer has: mark it gone here, as before.
+                    for (platform, outcome) in result.platforms
+                    where outcome.state == .failed && (outcome.message ?? "").localizedLowercase.contains("not found") {
+                        try? await Firestore.firestore().collection("listings").document(id).updateData([
+                            "crossPostStatus.\(platform)": "deleted"
+                        ])
+                    }
+                    let summary = ProductOps.summarize(result)
+                    if summary.isError {
+                        await MainActor.run {
+                            crossPostErrorMessage = summary.detail.isEmpty ? summary.text : summary.detail
+                            showCrossPostError = true
                         }
                     }
+                } catch {
+                    let msg = extractCrossPostErrorMessage(error)
+                    await MainActor.run { crossPostErrorMessage = msg; showCrossPostError = true }
                 }
             }
 

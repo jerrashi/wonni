@@ -95,6 +95,8 @@ struct BackendContracts: Codable, Sendable {
     let option: Option?
     let pendingItem: PendingItem?
     let photoCandidate: PhotoCandidate?
+    let platformOutcome: PlatformOutcome?
+    let platformOutcomeState: PlatformOutcomeState?
     let postToWonniRequest: PostToWonniRequest?
     let postToWonniResponse: PostToWonniResponse?
     let productDoc: ProductDoc?
@@ -150,7 +152,7 @@ struct BackendContracts: Codable, Sendable {
     let updateSaleStagesResponse: UpdateSaleStagesResponse?
     let updateSaleStatusRequest: UpdateSaleStatusRequest?
     let updateSaleStatusResponse: UpdateSaleStatusResponse?
-    let variant: Variant?
+    let variant: VariantClass?
     let weverseOrderTaskWithId: WeverseOrderTaskWithId?
 
     enum CodingKeys: String, CodingKey {
@@ -235,6 +237,8 @@ struct BackendContracts: Codable, Sendable {
         case option = "Option"
         case pendingItem = "PendingItem"
         case photoCandidate = "PhotoCandidate"
+        case platformOutcome = "PlatformOutcome"
+        case platformOutcomeState = "PlatformOutcomeState"
         case postToWonniRequest = "PostToWonniRequest"
         case postToWonniResponse = "PostToWonniResponse"
         case productDoc = "ProductDoc"
@@ -395,6 +399,8 @@ extension BackendContracts {
         option: Option?? = nil,
         pendingItem: PendingItem?? = nil,
         photoCandidate: PhotoCandidate?? = nil,
+        platformOutcome: PlatformOutcome?? = nil,
+        platformOutcomeState: PlatformOutcomeState?? = nil,
         postToWonniRequest: PostToWonniRequest?? = nil,
         postToWonniResponse: PostToWonniResponse?? = nil,
         productDoc: ProductDoc?? = nil,
@@ -450,7 +456,7 @@ extension BackendContracts {
         updateSaleStagesResponse: UpdateSaleStagesResponse?? = nil,
         updateSaleStatusRequest: UpdateSaleStatusRequest?? = nil,
         updateSaleStatusResponse: UpdateSaleStatusResponse?? = nil,
-        variant: Variant?? = nil,
+        variant: VariantClass?? = nil,
         weverseOrderTaskWithId: WeverseOrderTaskWithId?? = nil
     ) -> BackendContracts {
         return BackendContracts(
@@ -535,6 +541,8 @@ extension BackendContracts {
             option: option ?? self.option,
             pendingItem: pendingItem ?? self.pendingItem,
             photoCandidate: photoCandidate ?? self.photoCandidate,
+            platformOutcome: platformOutcome ?? self.platformOutcome,
+            platformOutcomeState: platformOutcomeState ?? self.platformOutcomeState,
             postToWonniRequest: postToWonniRequest ?? self.postToWonniRequest,
             postToWonniResponse: postToWonniResponse ?? self.postToWonniResponse,
             productDoc: productDoc ?? self.productDoc,
@@ -2303,7 +2311,7 @@ extension DecrementAndCascadeResponse {
 // MARK: - DecrementAndCascadeResponseCascade
 struct DecrementAndCascadeResponseCascade: Codable, Equatable, Sendable {
     let newQuantity: Int?
-    let platforms: [String: CascadePlatform]
+    let platforms: [String: PlatformValue]
     let previousQuantity: Int?
     let productId: String?
     let soldOut: Bool
@@ -2337,7 +2345,7 @@ extension DecrementAndCascadeResponseCascade {
 
     func with(
         newQuantity: Int?? = nil,
-        platforms: [String: CascadePlatform]? = nil,
+        platforms: [String: PlatformValue]? = nil,
         previousQuantity: Int?? = nil,
         productId: String?? = nil,
         soldOut: Bool? = nil
@@ -2360,7 +2368,7 @@ extension DecrementAndCascadeResponseCascade {
     }
 }
 
-enum CascadePlatform: String, Codable, Equatable, Sendable {
+enum PlatformValue: String, Codable, Equatable, Sendable {
     case failed = "failed"
     case pendingManual = "pending-manual"
     case skipped = "skipped"
@@ -8088,6 +8096,67 @@ extension Option {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+// MARK: - PlatformOutcome
+struct PlatformOutcome: Codable, Equatable, Sendable {
+    let message: String?
+    let state: PlatformOutcomeState
+
+    enum CodingKeys: String, CodingKey {
+        case message = "message"
+        case state = "state"
+    }
+}
+
+// MARK: PlatformOutcome convenience initializers and mutators
+
+extension PlatformOutcome {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(PlatformOutcome.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        message: String?? = nil,
+        state: PlatformOutcomeState? = nil
+    ) -> PlatformOutcome {
+        return PlatformOutcome(
+            message: message ?? self.message,
+            state: state ?? self.state
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+enum PlatformOutcomeState: String, Codable, Equatable, Sendable {
+    case failed = "failed"
+    case needsClient = "needsClient"
+    case skipped = "skipped"
+    case updated = "updated"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 // MARK: - PostToWonniRequest
 struct PostToWonniRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -8199,12 +8268,12 @@ extension PostToWonniResponse {
 // MARK: - ProductDoc
 struct ProductDoc: Codable, Equatable, Sendable {
     let hasVariants: Bool?
-    let options: [ProductDocOption]?
+    let options: [OptionElement]?
     let priceVariesBySubVariation: Bool?
     let priceVariesByVariant: Bool?
     let quantityVariesBySubVariation: Bool?
     let quantityVariesByVariant: Bool?
-    let variants: [ProductDocVariant]?
+    let variants: [Variant]?
     let variationPrices: [String: Double]?
 
     enum CodingKeys: String, CodingKey {
@@ -8239,12 +8308,12 @@ extension ProductDoc {
 
     func with(
         hasVariants: Bool?? = nil,
-        options: [ProductDocOption]?? = nil,
+        options: [OptionElement]?? = nil,
         priceVariesBySubVariation: Bool?? = nil,
         priceVariesByVariant: Bool?? = nil,
         quantityVariesBySubVariation: Bool?? = nil,
         quantityVariesByVariant: Bool?? = nil,
-        variants: [ProductDocVariant]?? = nil,
+        variants: [Variant]?? = nil,
         variationPrices: [String: Double]?? = nil
     ) -> ProductDoc {
         return ProductDoc(
@@ -8274,8 +8343,8 @@ extension ProductDoc {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
-// MARK: - ProductDocOption
-struct ProductDocOption: Codable, Equatable, Sendable {
+// MARK: - OptionElement
+struct OptionElement: Codable, Equatable, Sendable {
     let id: String?
     let name: String
     let values: [String]
@@ -8287,11 +8356,11 @@ struct ProductDocOption: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: ProductDocOption convenience initializers and mutators
+// MARK: OptionElement convenience initializers and mutators
 
-extension ProductDocOption {
+extension OptionElement {
     init(data: Data) throws {
-        self = try newJSONDecoder().decode(ProductDocOption.self, from: data)
+        self = try newJSONDecoder().decode(OptionElement.self, from: data)
     }
 
     init(_ json: String, using encoding: String.Encoding = .utf8) throws {
@@ -8309,8 +8378,8 @@ extension ProductDocOption {
         id: String?? = nil,
         name: String? = nil,
         values: [String]? = nil
-    ) -> ProductDocOption {
-        return ProductDocOption(
+    ) -> OptionElement {
+        return OptionElement(
             id: id ?? self.id,
             name: name ?? self.name,
             values: values ?? self.values
@@ -8332,8 +8401,8 @@ extension ProductDocOption {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
-// MARK: - ProductDocVariant
-struct ProductDocVariant: Codable, Equatable, Sendable {
+// MARK: - Variant
+struct Variant: Codable, Equatable, Sendable {
     let active: Bool
     let crossPostListingIds: VariantCrossPostListingIds
     let crossPostStatus: VariantCrossPostStatus
@@ -8365,11 +8434,11 @@ struct ProductDocVariant: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: ProductDocVariant convenience initializers and mutators
+// MARK: Variant convenience initializers and mutators
 
-extension ProductDocVariant {
+extension Variant {
     init(data: Data) throws {
-        self = try newJSONDecoder().decode(ProductDocVariant.self, from: data)
+        self = try newJSONDecoder().decode(Variant.self, from: data)
     }
 
     init(_ json: String, using encoding: String.Encoding = .utf8) throws {
@@ -8397,8 +8466,8 @@ extension ProductDocVariant {
         sku: String?? = nil,
         sourcePrice: Double?? = nil,
         sourceVariantId: String?? = nil
-    ) -> ProductDocVariant {
-        return ProductDocVariant(
+    ) -> Variant {
+        return Variant(
             active: active ?? self.active,
             crossPostListingIds: crossPostListingIds ?? self.crossPostListingIds,
             crossPostStatus: crossPostStatus ?? self.crossPostStatus,
@@ -8555,7 +8624,7 @@ extension VariantCrossPostStatus {
 // synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ProductUpdateRequest
-struct ProductUpdateRequest: Codable, Equatable, Sendable {
+struct ProductUpdateRequest: Codable, Sendable {
     let fields: ProductUpdateRequestFields
     let productId: String
 
@@ -8609,22 +8678,22 @@ extension ProductUpdateRequest {
 // synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ProductUpdateRequestFields
-struct ProductUpdateRequestFields: Codable, Equatable, Sendable {
+struct ProductUpdateRequestFields: Codable, Sendable {
     let brand: String?
     let condition: String?
     let description: String?
     let heightIn: Double?
-    let imageAssets: [ImageAsset]?
+    let imageAssets: [[String: JSONAny]]?
     let images: [String]?
     let lengthIn: Double?
     let listingImages: [String]?
     let listingPrice: Double?
-    let options: [FieldsOption]?
+    let options: [[String: JSONAny]]?
     let quantity: Int?
     let sourcePrice: Double?
     let tags: [String]?
     let title: String?
-    let variants: [FieldsVariant]?
+    let variants: [[String: JSONAny]]?
     let weightLbs: Double?
     let weightOz: Double?
     let widthIn: Double?
@@ -8674,17 +8743,17 @@ extension ProductUpdateRequestFields {
         condition: String?? = nil,
         description: String?? = nil,
         heightIn: Double?? = nil,
-        imageAssets: [ImageAsset]?? = nil,
+        imageAssets: [[String: JSONAny]]?? = nil,
         images: [String]?? = nil,
         lengthIn: Double?? = nil,
         listingImages: [String]?? = nil,
         listingPrice: Double?? = nil,
-        options: [FieldsOption]?? = nil,
+        options: [[String: JSONAny]]?? = nil,
         quantity: Int?? = nil,
         sourcePrice: Double?? = nil,
         tags: [String]?? = nil,
         title: String?? = nil,
-        variants: [FieldsVariant]?? = nil,
+        variants: [[String: JSONAny]]?? = nil,
         weightLbs: Double?? = nil,
         weightOz: Double?? = nil,
         widthIn: Double?? = nil
@@ -8726,164 +8795,10 @@ extension ProductUpdateRequestFields {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
-// MARK: - ImageAsset
-struct ImageAsset: Codable, Equatable, Sendable {
-    let url: String
-
-    enum CodingKeys: String, CodingKey {
-        case url = "url"
-    }
-}
-
-// MARK: ImageAsset convenience initializers and mutators
-
-extension ImageAsset {
-    init(data: Data) throws {
-        self = try newJSONDecoder().decode(ImageAsset.self, from: data)
-    }
-
-    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
-        guard let data = json.data(using: encoding) else {
-            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
-        }
-        try self.init(data: data)
-    }
-
-    init(fromURL url: URL) throws {
-        try self.init(data: try Data(contentsOf: url))
-    }
-
-    func with(
-        url: String? = nil
-    ) -> ImageAsset {
-        return ImageAsset(
-            url: url ?? self.url
-        )
-    }
-
-    func jsonData() throws -> Data {
-        return try newJSONEncoder().encode(self)
-    }
-
-    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
-        return String(data: try self.jsonData(), encoding: encoding)
-    }
-}
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
-// MARK: - FieldsOption
-struct FieldsOption: Codable, Equatable, Sendable {
-    let name: String
-    let values: [String]
-
-    enum CodingKeys: String, CodingKey {
-        case name = "name"
-        case values = "values"
-    }
-}
-
-// MARK: FieldsOption convenience initializers and mutators
-
-extension FieldsOption {
-    init(data: Data) throws {
-        self = try newJSONDecoder().decode(FieldsOption.self, from: data)
-    }
-
-    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
-        guard let data = json.data(using: encoding) else {
-            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
-        }
-        try self.init(data: data)
-    }
-
-    init(fromURL url: URL) throws {
-        try self.init(data: try Data(contentsOf: url))
-    }
-
-    func with(
-        name: String? = nil,
-        values: [String]? = nil
-    ) -> FieldsOption {
-        return FieldsOption(
-            name: name ?? self.name,
-            values: values ?? self.values
-        )
-    }
-
-    func jsonData() throws -> Data {
-        return try newJSONEncoder().encode(self)
-    }
-
-    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
-        return String(data: try self.jsonData(), encoding: encoding)
-    }
-}
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
-// MARK: - FieldsVariant
-struct FieldsVariant: Codable, Equatable, Sendable {
-    let id: String
-
-    enum CodingKeys: String, CodingKey {
-        case id = "id"
-    }
-}
-
-// MARK: FieldsVariant convenience initializers and mutators
-
-extension FieldsVariant {
-    init(data: Data) throws {
-        self = try newJSONDecoder().decode(FieldsVariant.self, from: data)
-    }
-
-    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
-        guard let data = json.data(using: encoding) else {
-            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
-        }
-        try self.init(data: data)
-    }
-
-    init(fromURL url: URL) throws {
-        try self.init(data: try Data(contentsOf: url))
-    }
-
-    func with(
-        id: String? = nil
-    ) -> FieldsVariant {
-        return FieldsVariant(
-            id: id ?? self.id
-        )
-    }
-
-    func jsonData() throws -> Data {
-        return try newJSONEncoder().encode(self)
-    }
-
-    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
-        return String(data: try self.jsonData(), encoding: encoding)
-    }
-}
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ProductUpdateResponse
 struct ProductUpdateResponse: Codable, Equatable, Sendable {
     let changed: [String]
-    let platforms: [String: PlatformClass]
+    let platforms: [String: PlatformOutcome]
     let productId: String
     let warnings: [String]
 
@@ -8915,7 +8830,7 @@ extension ProductUpdateResponse {
 
     func with(
         changed: [String]? = nil,
-        platforms: [String: PlatformClass]? = nil,
+        platforms: [String: PlatformOutcome]? = nil,
         productId: String? = nil,
         warnings: [String]? = nil
     ) -> ProductUpdateResponse {
@@ -8934,67 +8849,6 @@ extension ProductUpdateResponse {
     func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
         return String(data: try self.jsonData(), encoding: encoding)
     }
-}
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
-// MARK: - PlatformClass
-struct PlatformClass: Codable, Equatable, Sendable {
-    let message: String?
-    let state: State
-
-    enum CodingKeys: String, CodingKey {
-        case message = "message"
-        case state = "state"
-    }
-}
-
-// MARK: PlatformClass convenience initializers and mutators
-
-extension PlatformClass {
-    init(data: Data) throws {
-        self = try newJSONDecoder().decode(PlatformClass.self, from: data)
-    }
-
-    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
-        guard let data = json.data(using: encoding) else {
-            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
-        }
-        try self.init(data: data)
-    }
-
-    init(fromURL url: URL) throws {
-        try self.init(data: try Data(contentsOf: url))
-    }
-
-    func with(
-        message: String?? = nil,
-        state: State? = nil
-    ) -> PlatformClass {
-        return PlatformClass(
-            message: message ?? self.message,
-            state: state ?? self.state
-        )
-    }
-
-    func jsonData() throws -> Data {
-        return try newJSONEncoder().encode(self)
-    }
-
-    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
-        return String(data: try self.jsonData(), encoding: encoding)
-    }
-}
-
-enum State: String, Codable, Equatable, Sendable {
-    case failed = "failed"
-    case needsClient = "needsClient"
-    case skipped = "skipped"
-    case updated = "updated"
 }
 
 //
@@ -9826,7 +9680,7 @@ extension RecordSaleResponse {
 // MARK: - RecordSaleResponseCascade
 struct RecordSaleResponseCascade: Codable, Equatable, Sendable {
     let newQuantity: Int?
-    let platforms: [String: CascadePlatform]
+    let platforms: [String: PlatformValue]
     let previousQuantity: Int?
     let productId: String?
     let soldOut: Bool
@@ -9860,7 +9714,7 @@ extension RecordSaleResponseCascade {
 
     func with(
         newQuantity: Int?? = nil,
-        platforms: [String: CascadePlatform]? = nil,
+        platforms: [String: PlatformValue]? = nil,
         previousQuantity: Int?? = nil,
         productId: String?? = nil,
         soldOut: Bool? = nil
@@ -13679,8 +13533,8 @@ extension UpdateSaleStatusResponse {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
-// MARK: - Variant
-struct Variant: Codable, Equatable, Sendable {
+// MARK: - VariantClass
+struct VariantClass: Codable, Equatable, Sendable {
     let active: Bool
     let crossPostListingIds: VariantCrossPostListingIdsClass
     let crossPostStatus: VariantCrossPostStatusClass
@@ -13712,11 +13566,11 @@ struct Variant: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: Variant convenience initializers and mutators
+// MARK: VariantClass convenience initializers and mutators
 
-extension Variant {
+extension VariantClass {
     init(data: Data) throws {
-        self = try newJSONDecoder().decode(Variant.self, from: data)
+        self = try newJSONDecoder().decode(VariantClass.self, from: data)
     }
 
     init(_ json: String, using encoding: String.Encoding = .utf8) throws {
@@ -13744,8 +13598,8 @@ extension Variant {
         sku: String?? = nil,
         sourcePrice: Double?? = nil,
         sourceVariantId: String?? = nil
-    ) -> Variant {
-        return Variant(
+    ) -> VariantClass {
+        return VariantClass(
             active: active ?? self.active,
             crossPostListingIds: crossPostListingIds ?? self.crossPostListingIds,
             crossPostStatus: crossPostStatus ?? self.crossPostStatus,

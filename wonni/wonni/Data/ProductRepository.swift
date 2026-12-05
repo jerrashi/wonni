@@ -400,21 +400,20 @@ class ProductRepository: ObservableObject {
         return data
     }
 
-    /// Pushes an edited listing to an API platform (eBay / Etsy).
+    /// Saves an edited listing through `productUpdate` (the same call the web's Save
+    /// makes): the server writes `products/{id}` and pushes the edit to every
+    /// marketplace the product is live on (eBay, Etsy, TikTok; Mercari comes back as
+    /// `needsClient`).
     ///
-    /// The app edits `listings/{id}`; `ebayUpdateListing` / `etsyUpdateListing` read
-    /// `products/{id}`. Nothing copied one to the other, so until 2026-10-03 an edit
-    /// (photos, price, title, description) never reached the platform: the function
-    /// re-sent the product doc's stale values — including photo URLs the edit screen
-    /// had just deleted from Storage. EVERY "save edits, then update the platform"
-    /// call site must go through here rather than calling the function directly.
-    func pushListingEdits(listingId: String, function: String = "ebayUpdateListing") async throws {
-        if let listing = try await ListingRepository.shared.fetchListing(id: listingId) {
-            var patch = Self.editPatch(from: listing) { StorageService.shared.publicURL(forPath: $0) }
-            patch["updatedAt"] = Timestamp(date: Date())
-            try await syncProduct(productId: listingId, data: patch)
-        }
-        try await callCloudFunction(function, ["productId": listingId])
+    /// The app still edits `listings/{id}`, which the functions don't read, so EVERY
+    /// "save edits" call site must come through here. Returns nil when the listing
+    /// doc is gone. Marketplace failures don't throw: they are in the response
+    /// (`ProductOps.summarize`).
+    @discardableResult
+    func pushListingEdits(listingId: String) async throws -> ProductUpdateResponse? {
+        guard let listing = try await ListingRepository.shared.fetchListing(id: listingId) else { return nil }
+        let patch = Self.editPatch(from: listing) { StorageService.shared.publicURL(forPath: $0) }
+        return try await ProductOps.update(productId: listingId, fields: patch)
     }
 
     /// `products/{listing.id}` twin for a `UserListing` written straight into `listings`

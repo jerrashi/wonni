@@ -400,6 +400,12 @@
     "ProductUpdateResponse": {
       "$ref": "#/definitions/ProductUpdateResponse"
     },
+    "PlatformOutcome": {
+      "$ref": "#/definitions/PlatformOutcome"
+    },
+    "PlatformOutcomeState": {
+      "$ref": "#/definitions/PlatformOutcomeState"
+    },
     "SaleDoc": {
       "$ref": "#/definitions/SaleDoc"
     },
@@ -6364,14 +6370,9 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "properties": {
-                  "url": {
-                    "type": "string"
-                  }
+                "propertyNames": {
+                  "type": "string"
                 },
-                "required": [
-                  "url"
-                ],
                 "additionalProperties": {}
               }
             },
@@ -6379,21 +6380,9 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "values": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
+                "propertyNames": {
+                  "type": "string"
                 },
-                "required": [
-                  "name",
-                  "values"
-                ],
                 "additionalProperties": {}
               }
             },
@@ -6401,15 +6390,9 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  }
+                "propertyNames": {
+                  "type": "string"
                 },
-                "required": [
-                  "id"
-                ],
                 "additionalProperties": {}
               }
             },
@@ -6490,27 +6473,7 @@
             "type": "string"
           },
           "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "state": {
-                "type": "string",
-                "enum": [
-                  "updated",
-                  "failed",
-                  "skipped",
-                  "needsClient"
-                ]
-              },
-              "message": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "state"
-            ]
+            "$ref": "#/definitions/PlatformOutcome"
           }
         },
         "warnings": {
@@ -6531,6 +6494,32 @@
         "platforms",
         "warnings",
         "changed"
+      ]
+    },
+    "PlatformOutcome": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/definitions/PlatformOutcomeState"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
+    "PlatformOutcomeState": {
+      "type": "string",
+      "enum": [
+        "updated",
+        "failed",
+        "skipped",
+        "needsClient"
       ]
     },
     "SaleDoc": {

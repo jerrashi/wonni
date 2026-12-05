@@ -35,6 +35,8 @@ const {
   SourceProductSchema,
   DraftProposalSchema,
   CommitErrorSchema,
+  PlatformOutcomeSchema,
+  PlatformOutcomeStateSchema,
 } = require("../contracts");
 
 const OUT_DIR = path.join(__dirname, "..", "contracts", "generated");
@@ -152,6 +154,9 @@ const RESPONSE_REFS = {
   draftPhotoCandidates: { PhotoCandidate: PhotoCandidateSchema },
   // "errors" would otherwise synthesize a Swift struct named `Error`.
   commitListingProposals: { CommitError: CommitErrorSchema },
+  // "platforms" / "state" would otherwise synthesize `PlatformClass` and `State`,
+  // and a top-level `State` shadows SwiftUI's @State in every view.
+  productUpdate: { PlatformOutcome: PlatformOutcomeSchema, PlatformOutcomeState: PlatformOutcomeStateSchema },
 };
 
 for (const c of ALL) {
