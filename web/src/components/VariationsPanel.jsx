@@ -12,7 +12,7 @@ const errorText = (e) => ({
   emptyName: "Name can't be empty.",
   nameTaken: "That name is already used.",
   notFound: "This changed somewhere else. Reload and try again.",
-  noSubOption: "Add a second option first (Edit options).",
+  noSubOption: "Give the sub-variation a type, e.g. Size.",
   lastVariation: "A product needs at least one variation.",
 }[e] || "Couldn't save.");
 
@@ -180,10 +180,10 @@ export default function VariationsPanel({ product, applyPatch, uploadPhotos, pos
                     {selected.size ? `Delete ${selected.size} photo${selected.size === 1 ? "" : "s"}` : "Delete"}
                   </button>
                 </div>
-              ) : secondary ? (
-                <AddSub label={`+ Add ${secondary.toLowerCase()}`}
-                  onAdd={(name) => write((m) => m.addingSub(row.value, name, product.id))} />
-              ) : null}
+              ) : (
+                <AddSub label={secondary ? `+ Add ${secondary.toLowerCase()}` : "+ Add sub-variation"} askType={!secondary}
+                  onAdd={(name, type) => write((m) => m.addingSub(row.value, name, product.id, undefined, type))} />
+              )}
             </div>
           );
         })}
@@ -282,16 +282,30 @@ function NumberInput({ value, integer, placeholder, label, onCommit }) {
   );
 }
 
-function AddSub({ label, onAdd }) {
+// "+ Add size" on a variation card. With no sub-variation type yet (`askType`) it also
+// asks for the type, e.g. Size; that first one starts the option for every card.
+function AddSub({ label, askType, onAdd }) {
   const [open, setOpen] = useState(false);
+  const [type, setType] = useState("");
   const [name, setName] = useState("");
-  if (!open) return <button type="button" className="btn btn-plain vp-add-sub" onClick={() => { setName(""); setOpen(true); }}>{label}</button>;
-  const submit = () => { if (name.trim()) onAdd(name.trim()); setOpen(false); };
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-plain vp-add-sub"
+        onClick={() => { setType(""); setName(""); setOpen(true); }}>{label}</button>
+    );
+  }
+  const ready = name.trim() && (!askType || type.trim());
+  const submit = () => { if (ready) onAdd(name.trim(), askType ? type.trim() : undefined); setOpen(false); };
+  const esc = (e) => { if (e.key === "Escape") setOpen(false); };
   return (
     <form className="vp-add-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input className="input" autoFocus value={name} placeholder="Name" aria-label="New sub-variation name"
-        onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }} />
-      <button type="submit" className="btn btn-primary">Add</button>
+      {askType && (
+        <input className="input" autoFocus value={type} placeholder="Type, e.g. Size" aria-label="Sub-variation type"
+          onChange={(e) => setType(e.target.value)} onKeyDown={esc} />
+      )}
+      <input className="input" autoFocus={!askType} value={name} placeholder={askType ? "Name, e.g. S" : "Name"}
+        aria-label="New sub-variation name" onChange={(e) => setName(e.target.value)} onKeyDown={esc} />
+      <button type="submit" className="btn btn-primary" disabled={!ready}>Add</button>
       <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
     </form>
   );

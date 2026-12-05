@@ -2033,7 +2033,9 @@ function ManageVariationsModal({ options, onChange, onClose, error, initialView 
                 ))
               )}
               {options.length < MAX_VARIATION_DIMENSIONS && (
-                <button className="btn btn-ghost" onClick={openAdd} disabled={saving}>+ Add a variation</button>
+                <button className="btn btn-ghost" onClick={openAdd} disabled={saving}>
+                  {options.length === 1 && options[0].values.length > 1 ? "+ Add a sub-variation" : "+ Add a variation"}
+                </button>
               )}
             </>
           ) : (

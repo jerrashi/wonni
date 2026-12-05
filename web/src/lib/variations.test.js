@@ -139,3 +139,24 @@ test("flags default to what the data already does", () => {
   assert.equal(tagged.subPhotosVary, true);
   assert.equal(variationsModel(menu()).priceVaries, true);
 });
+
+test("first sub-variation anywhere starts the option (Type + name)", () => {
+  const flat = () => ({
+    listingPrice: 30,
+    options: [{ name: "Member", values: ["Hanni", "Hyein"] }],
+    variants: [variant("h", { Member: "Hanni" }, { ebayOfferId: "OFF-1" }), variant("y", { Member: "Hyein" })],
+  });
+  assert.equal(variationsModel(flat()).addingSub("Hanni", "S", "P").error, "noSubOption");
+  assert.equal(variationsModel(flat()).addingSub("Hanni", "S", "P", undefined, "member").error, "nameTaken");
+  const { patch } = variationsModel(flat()).addingSub("Hanni", "S", "P", () => "o2", " Size ");
+  assert.deepEqual(patch.options.map((o) => o.name), ["Member", "Size"]);
+  assert.deepEqual(patch.options[1].values, ["S"]);
+  const next = variationsModel(apply(flat(), patch));
+  assert.equal(next.secondary, "Size");
+  assert.deepEqual(next.rows()[0].subs.map((s) => s.variantId), ["h"]); // keeps its SKU + eBay offer
+  assert.equal(next.rows()[0].subs.length, 1);
+  assert.deepEqual(next.rows()[1].subs, []);
+  // once it exists the type name is ignored
+  const more = next.addingSub("Hyein", "M", "P", () => "n", "Color");
+  assert.deepEqual(more.patch.options.map((o) => o.name), ["Member", "Size"]);
+});

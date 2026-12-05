@@ -322,10 +322,15 @@ struct VariationsEditor {
     /// Adds a sub-variation to ONE variation (a menu can give Hoodie sizes and Keychain
     /// none). A variation with no sub-variation yet becomes its first one, keeping its
     /// variant (SKU, platform pointers, stock).
-    func addingSub(to value: String, name rawName: String, productId: String) -> Result<[String: Any], EditError> {
+    /// `typeName` (e.g. "Size") starts the sub-variation option when the product has none
+    /// yet; ignored once it exists. Same rule as web lib/variations.js addingSub.
+    func addingSub(to value: String, name rawName: String, productId: String, typeName: String? = nil) -> Result<[String: Any], EditError> {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let primary else { return .failure(.notFound) }
-        guard let secondary else { return .failure(.noSubOption) }
+        let newType = self.secondary == nil ? (typeName ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if self.secondary == nil, newType.isEmpty { return .failure(.noSubOption) }
+        if !newType.isEmpty, newType.lowercased() == primary.lowercased() { return .failure(.nameTaken(newType)) }
+        let secondary = self.secondary ?? newType
         guard !name.isEmpty else { return .failure(.emptyName) }
         guard let row = rows().first(where: { $0.value == value }) else { return .failure(.notFound) }
         if row.subs.contains(where: { $0.name == name }) { return .failure(.nameTaken(name)) }
@@ -348,7 +353,10 @@ struct VariationsEditor {
             ])
         }
         var options = VariationPhotos.rawOptions(product)
-        if options.count > 1 {
+        if !newType.isEmpty {
+            let first = options.first ?? ["name": primary, "values": rows().map(\.value)]
+            options = [first, ["id": VariantLogic.generateVariantId(), "name": newType, "values": [name]]]
+        } else if options.count > 1 {
             var list = (options[1]["values"] as? [String]) ?? []
             if !list.contains(name) { list.append(name) }
             options[1]["values"] = list

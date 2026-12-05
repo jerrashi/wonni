@@ -159,6 +159,25 @@ final class VariationsEditorTests: XCTestCase {
         XCTAssertEqual(VariationPhotos.variants(merged(menu(), patch)).count, 4)
     }
 
+    func testTheFirstSubVariationAnywhereStartsTheOption() throws {
+        let flat: [String: Any] = [
+            "listingPrice": 30.0,
+            "options": [["name": "Member", "values": ["Hanni", "Hyein"]]],
+            "variants": [variant("h", ["Member": "Hanni"], extra: ["ebayOfferId": "OFF-1"]), variant("y", ["Member": "Hyein"])]
+        ]
+        XCTAssertEqual(failure(VariationsEditor(product: flat).addingSub(to: "Hanni", name: "S", productId: "P")), .noSubOption)
+        XCTAssertEqual(failure(VariationsEditor(product: flat).addingSub(to: "Hanni", name: "S", productId: "P", typeName: "member")),
+                       .nameTaken("member"))
+        let patch = try VariationsEditor(product: flat).addingSub(to: "Hanni", name: "S", productId: "P", typeName: " Size ").get()
+        let next = VariationsEditor(product: merged(flat, patch))
+        XCTAssertEqual(next.secondary, "Size")
+        XCTAssertEqual(VariationPhotos.options(merged(flat, patch)).map(\.values), [["Hanni", "Hyein"], ["S"]])
+        XCTAssertEqual(next.rows()[0].subs.map(\.variantId), ["h"], "keeps its SKU and eBay offer")
+        XCTAssertTrue(next.rows()[1].subs.isEmpty)
+        let more = try next.addingSub(to: "Hyein", name: "M", productId: "P", typeName: "Color").get()
+        XCTAssertEqual(VariationPhotos.options(merged(merged(flat, patch), more)).map(\.name), ["Member", "Size"])
+    }
+
     func testDeletingTheLastSizeLeavesTheVariation() throws {
         var product = menu()
         product["variants"] = [variant("hs", ["Item": "Hoodie", "Size": "S"]), variant("k", ["Item": "Keychain"])]

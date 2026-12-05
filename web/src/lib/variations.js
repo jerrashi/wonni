@@ -244,26 +244,33 @@ export function variationsModel(product) {
     };
   }
 
-  function addingSub(value, raw, productId, newId = () => `v${Date.now()}${Math.random().toString(36).slice(2, 8)}`) {
+  // `typeName` (e.g. "Size") starts the sub-variation option when the product has none
+  // yet: the first sub-variation added anywhere creates it. Ignored once it exists.
+  function addingSub(value, raw, productId, newId = () => `v${Date.now()}${Math.random().toString(36).slice(2, 8)}`, typeName = null) {
     const name = String(raw ?? "").trim();
     if (!primary) return { error: "notFound" };
-    if (!secondary) return { error: "noSubOption" };
+    const newType = secondary ? null : String(typeName ?? "").trim();
+    if (!secondary && !newType) return { error: "noSubOption" };
+    if (newType && newType.toLowerCase() === primary.toLowerCase()) return { error: "nameTaken", name: newType };
+    const secondary_ = secondary || newType;
     if (!name) return { error: "emptyName" };
     const row = rows().find((r) => r.value === value);
     if (!row) return { error: "notFound" };
     if (row.subs.some((s) => s.name === name)) return { error: "nameTaken", name };
     let variants;
     if (row.variantId) {
-      variants = mapVariants((v) => (v.id === row.variantId ? { ...v, optionValues: { ...valuesOf(v), [secondary]: name } } : null));
+      variants = mapVariants((v) => (v.id === row.variantId ? { ...v, optionValues: { ...valuesOf(v), [secondary_]: name } } : null));
     } else {
       const all = variantsOf(p);
       variants = [...all, {
-        id: newId(), active: true, optionValues: { [primary]: value, [secondary]: name },
+        id: newId(), active: true, optionValues: { [primary]: value, [secondary_]: name },
         price: null, quantity: pooled ? row.quantity : 1, sku: `${productId}-${all.length}`,
         crossPostStatus: {}, crossPostListingIds: {},
       }];
     }
-    const options = optionsOf(p).map((o, i) => (i === 1 && !(o.values || []).includes(name) ? { ...o, values: [...(o.values || []), name] } : o));
+    const options = newType
+      ? [optionsOf(p)[0] ?? { name: primary, values: rows().map((r) => r.value) }, { id: newId(), name: newType, values: [name] }]
+      : optionsOf(p).map((o, i) => (i === 1 && !(o.values || []).includes(name) ? { ...o, values: [...(o.values || []), name] } : o));
     return { patch: { variants, options, hasVariants: true } };
   }
 

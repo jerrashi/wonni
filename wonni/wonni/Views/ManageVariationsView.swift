@@ -41,6 +41,7 @@ struct ManageVariationsList: View {
     @State private var selected: Set<String> = []
     @State private var addingSubTo: String?
     @State private var newSubName = ""
+    @State private var newSubType = ""
     @State private var confirmDeleteVariation: String?
 
     var body: some View {
@@ -64,10 +65,15 @@ struct ManageVariationsList: View {
         } message: {
             Text("eBay & Etsy do not allow different photos for sub-variations. Any changes will only apply to Mercari listing(s).")
         }
-        .alert("Add \(editor?.secondary?.lowercased() ?? "option")", isPresented: Binding(
+        .alert("Add \(editor?.secondary?.lowercased() ?? "sub-variation")", isPresented: Binding(
             get: { addingSubTo != nil }, set: { if !$0 { addingSubTo = nil } }
         )) {
-            TextField("Name", text: $newSubName)
+            // No sub-variation type yet: the first one names it (e.g. Size) for every variation.
+            if editor?.secondary == nil {
+                TextField("Type, e.g. Size", text: $newSubType)
+                    .accessibilityIdentifier("variationNewSubType")
+            }
+            TextField(editor?.secondary == nil ? "Name, e.g. S" : "Name", text: $newSubName)
             Button("Add") {
                 let value = addingSubTo
                 Task { await addSub(to: value) }
@@ -251,12 +257,14 @@ struct ManageVariationsList: View {
                     .disabled(selected.isEmpty)
                     .accessibilityIdentifier("variationDeletePhotos")
             }
-        } else if let secondary = editor.secondary {
-            Button("+ Add \(secondary.lowercased())") {
+        } else {
+            Button(editor.secondary.map { "+ Add \($0.lowercased())" } ?? "+ Add sub-variation") {
                 newSubName = ""
+                newSubType = ""
                 addingSubTo = row.value
             }
             .buttonStyle(.borderless)
+            .accessibilityIdentifier("variationAddSub")
         }
     }
 
@@ -322,7 +330,7 @@ struct ManageVariationsList: View {
         case .emptyName: "Name can't be empty."
         case .nameTaken(let name): "\(name) is already used."
         case .notFound: "This changed somewhere else. Close and try again."
-        case .noSubOption: "Add a second option first (the grid button)."
+        case .noSubOption: "Give the sub-variation a type, e.g. Size."
         case .lastVariation: "A product needs at least one variation."
         }
     }
@@ -347,7 +355,8 @@ struct ManageVariationsList: View {
     private func addSub(to value: String?) async {
         guard let value else { return }
         let name = newSubName
-        await writeResult { $0.addingSub(to: value, name: name, productId: productId) }
+        let type = newSubType
+        await writeResult { $0.addingSub(to: value, name: name, productId: productId, typeName: type) }
     }
 
     private func deleteSub(_ sub: VariationsEditor.SubRow) async {
