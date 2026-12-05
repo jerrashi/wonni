@@ -8,7 +8,6 @@ import PostModal from "../components/PostModal";
 import OverflowMenu from "../components/OverflowMenu";
 import ApplyMercariEditsModal from "../components/ApplyMercariEditsModal";
 import ApplyEbayEditsModal from "../components/ApplyEbayEditsModal";
-import { useDebouncedCallback } from "../hooks/useDebouncedCallback";
 import { normalizeImageAssets, buildImagePayload, corsImageUrl } from "../lib/media";
 import { useMediaJobQueue } from "../lib/mediaJobQueue";
 import { getPlatformListingUrl, getPlatformListingUrls } from "../lib/platformLinks";
@@ -3526,59 +3525,204 @@ function ProductDetail() {
   const variantsSectionRef = useRef(null);
   const { jobs: mediaJobs, enqueue: enqueueMediaJob } = useMediaJobQueue();
 
-  // ── Autosave for text fields ────────────────────────────────────────────────
-  // Holds this tab's own latest field values, used to ensure a keystroke never
-  // gets clobbered by a delayed server echo. When the debounced write lands,
-  // this ref is cleared so the next server snapshot (confirming the write) is
-  // trusted as the canonical state.
+  // ── Staged edits: Save / Discard (same as the app's Edit screen) ──────────
+  // Every edit on this page (fields, photos, variants) is staged here and only
+  // written on Save. Incoming snapshots are overlaid with it, so a server echo
+  // never clobbers an unsaved edit. Save also updates the live eBay listing.
   const localFieldsRef = useRef(null);
+  const lastDocRef = useRef(null);
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [lastSaveTime, setLastSaveTime] = useState(null);
+  const [saveStatus, setSaveStatus] = useState(null); // null | "saved" | "ebay" | "ebayDone" | { error }
 
+  // Writes the staged edits. Throws on failure so callers can show it.
   async function writeFieldsNow() {
     if (!productId) return;
     const fields = localFieldsRef.current;
     if (!fields || Object.keys(fields).length === 0) return;
+    await updateDoc(doc(db, "products", productId), { ...fields, updatedAt: serverTimestamp() });
+    if (localFieldsRef.current === fields) { localFieldsRef.current = null; setDirty(false); }
+  }
+
+  // ebayUpdateListing re-reads products/{id}, so it sends exactly what was saved.
+  async function pushToEbay() {
+    if (!isLiveOnEbay(lastDocRef.current)) return;
+    setSaveStatus("ebay");
     try {
-      setSaving(true);
-      await updateDoc(doc(db, "products", productId), {
-        ...fields,
-        updatedAt: serverTimestamp(),
-      });
-      setLastSaveTime(Date.now());
-      localFieldsRef.current = null;
-    } catch (err) {
-      console.warn("Could not autosave field edits:", err);
+      await callFunction("ebayUpdateListing")({ productId });
+      setSaveStatus("ebayDone");
+    } catch (e) {
+      console.warn("Could not update eBay:", e);
+      setSaveStatus({ error: e.message || "eBay update failed." });
+    }
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await writeFieldsNow();
+      setSaveStatus("saved");
+    } catch (e) {
+      setSaveStatus({ error: `Couldn't save: ${e.message}` });
+      return false;
     } finally {
       setSaving(false);
     }
+    await pushToEbay();
+    return true;
   }
-  const scheduleWriteFields = useDebouncedCallback(writeFieldsNow, 1000);
 
-  // ── Auto-sync to eBay ───────────────────────────────────────────────────────
-  // Wonni is the master listing: every edit saved here is pushed to the live eBay
-  // listing a few seconds after the last change (so typing doesn't revise eBay per
-  // keystroke). ebayUpdateListing re-reads products/{id}, so it sends what's saved.
-  const [ebaySync, setEbaySync] = useState(null); // null | "syncing" | "done" | { error }
-  async function pushEditsToEbay() {
-    await writeFieldsNow();
-    setEbaySync("syncing");
-    try {
-      await callFunction("ebayUpdateListing")({ productId });
-      setEbaySync("done");
-    } catch (e) {
-      console.warn("Could not update eBay:", e);
-      setEbaySync({ error: e.message || "eBay update failed." });
-    }
+  function handleDiscard() {
+    localFieldsRef.current = null;
+    setDirty(false);
+    setSaveStatus(null);
+    if (lastDocRef.current) hydrateFromDoc(lastDocRef.current);
   }
-  const scheduleEbayPush = useDebouncedCallback(pushEditsToEbay, 4000);
-  // Leaving the page mid-wait still sends the last edit.
-  useEffect(() => () => scheduleEbayPush.flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function markFieldsDirty(patch) {
-    const fields = { ...(localFieldsRef.current ?? {}), ...patch };
-    localFieldsRef.current = fields;
-    scheduleWriteFields();
+    localFieldsRef.current = { ...(localFieldsRef.current ?? {}), ...patch };
+    setDirty(true);
+  }
+
+  // Closing the tab with unsaved edits asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  // Fills every form field from the product doc, overlaid with this tab's staged
+  // edits. Runs on each snapshot and on Discard.
+  function hydrateFromDoc(next) {
+    setProduct(next);
+
+    // This tab's own in-flight edits (always freshest) win over the server's
+    // echo. Once Save lands, localFieldsRef is cleared, so the
+    // next snapshot is trusted — no stale edits linger after a refresh.
+    const localFields = localFieldsRef.current;
+    const effectiveFields = localFields ? { ...next, ...localFields } : next;
+
+    const nextTitle = effectiveFields.title ?? next.title ?? "";
+    const nextBrand = effectiveFields.brand ?? next.brand ?? (next.artistName ?? "");
+    const nextDescription = effectiveFields.description ?? next.description ?? "";
+    const nextCondition = effectiveFields.condition ?? next.condition ?? next.mercariCondition ?? "good";
+    setTitle(nextTitle);
+    setBrand(nextBrand);
+    setCondition(nextCondition);
+    setDescription(nextDescription);
+    const effListingPrice = "listingPrice" in effectiveFields ? effectiveFields.listingPrice : next.listingPrice;
+    const nextListingPrice = typeof effListingPrice === "number" ? effListingPrice : null;
+    setListingPrice(nextListingPrice);
+
+    // AI-suggested title/brand/description/price — only surface a chip when the
+    // suggestion actually differs from the current value and the user
+    // hasn't already dismissed it this session (re-dismissing on every
+    // snapshot re-render would make Discard feel broken).
+    setAiSuggestedTitle(
+      !dismissedAiTitleRef.current
+        && typeof next.aiSuggestedTitle === "string" && next.aiSuggestedTitle && next.aiSuggestedTitle !== nextTitle
+        ? next.aiSuggestedTitle
+        : null
+    );
+    setAiSuggestedBrand(
+      typeof next.aiSuggestedBrand === "string" && next.aiSuggestedBrand && next.aiSuggestedBrand !== nextBrand
+        ? next.aiSuggestedBrand
+        : null
+    );
+    setAiSuggestedPrice(
+      !dismissedAiPriceRef.current
+        && typeof next.aiSuggestedPrice === "number" && next.aiSuggestedPrice !== nextListingPrice
+        ? next.aiSuggestedPrice
+        : null
+    );
+    if (!dismissedAiDescriptionRef.current
+      && typeof next.aiSuggestedDescription === "string" && next.aiSuggestedDescription
+      && next.aiSuggestedDescription !== nextDescription) {
+      setAiDescSuggestion(next.aiSuggestedDescription);
+    }
+    {
+      const effSourcePrice = "sourcePrice" in effectiveFields
+        ? effectiveFields.sourcePrice
+        : next.sourcePrice;
+      const sp = typeof effSourcePrice === "number" ? effSourcePrice : null;
+      setSourcePrice(sp);
+      setSourcePriceInput(sp != null ? String(sp) : "");
+    }
+    // Prefill from Gemini's import-time suggestion only until the user actually
+    // saves a weight/dimension of their own (saveShippingInfo persists all five
+    // fields together, so "unset" here means "never saved").
+    if (!("weightLbs" in effectiveFields) && next.weightLbs == null && next.weightOz == null
+      && typeof next.geminiWeightOz === "number") {
+      setWeightLbs(String(Math.floor(next.geminiWeightOz / 16)));
+      setWeightOz(String(next.geminiWeightOz % 16));
+    } else {
+      setWeightLbs(String(effectiveFields.weightLbs ?? next.weightLbs ?? 0));
+      setWeightOz(String(effectiveFields.weightOz ?? next.weightOz ?? 6));
+    }
+    const effLengthIn = "lengthIn" in effectiveFields ? effectiveFields.lengthIn : next.lengthIn;
+    const effWidthIn = "widthIn" in effectiveFields ? effectiveFields.widthIn : next.widthIn;
+    const effHeightIn = "heightIn" in effectiveFields ? effectiveFields.heightIn : next.heightIn;
+    if (effLengthIn == null && effWidthIn == null && effHeightIn == null
+      && typeof next.geminiLengthIn === "number") {
+      setLengthIn(String(next.geminiLengthIn));
+      setWidthIn(String(next.geminiWidthIn));
+      setHeightIn(String(next.geminiHeightIn));
+    } else {
+      setLengthIn(effLengthIn ? String(effLengthIn) : "");
+      setWidthIn(effWidthIn ? String(effWidthIn) : "");
+      setHeightIn(effHeightIn ? String(effHeightIn) : "");
+    }
+    // Shared with iOS's Item fields — see the plan doc's Phase 3.5.
+    setBuyerPaysShipping(
+      "buyerPaysShipping" in effectiveFields ? effectiveFields.buyerPaysShipping : (next.buyerPaysShipping ?? true)
+    );
+    setHandlingFee(String(effectiveFields.handlingFee ?? next.handlingFee ?? 0));
+    setEstimatedShippingDays(String(effectiveFields.estimatedShippingDays ?? next.estimatedShippingDays ?? 3));
+    const effHandlingTimeDays = "handlingTimeDays" in effectiveFields ? effectiveFields.handlingTimeDays : next.handlingTimeDays;
+    setHandlingTimeDays(typeof effHandlingTimeDays === "number" ? effHandlingTimeDays : 1);
+    const effTags = "tags" in effectiveFields ? effectiveFields.tags : next.tags;
+    setTags(Array.isArray(effTags) ? effTags : []);
+    const effSuggested = "suggestedTags" in effectiveFields ? effectiveFields.suggestedTags : next.suggestedTags;
+    setSuggestedTags(Array.isArray(effSuggested) ? effSuggested : []);
+
+    const mergedForImages = { ...next };
+    if ("images" in effectiveFields) mergedForImages.images = effectiveFields.images;
+    if ("imageAssets" in effectiveFields) mergedForImages.imageAssets = effectiveFields.imageAssets;
+    const nextImages = normalizeImageAssets(mergedForImages);
+    setImages(nextImages);
+
+    const mergedForVariants = { ...next };
+    if ("options" in effectiveFields) mergedForVariants.options = effectiveFields.options;
+    if ("variants" in effectiveFields) mergedForVariants.variants = effectiveFields.variants;
+    if ("hasVariants" in effectiveFields) mergedForVariants.hasVariants = effectiveFields.hasVariants;
+
+    const derived = deriveOptionsAndVariants(mergedForVariants);
+    setOptions(derived.options);
+    setVariants(derived.variants);
+    setLegacyMigrationPending(derived.isLegacy);
+
+    const effMercariTitleTokens = "mercariTitleTokens" in effectiveFields
+      ? effectiveFields.mercariTitleTokens
+      : next.mercariTitleTokens;
+    setMercariTitleTokens(
+      Array.isArray(effMercariTitleTokens) && effMercariTitleTokens.length
+        ? effMercariTitleTokens
+        : defaultMercariTitleTokens(derived.options)
+    );
+    const effMercariTitleGaps = "mercariTitleGaps" in effectiveFields
+      ? effectiveFields.mercariTitleGaps
+      : next.mercariTitleGaps;
+    setMercariTitleGaps(Array.isArray(effMercariTitleGaps) ? effMercariTitleGaps : []);
+    const effMercariPhotoTemplate = "mercariPhotoTemplate" in effectiveFields
+      ? effectiveFields.mercariPhotoTemplate
+      : next.mercariPhotoTemplate;
+    setMercariPhotoTemplate(
+      Array.isArray(effMercariPhotoTemplate) && effMercariPhotoTemplate.length
+        ? effMercariPhotoTemplate
+        : defaultMercariPhotoTemplate(nextImages)
+    );
+    setPreviewIndex(0);
   }
 
   useEffect(() => {
@@ -3590,138 +3734,8 @@ function ProductDetail() {
       (snap) => {
         if (!snap.exists()) { setProduct(null); setError("Product not found."); setLoading(false); return; }
         const next = { id: snap.id, ...snap.data() };
-        setProduct(next);
-        // A write from THIS tab (any of the page's save paths) shows up here first
-        // with pending writes; server echoes, other devices and the eBay function's
-        // own bookkeeping don't, so they never trigger a push.
-        if (snap.metadata.hasPendingWrites && isLiveOnEbay(next)) scheduleEbayPush();
-
-        // This tab's own in-flight edits (always freshest) win over the server's
-        // echo. Once the debounced write lands, localFieldsRef is cleared, so the
-        // next snapshot is trusted — no stale edits linger after a refresh.
-        const localFields = localFieldsRef.current;
-        const effectiveFields = localFields ? { ...next, ...localFields } : next;
-
-        const nextTitle = effectiveFields.title ?? next.title ?? "";
-        const nextBrand = effectiveFields.brand ?? next.brand ?? (next.artistName ?? "");
-        const nextDescription = effectiveFields.description ?? next.description ?? "";
-        const nextCondition = effectiveFields.condition ?? next.condition ?? next.mercariCondition ?? "good";
-        setTitle(nextTitle);
-        setBrand(nextBrand);
-        setCondition(nextCondition);
-        setDescription(nextDescription);
-        const effListingPrice = "listingPrice" in effectiveFields ? effectiveFields.listingPrice : next.listingPrice;
-        const nextListingPrice = typeof effListingPrice === "number" ? effListingPrice : null;
-        setListingPrice(nextListingPrice);
-
-        // AI-suggested title/brand/description/price — only surface a chip when the
-        // suggestion actually differs from the current value and the user
-        // hasn't already dismissed it this session (re-dismissing on every
-        // snapshot re-render would make Discard feel broken).
-        setAiSuggestedTitle(
-          !dismissedAiTitleRef.current
-            && typeof next.aiSuggestedTitle === "string" && next.aiSuggestedTitle && next.aiSuggestedTitle !== nextTitle
-            ? next.aiSuggestedTitle
-            : null
-        );
-        setAiSuggestedBrand(
-          typeof next.aiSuggestedBrand === "string" && next.aiSuggestedBrand && next.aiSuggestedBrand !== nextBrand
-            ? next.aiSuggestedBrand
-            : null
-        );
-        setAiSuggestedPrice(
-          !dismissedAiPriceRef.current
-            && typeof next.aiSuggestedPrice === "number" && next.aiSuggestedPrice !== nextListingPrice
-            ? next.aiSuggestedPrice
-            : null
-        );
-        if (!dismissedAiDescriptionRef.current
-          && typeof next.aiSuggestedDescription === "string" && next.aiSuggestedDescription
-          && next.aiSuggestedDescription !== nextDescription) {
-          setAiDescSuggestion(next.aiSuggestedDescription);
-        }
-        {
-          const effSourcePrice = "sourcePrice" in effectiveFields
-            ? effectiveFields.sourcePrice
-            : next.sourcePrice;
-          const sp = typeof effSourcePrice === "number" ? effSourcePrice : null;
-          setSourcePrice(sp);
-          setSourcePriceInput(sp != null ? String(sp) : "");
-        }
-        // Prefill from Gemini's import-time suggestion only until the user actually
-        // saves a weight/dimension of their own (saveShippingInfo persists all five
-        // fields together, so "unset" here means "never saved").
-        if (!("weightLbs" in effectiveFields) && next.weightLbs == null && next.weightOz == null
-          && typeof next.geminiWeightOz === "number") {
-          setWeightLbs(String(Math.floor(next.geminiWeightOz / 16)));
-          setWeightOz(String(next.geminiWeightOz % 16));
-        } else {
-          setWeightLbs(String(effectiveFields.weightLbs ?? next.weightLbs ?? 0));
-          setWeightOz(String(effectiveFields.weightOz ?? next.weightOz ?? 6));
-        }
-        const effLengthIn = "lengthIn" in effectiveFields ? effectiveFields.lengthIn : next.lengthIn;
-        const effWidthIn = "widthIn" in effectiveFields ? effectiveFields.widthIn : next.widthIn;
-        const effHeightIn = "heightIn" in effectiveFields ? effectiveFields.heightIn : next.heightIn;
-        if (effLengthIn == null && effWidthIn == null && effHeightIn == null
-          && typeof next.geminiLengthIn === "number") {
-          setLengthIn(String(next.geminiLengthIn));
-          setWidthIn(String(next.geminiWidthIn));
-          setHeightIn(String(next.geminiHeightIn));
-        } else {
-          setLengthIn(effLengthIn ? String(effLengthIn) : "");
-          setWidthIn(effWidthIn ? String(effWidthIn) : "");
-          setHeightIn(effHeightIn ? String(effHeightIn) : "");
-        }
-        // Shared with iOS's Item fields — see the plan doc's Phase 3.5.
-        setBuyerPaysShipping(
-          "buyerPaysShipping" in effectiveFields ? effectiveFields.buyerPaysShipping : (next.buyerPaysShipping ?? true)
-        );
-        setHandlingFee(String(effectiveFields.handlingFee ?? next.handlingFee ?? 0));
-        setEstimatedShippingDays(String(effectiveFields.estimatedShippingDays ?? next.estimatedShippingDays ?? 3));
-        const effHandlingTimeDays = "handlingTimeDays" in effectiveFields ? effectiveFields.handlingTimeDays : next.handlingTimeDays;
-        setHandlingTimeDays(typeof effHandlingTimeDays === "number" ? effHandlingTimeDays : 1);
-        const effTags = "tags" in effectiveFields ? effectiveFields.tags : next.tags;
-        setTags(Array.isArray(effTags) ? effTags : []);
-        const effSuggested = "suggestedTags" in effectiveFields ? effectiveFields.suggestedTags : next.suggestedTags;
-        setSuggestedTags(Array.isArray(effSuggested) ? effSuggested : []);
-
-        const mergedForImages = { ...next };
-        if ("images" in effectiveFields) mergedForImages.images = effectiveFields.images;
-        if ("imageAssets" in effectiveFields) mergedForImages.imageAssets = effectiveFields.imageAssets;
-        const nextImages = normalizeImageAssets(mergedForImages);
-        setImages(nextImages);
-
-        const mergedForVariants = { ...next };
-        if ("options" in effectiveFields) mergedForVariants.options = effectiveFields.options;
-        if ("variants" in effectiveFields) mergedForVariants.variants = effectiveFields.variants;
-        if ("hasVariants" in effectiveFields) mergedForVariants.hasVariants = effectiveFields.hasVariants;
-
-        const derived = deriveOptionsAndVariants(mergedForVariants);
-        setOptions(derived.options);
-        setVariants(derived.variants);
-        setLegacyMigrationPending(derived.isLegacy);
-
-        const effMercariTitleTokens = "mercariTitleTokens" in effectiveFields
-          ? effectiveFields.mercariTitleTokens
-          : next.mercariTitleTokens;
-        setMercariTitleTokens(
-          Array.isArray(effMercariTitleTokens) && effMercariTitleTokens.length
-            ? effMercariTitleTokens
-            : defaultMercariTitleTokens(derived.options)
-        );
-        const effMercariTitleGaps = "mercariTitleGaps" in effectiveFields
-          ? effectiveFields.mercariTitleGaps
-          : next.mercariTitleGaps;
-        setMercariTitleGaps(Array.isArray(effMercariTitleGaps) ? effMercariTitleGaps : []);
-        const effMercariPhotoTemplate = "mercariPhotoTemplate" in effectiveFields
-          ? effectiveFields.mercariPhotoTemplate
-          : next.mercariPhotoTemplate;
-        setMercariPhotoTemplate(
-          Array.isArray(effMercariPhotoTemplate) && effMercariPhotoTemplate.length
-            ? effMercariPhotoTemplate
-            : defaultMercariPhotoTemplate(nextImages)
-        );
-        setPreviewIndex(0);
+        lastDocRef.current = next;
+        hydrateFromDoc(next);
         setLoading(false);
       },
       (err) => { setError(err?.message ?? "Could not load product."); setLoading(false); }
@@ -4167,18 +4181,38 @@ function ProductDetail() {
 
   const mercariDrift = computeHasMercariDrift();
 
-  // Navigation guard: prompt if Mercari listing has unapplied changes
+  // Navigation guard: unsaved edits ask Save / Discard first; then a Mercari
+  // listing with unapplied changes asks about Mercari.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      mercariDrift && currentLocation.pathname !== nextLocation.pathname
+      (dirty || mercariDrift) && currentLocation.pathname !== nextLocation.pathname
   );
+  const [showUnsavedModal, setShowUnsavedModal] = useState(false);
 
   useEffect(() => {
     if (blocker.state === "blocked") {
       setPendingNavigation(blocker.location.pathname);
-      setShowApplyMercariEditsModal(true);
+      if (dirty) setShowUnsavedModal(true);
+      else setShowApplyMercariEditsModal(true);
     }
-  }, [blocker.state, blocker.location]);
+  }, [blocker.state, blocker.location]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleUnsavedSave() {
+    if (!(await handleSave())) return;
+    setShowUnsavedModal(false);
+    blocker.proceed?.();
+  }
+
+  function handleUnsavedDiscard() {
+    handleDiscard();
+    setShowUnsavedModal(false);
+    blocker.proceed?.();
+  }
+
+  function handleUnsavedCancel() {
+    setShowUnsavedModal(false);
+    blocker.reset?.();
+  }
 
   async function handleApplyMercariEdits() {
     setApplyingMercariEdits(true);
@@ -4726,7 +4760,7 @@ function ProductDetail() {
   // lifecycle / shared-quantity-pool section — sales.js's resolveStock/
   // cascade and ebay_listing.js's postMultiVariant already read/write
   // `product.quantity` as the authoritative number once this is false.
-  // Manage variations panel: flush this tab's pending autosave, re-read the doc, and
+  // Manage variations panel (saves on its own): save this tab's staged edits, re-read the doc, and
   // write what build(model of the stored doc) returns — same read-modify-write as iOS,
   // so a patch is never built on a stale copy.
   async function applyVariationPatch(build) {
@@ -4737,6 +4771,7 @@ function ProductDetail() {
     const patch = build(variationsModel({ id: snap.id, ...snap.data() }));
     if (!patch || Object.keys(patch).length === 0) return;
     await updateDoc(doc(db, "products", productId), { ...patch, updatedAt: serverTimestamp() });
+    pushToEbay();
   }
 
   async function uploadVariationPhotos(files) {
@@ -4776,8 +4811,8 @@ function ProductDetail() {
   // Per-variant quantity edit (quantityVariesByVariant: true) — push just
   // that one variant's new quantity to its own eBay offer. Fires on blur
   // from the per-row QTY input in VariantsEditor, right after `onCommit`
-  // stages the variants-array edit into the debounced autosave
-  // (localFieldsRef/scheduleWriteFields, ~1s). `pushEbayQuantityUpdate`
+  // stages the variants-array edit (written on Save, or right here)
+  // (localFieldsRef, written on Save). `pushEbayQuantityUpdate`
   // re-reads the product from Firestore server-side, so it would race that
   // debounce and could push the STALE pre-edit quantity — flush the pending
   // write via `writeFieldsNow()` first so eBay always sees what Wonni just
@@ -5260,7 +5295,7 @@ function ProductDetail() {
   return (
     <Layout>
       {/* iOS top bar: ‹ Back leading · save status + actions trailing. Edits
-          autosave (writeFieldsNow, 1 s debounce), so there is no Save button. */}
+          are staged until Save / Discard, like the app's Edit screen. */}
       <div className="page-toolbar">
         <button className="btn btn-plain back-button" onClick={() => navigate(-1)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
@@ -5269,19 +5304,32 @@ function ProductDetail() {
         <span className="spacer" />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {saving && <span className="page-subtitle">Saving…</span>}
-          {!saving && lastSaveTime && !ebaySync && <span className="page-subtitle">Saved</span>}
-          {!saving && ebaySync === "syncing" && <span className="page-subtitle">Updating eBay…</span>}
-          {!saving && ebaySync === "done" && <span className="page-subtitle">Saved · eBay updated</span>}
-          {!saving && ebaySync?.error && (
-            <span className="page-subtitle text-danger" title={ebaySync.error}>eBay not updated</span>
+          {!saving && !dirty && saveStatus === "saved" && <span className="page-subtitle">Saved</span>}
+          {!saving && saveStatus === "ebay" && <span className="page-subtitle">Updating eBay…</span>}
+          {!saving && !dirty && saveStatus === "ebayDone" && <span className="page-subtitle">Saved · eBay updated</span>}
+          {!saving && saveStatus?.error && (
+            <span className="page-subtitle text-danger" title={saveStatus.error}>
+              {saveStatus.error.startsWith("Couldn't save") ? "Not saved" : "eBay not updated"}
+            </span>
+          )}
+          {dirty && (
+            <>
+              <button className="btn btn-ghost" onClick={handleDiscard} disabled={saving}>Discard</button>
+              <button className="btn btn-primary" onClick={handleSave} disabled={saving}>Save</button>
+            </>
           )}
           {product && (
             <button
               ref={postButtonRef}
-              className="btn btn-primary"
+              className={dirty ? "btn btn-ghost" : "btn btn-primary"}
               style={listingPriceValid ? undefined : { opacity: 0.5 }}
               title={listingPriceValid ? undefined : "Set a listing price first"}
-              onClick={() => { if (requireListingPrice()) setShowPostModal(true); }}
+              onClick={async () => {
+                if (!requireListingPrice()) return;
+                // Posting reads the saved product, so unsaved edits are saved first.
+                if (dirty && !(await handleSave())) return;
+                setShowPostModal(true);
+              }}
             >
               Post
             </button>
@@ -6843,6 +6891,15 @@ function ProductDetail() {
       {toast && <ActionToast message={toast.message} actions={toast.actions} onDismiss={() => setToast(null)} />}
 
       {/* Apply Mercari edits prompt */}
+      {showUnsavedModal && (
+        <UnsavedChangesModal
+          saving={saving}
+          error={saveStatus?.error}
+          onSave={handleUnsavedSave}
+          onDiscard={handleUnsavedDiscard}
+          onCancel={handleUnsavedCancel}
+        />
+      )}
       <ApplyMercariEditsModal
         hasDrift={showApplyMercariEditsModal}
         onApplyEdits={handleApplyMercariEdits}

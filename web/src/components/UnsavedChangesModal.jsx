@@ -1,6 +1,5 @@
 import Modal from "./ui/Modal";
-// Shown when the user tries to navigate away from a draft with unsaved
-// edits still staged in pendingEdits.
+// Shown when leaving the product page with staged edits that weren't saved.
 export default function UnsavedChangesModal({ saving, error, onSave, onDiscard, onCancel }) {
   return (
     <Modal bare onClose={onCancel} width={420}>
@@ -8,7 +7,7 @@ export default function UnsavedChangesModal({ saving, error, onSave, onDiscard, 
           <h2>Save changes?</h2>
         </div>
         <div className="modal-body">
-          <p>You have unsaved changes to this draft. Save them before leaving?</p>
+          <p>You have unsaved changes. Save them before leaving?</p>
           {error && <div style={{ fontSize: 13, color: "var(--danger)", marginTop: 8 }}>{error}</div>}
         </div>
         <div className="modal-footer">
