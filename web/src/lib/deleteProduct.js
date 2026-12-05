@@ -42,6 +42,15 @@ export function platformNoteFor(product) {
   return ` This will also remove it from ${names.join(", ")}.`;
 }
 
+// The confirm(s) before deleting one product: names the platforms it comes off, and asks
+// again when it is on Mercari (removed by hand). Shared by ProductDetail and the
+// Products tile menu so they can't drift apart.
+export function confirmDeleteProduct(product) {
+  if (!window.confirm(`Delete "${product?.title ?? "this product"}"?${platformNoteFor(product)} This can't be undone.`)) return false;
+  return !isLiveOnMercari(product)
+    || window.confirm("Mercari has no automatic delete yet — you'll need to remove that listing manually on Mercari. Continue deleting from Wonni?");
+}
+
 // Deletes eBay/Etsy/TikTok listings for one product (Mercari has no delete
 // API — callers must warn + confirm separately before calling this), then
 // the Firestore doc itself. Does not delete the doc if any platform delete

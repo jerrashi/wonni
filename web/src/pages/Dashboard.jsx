@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { collection, doc, deleteDoc, query, where, onSnapshot, updateDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, doc, query, where, onSnapshot, updateDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { db, callFunction } from "../firebase";
 import { auth } from "../firebase";
@@ -14,7 +14,7 @@ import TextToListingsModal from "../components/TextToListingsModal";
 import OverflowMenu from "../components/OverflowMenu";
 import { getPlatformListingUrl } from "../lib/platformLinks";
 import { productCost, suggestedListingPrice } from "../lib/pricing";
-import { deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
+import { confirmDeleteProduct, deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
 import { madeOn, isWaitingForAI, visibleProducts } from "../lib/draftOrigin";
 import { orderProducts, moveId } from "../lib/productOrder";
 import { platformName, platformShortName } from "../lib/platforms";
@@ -455,11 +455,18 @@ function ProductCard({ product, selected = false, onSelect = null, selectMode = 
     product.crossPostStatus?.etsy === "posted" ||
     product.crossPostStatus?.mercari === "active";
 
+  // Same cascade as ProductDetail and bulk delete: live eBay/Etsy/TikTok listings come
+  // off first, and the product stays if one fails. (This menu used to delete only the
+  // Wonni doc, which left the eBay listing for sale with nothing pointing at it.)
   async function handleDelete() {
-    if (!window.confirm(`Delete "${product.title}"? This can't be undone.`)) return;
+    if (!confirmDeleteProduct(product)) return;
     setDeleting(true);
     try {
-      await deleteDoc(doc(db, "products", product.id));
+      const result = await deleteProductEverywhere(product, callFunction);
+      if (!result.ok) {
+        setDeleting(false);
+        window.alert(result.error);
+      }
     } catch (e) {
       setDeleting(false);
       window.alert(e.message ?? "Delete failed.");

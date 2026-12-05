@@ -15,7 +15,7 @@ import { getPlatformListingUrl, getPlatformListingUrls } from "../lib/platformLi
 import { usePostJobs } from "../lib/postJobs";
 import { SplitListingChip, PostJobChip } from "../components/ListingChips";
 import { resolveListingPrice, variantPrice, suggestedListingPrice, productCost } from "../lib/pricing";
-import { deleteProductEverywhere, isLiveOnMercari, platformNoteFor } from "../lib/deleteProduct";
+import { confirmDeleteProduct, deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
 import { extensionError } from "../lib/extensionError";
 import { useGridSplit, drawGridFrames } from "../components/useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
@@ -5134,18 +5134,11 @@ function ProductDetail() {
   }
 
   async function handleDeleteProduct() {
-    const platformNote = platformNoteFor(product);
-    if (!window.confirm(`Delete "${product?.title ?? "this product"}"?${platformNote} This can't be undone.`)) return;
+    if (!confirmDeleteProduct(product)) return;
 
     setDeletingProduct(true);
     setError("");
     try {
-      // Mercari has no delete API/automation yet — flag for manual removal
-      // rather than silently leaving a live Mercari listing behind.
-      if (isLiveOnMercari(product) && !window.confirm("Mercari has no automatic delete yet — you'll need to remove that listing manually on Mercari. Continue deleting from Wonni?")) {
-        setDeletingProduct(false);
-        return;
-      }
       const result = await deleteProductEverywhere({ ...product, id: productId }, callFunction);
       if (!result.ok) {
         setDeletingProduct(false);
