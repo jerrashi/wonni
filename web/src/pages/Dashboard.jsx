@@ -14,7 +14,8 @@ import TextToListingsModal from "../components/TextToListingsModal";
 import OverflowMenu from "../components/OverflowMenu";
 import { getPlatformListingUrl } from "../lib/platformLinks";
 import { productCost, suggestedListingPrice } from "../lib/pricing";
-import { confirmDeleteProduct, deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
+import { confirmDeleteProduct, isLiveOnMercari } from "../lib/deleteProduct";
+import { deleteProduct } from "../lib/productOps";
 import { madeOn, isWaitingForAI, visibleProducts } from "../lib/draftOrigin";
 import { orderProducts, moveId } from "../lib/productOrder";
 import { platformName, platformShortName } from "../lib/platforms";
@@ -470,7 +471,7 @@ function ProductCard({ product, selected = false, onSelect = null, selectMode = 
     if (!confirmDeleteProduct(product)) return;
     setDeleting(true);
     try {
-      const result = await deleteProductEverywhere(product, callFunction);
+      const result = await deleteProduct(callFunction, product);
       if (!result.ok) {
         setDeleting(false);
         window.alert(result.error);
@@ -765,7 +766,7 @@ export default function Dashboard() {
     setError("");
     const failures = [];
     for (const product of selected) {
-      const result = await deleteProductEverywhere(product, callFunction);
+      const result = await deleteProduct(callFunction, product);
       if (!result.ok) failures.push(result.error);
     }
     setBulkDeleting(false);

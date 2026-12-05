@@ -7,18 +7,17 @@ import UnsavedChangesModal from "../components/UnsavedChangesModal";
 import PostModal from "../components/PostModal";
 import OverflowMenu from "../components/OverflowMenu";
 import ApplyMercariEditsModal from "../components/ApplyMercariEditsModal";
-import ApplyEbayEditsModal from "../components/ApplyEbayEditsModal";
 import { normalizeImageAssets, buildImagePayload, corsImageUrl } from "../lib/media";
 import { useMediaJobQueue } from "../lib/mediaJobQueue";
 import { getPlatformListingUrl, getPlatformListingUrls } from "../lib/platformLinks";
 import { usePostJobs } from "../lib/postJobs";
 import { SplitListingChip, PostJobChip } from "../components/ListingChips";
 import { resolveListingPrice, variantPrice, suggestedListingPrice, productCost } from "../lib/pricing";
-import { confirmDeleteProduct, deleteProductEverywhere, isLiveOnMercari } from "../lib/deleteProduct";
+import { confirmDeleteProduct, isLiveOnMercari } from "../lib/deleteProduct";
+import { updateProduct, deleteProduct, summarizeOutcome } from "../lib/productOps";
 
 // Live on eBay right now: an active status or a listing id. Offer pointers alone
 // don't count (they outlive a withdrawn listing, which must not be revised).
-const isLiveOnEbay = (p) => p?.crossPostStatus?.ebay === "active" || !!p?.crossPostListingIds?.ebay;
 import { extensionError } from "../lib/extensionError";
 import { useGridSplit, drawGridFrames } from "../components/useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
@@ -83,17 +82,6 @@ function formatDate(value) {
     month: "short", day: "numeric", year: "numeric",
     hour: "numeric", minute: "2-digit",
   }).format(value.toDate());
-}
-
-// eBay/Etsy pull-sync diff tables render whatever value the backend put in
-// `d.wonni` / `d.external` for a given field. A plain `value || "(empty)"`
-// treats a genuine 0 (e.g. quantity legitimately out of stock) the same as
-// missing data. Quantity should only fall back to "(empty)" when the value
-// is actually null/undefined; title/price/etc. keep the old "" -> empty"
-// behavior since a blank string is meaningfully "no value" for those.
-function formatDiffValue(field, value) {
-  if (field === "quantity") return value != null ? value : "(empty)";
-  return value || "(empty)";
 }
 
 function badgeLabel(source) {
@@ -2595,7 +2583,6 @@ function VariantsEditor({
   quantityVariesByVariant,
   masterQuantity,
   onQuantityModelChange,
-  onVariantQuantityCommit,
   onOptionsChange,
   onVariantFieldChange,
   onVariantMercariLink,
@@ -2748,7 +2735,7 @@ function VariantsEditor({
           disabled={!quantityVariesByVariant}
           title={quantityVariesByVariant ? undefined : "Shared quantity — edit the total above"}
           onChange={(e) => onVariantFieldChange(v.id, "quantity", Number(e.target.value) || 0)}
-          onBlur={async () => { onCommit(); await onVariantQuantityCommit(v); }}
+          onBlur={() => onCommit()}
         />
         {v.mercariUrl ? (
           <a
@@ -3399,14 +3386,6 @@ function ProductDetail() {
   const [listingPrice, setListingPrice] = useState(null);
   const [sourcePrice, setSourcePrice] = useState(null);
   const [sourcePriceInput, setSourcePriceInput] = useState("");
-  const [checkingEbaySync, setCheckingEbaySync] = useState(false);
-  const [ebayPullSyncDiff, setEbayPullSyncDiff] = useState(null);
-  const [importingEbayChanges, setImportingEbayChanges] = useState(false);
-  const [ebaySyncMessage, setEbaySyncMessage] = useState("");
-  const [checkingEtsySync, setCheckingEtsySync] = useState(false);
-  const [etsyPullSyncDiff, setEtsyPullSyncDiff] = useState(null);
-  const [importingEtsyChanges, setImportingEtsyChanges] = useState(false);
-  const [etsySyncMessage, setEtsySyncMessage] = useState("");
   const [weightLbs, setWeightLbs] = useState("0");
   const [weightOz, setWeightOz] = useState("6");
   const [lengthIn, setLengthIn] = useState("");
@@ -3491,12 +3470,8 @@ function ProductDetail() {
   const [importingMercariChanges, setImportingMercariChanges] = useState(false);
   const [showApplyMercariEditsModal, setShowApplyMercariEditsModal] = useState(false);
   const [applyingMercariEdits, setApplyingMercariEdits] = useState(false);
-  const [syncingEbay, setSyncingEbay] = useState(false);
   const [deletingEbay, setDeletingEbay] = useState(false);
   const [markingOutOfStock, setMarkingOutOfStock] = useState(false);
-  const [showEbaySyncModal, setShowEbaySyncModal] = useState(false);
-  const [ebayListingDetails, setEbayListingDetails] = useState(null);
-  const [applyingEbaySync, setApplyingEbaySync] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null);
   const [aiDescLoading, setAiDescLoading] = useState(false);
   const [autofillLoading, setAutofillLoading] = useState(false);
@@ -3528,48 +3503,42 @@ function ProductDetail() {
   // ── Staged edits: Save / Discard (same as the app's Edit screen) ──────────
   // Every edit on this page (fields, photos, variants) is staged here and only
   // written on Save. Incoming snapshots are overlaid with it, so a server echo
-  // never clobbers an unsaved edit. Save also updates the live eBay listing.
+  // never clobbers an unsaved edit. Save goes through productUpdate, which also
+  // updates every marketplace the product is live on (same call as the app).
   const localFieldsRef = useRef(null);
   const lastDocRef = useRef(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState(null); // null | "saved" | "ebay" | "ebayDone" | { error }
+  const [saveStatus, setSaveStatus] = useState(null); // null | { text, tone, detail } (summarizeOutcome)
 
-  // Writes the staged edits. Throws on failure so callers can show it.
+  // Saves fields through productUpdate (writes products/{id}, then pushes to every
+  // live marketplace) and shows the outcome. Throws if the save itself failed.
+  async function saveFields(fields) {
+    const result = await updateProduct(callFunction, productId, fields);
+    setSaveStatus(summarizeOutcome(result));
+    return result;
+  }
+
+  // Saves the staged edits. Nothing staged = nothing to do.
   async function writeFieldsNow() {
     if (!productId) return;
     const fields = localFieldsRef.current;
     if (!fields || Object.keys(fields).length === 0) return;
-    await updateDoc(doc(db, "products", productId), { ...fields, updatedAt: serverTimestamp() });
+    await saveFields(fields);
     if (localFieldsRef.current === fields) { localFieldsRef.current = null; setDirty(false); }
-  }
-
-  // ebayUpdateListing re-reads products/{id}, so it sends exactly what was saved.
-  async function pushToEbay() {
-    if (!isLiveOnEbay(lastDocRef.current)) return;
-    setSaveStatus("ebay");
-    try {
-      await callFunction("ebayUpdateListing")({ productId });
-      setSaveStatus("ebayDone");
-    } catch (e) {
-      console.warn("Could not update eBay:", e);
-      setSaveStatus({ error: e.message || "eBay update failed." });
-    }
   }
 
   async function handleSave() {
     setSaving(true);
     try {
       await writeFieldsNow();
-      setSaveStatus("saved");
+      return true;
     } catch (e) {
-      setSaveStatus({ error: `Couldn't save: ${e.message}` });
+      setSaveStatus({ text: "Not saved", tone: "danger", detail: e.message });
       return false;
     } finally {
       setSaving(false);
     }
-    await pushToEbay();
-    return true;
   }
 
   function handleDiscard() {
@@ -3742,58 +3711,6 @@ function ProductDetail() {
     );
   }, [productId]);
 
-  // Background check for eBay drift when product is active on eBay
-  useEffect(() => {
-    if (!product || !productId) return;
-    const isEbayActive = product.crossPostStatus?.ebay === "active"
-      || product.crossPostStatus?.ebay === "posted";
-    if (!isEbayActive) return;
-
-    let isMounted = true;
-    (async () => {
-      try {
-        const res = await callFunction("ebayPullSync")({ productId });
-        if (isMounted) {
-          if (res.data?.hasDrift) {
-            setEbayPullSyncDiff(res.data);
-          } else {
-            setEbayPullSyncDiff(null);
-          }
-        }
-      } catch (err) {
-        console.debug("Background eBay sync check:", err.message);
-      }
-    })();
-
-    return () => { isMounted = false; };
-  }, [productId, product?.ebayStatus, product?.crossPostStatus?.ebay]);
-
-  // Background check for Etsy drift when product is active on Etsy
-  useEffect(() => {
-    if (!product || !productId) return;
-    const isEtsyActive = product.crossPostStatus?.etsy === "active"
-      || product.crossPostStatus?.etsy === "posted";
-    if (!isEtsyActive) return;
-
-    let isMounted = true;
-    (async () => {
-      try {
-        const res = await callFunction("etsyPullSync")({ productId });
-        if (isMounted) {
-          if (res.data?.hasDrift) {
-            setEtsyPullSyncDiff(res.data);
-          } else {
-            setEtsyPullSyncDiff(null);
-          }
-        }
-      } catch (err) {
-        console.debug("Background Etsy sync check:", err.message);
-      }
-    })();
-
-    return () => { isMounted = false; };
-  }, [productId, product?.crossPostStatus?.etsy]);
-
   // Load all existing tags across the user's products for autocomplete suggestions
   useEffect(() => {
     const uid = auth.currentUser?.uid;
@@ -3921,94 +3838,6 @@ function ProductDetail() {
     // `condition` is the one canonical field (eBay/Mercari/Wonni each map from
     // it). Mirror to `mercariCondition` until the Mercari read paths migrate.
     markFieldsDirty({ condition: value, mercariCondition: value });
-  }
-
-  async function handleCheckEbaySync() {
-    setCheckingEbaySync(true);
-    setEbaySyncMessage("");
-    setEbayPullSyncDiff(null);
-    try {
-      const res = await callFunction("ebayPullSync")({ productId });
-      if (res.data?.hasDrift) {
-        setEbayPullSyncDiff(res.data);
-      } else {
-        setEbaySyncMessage("✓ eBay listing is up to date (no external changes detected).");
-        setTimeout(() => setEbaySyncMessage(""), 5000);
-      }
-    } catch (err) {
-      console.error("eBay sync check failed:", err);
-      setEbaySyncMessage(`Sync check failed: ${err.message}`);
-    } finally {
-      setCheckingEbaySync(false);
-    }
-  }
-
-  async function importEbayPullSyncChanges() {
-    if (!ebayPullSyncDiff?.ebayData) return;
-    setImportingEbayChanges(true);
-    try {
-      const { title: ebayTitle, price: ebayPrice, quantity: ebayQuantity } = ebayPullSyncDiff.ebayData;
-      const fieldsToUpdate = {};
-      if (ebayTitle) fieldsToUpdate.title = ebayTitle;
-      if (ebayPrice != null) fieldsToUpdate.price = ebayPrice;
-      if (ebayQuantity != null) fieldsToUpdate.quantity = ebayQuantity;
-
-      await callFunction("ebayImportPullSync")({ productId, fields: fieldsToUpdate });
-      if (ebayTitle) setTitle(ebayTitle);
-      if (ebayPrice != null) setListingPrice(ebayPrice);
-      setEbayPullSyncDiff(null);
-      setEbaySyncMessage("✓ Successfully applied changes from eBay!");
-      setTimeout(() => setEbaySyncMessage(""), 5000);
-    } catch (err) {
-      console.error("Failed to import eBay changes:", err);
-      setEbaySyncMessage(`Import failed: ${err.message}`);
-    } finally {
-      setImportingEbayChanges(false);
-    }
-  }
-
-  async function handleCheckEtsySync() {
-    setCheckingEtsySync(true);
-    setEtsySyncMessage("");
-    setEtsyPullSyncDiff(null);
-    try {
-      const res = await callFunction("etsyPullSync")({ productId });
-      if (res.data?.hasDrift) {
-        setEtsyPullSyncDiff(res.data);
-      } else {
-        setEtsySyncMessage("✓ Etsy listing is up to date (no external changes detected).");
-        setTimeout(() => setEtsySyncMessage(""), 5000);
-      }
-    } catch (err) {
-      console.error("Etsy sync check failed:", err);
-      setEtsySyncMessage(`Sync check failed: ${err.message}`);
-    } finally {
-      setCheckingEtsySync(false);
-    }
-  }
-
-  async function importEtsyPullSyncChanges() {
-    if (!etsyPullSyncDiff?.etsyData) return;
-    setImportingEtsyChanges(true);
-    try {
-      const { title: etsyTitle, price: etsyPrice, quantity: etsyQuantity } = etsyPullSyncDiff.etsyData;
-      const fieldsToUpdate = {};
-      if (etsyTitle) fieldsToUpdate.title = etsyTitle;
-      if (etsyPrice != null) fieldsToUpdate.price = etsyPrice;
-      if (etsyQuantity != null) fieldsToUpdate.quantity = etsyQuantity;
-
-      await callFunction("etsyImportPullSync")({ productId, fields: fieldsToUpdate });
-      if (etsyTitle) setTitle(etsyTitle);
-      if (etsyPrice != null) setListingPrice(etsyPrice);
-      setEtsyPullSyncDiff(null);
-      setEtsySyncMessage("✓ Successfully applied changes from Etsy!");
-      setTimeout(() => setEtsySyncMessage(""), 5000);
-    } catch (err) {
-      console.error("Failed to import Etsy changes:", err);
-      setEtsySyncMessage(`Import failed: ${err.message}`);
-    } finally {
-      setImportingEtsyChanges(false);
-    }
   }
 
   function handleDescriptionChange(value) {
@@ -4768,10 +4597,9 @@ function ProductDetail() {
     await writeFieldsNow();
     const snap = await getDoc(doc(db, "products", productId));
     if (!snap.exists()) throw new Error("Product not found.");
-    const patch = build(variationsModel({ id: snap.id, ...snap.data() }));
-    if (!patch || Object.keys(patch).length === 0) return;
-    await updateDoc(doc(db, "products", productId), { ...patch, updatedAt: serverTimestamp() });
-    pushToEbay();
+    const { updatedAt: _ignored, ...patch } = build(variationsModel({ id: snap.id, ...snap.data() })) ?? {};
+    if (Object.keys(patch).length === 0) return;
+    await saveFields(patch);
   }
 
   async function uploadVariationPhotos(files) {
@@ -4780,9 +4608,11 @@ function ProductDetail() {
     return Promise.all(files.map((file, i) => uploadImageBlob(uid, productId, file, `-v${i}`)));
   }
 
+  // The quantity switch / total saves at once (like the variations panel), through
+  // productUpdate, so it reaches every live marketplace.
   async function handleQuantityModelChange({ quantityVariesByVariant, quantity }) {
     if (!product) return;
-    const patch = { updatedAt: serverTimestamp() };
+    const patch = {};
     if (typeof quantityVariesByVariant === "boolean") {
       patch.quantityVariesByVariant = quantityVariesByVariant;
       // Turning it off for the first time: seed the shared total from
@@ -4792,38 +4622,10 @@ function ProductDetail() {
       }
     }
     if (typeof quantity === "number") patch.quantity = quantity;
-    await updateDoc(doc(db, "products", product.id), patch);
-
-    // Wonni is the master listing — push the new shared quantity downstream
-    // to eBay if it's live. Etsy/TikTok manual-edit push isn't wired yet
-    // (see contracts/sales.js pushEbayQuantityUpdate). Best-effort: a failed
-    // push shouldn't block the Wonni-side save, which already succeeded —
-    // the existing Sync/diff flow catches any resulting drift later.
-    if ("quantity" in patch && product.crossPostStatus?.ebay === "active") {
-      try {
-        await callFunction("pushEbayQuantityUpdate")({ productId: product.id });
-      } catch (e) {
-        console.warn("Could not push quantity to eBay:", e.message);
-      }
-    }
-  }
-
-  // Per-variant quantity edit (quantityVariesByVariant: true) — push just
-  // that one variant's new quantity to its own eBay offer. Fires on blur
-  // from the per-row QTY input in VariantsEditor, right after `onCommit`
-  // stages the variants-array edit (written on Save, or right here)
-  // (localFieldsRef, written on Save). `pushEbayQuantityUpdate`
-  // re-reads the product from Firestore server-side, so it would race that
-  // debounce and could push the STALE pre-edit quantity — flush the pending
-  // write via `writeFieldsNow()` first so eBay always sees what Wonni just
-  // saved. Best-effort: a failed push doesn't block the Wonni-side save.
-  async function handleVariantQuantityCommit(variant) {
-    if (!product || product.crossPostStatus?.ebay !== "active" || !variant?.sku) return;
     try {
-      await writeFieldsNow();
-      await callFunction("pushEbayQuantityUpdate")({ productId: product.id, variantSku: variant.sku });
+      await saveFields(patch);
     } catch (e) {
-      console.warn("Could not push variant quantity to eBay:", e.message);
+      setSaveStatus({ text: "Not saved", tone: "danger", detail: e.message });
     }
   }
 
@@ -5204,7 +5006,7 @@ function ProductDetail() {
     setDeletingProduct(true);
     setError("");
     try {
-      const result = await deleteProductEverywhere({ ...product, id: productId }, callFunction);
+      const result = await deleteProduct(callFunction, { ...product, id: productId });
       if (!result.ok) {
         setDeletingProduct(false);
         setError(result.error);
@@ -5214,40 +5016,6 @@ function ProductDetail() {
     } catch (e) {
       setDeletingProduct(false);
       setError(e.message ?? "Delete failed.");
-    }
-  }
-
-  async function handleEbaySyncListing() {
-    if (!product?.crossPostListingIds?.ebay) {
-      setError("No eBay listing to sync.");
-      return;
-    }
-    setSyncingEbay(true);
-    setError("");
-    try {
-      const details = await callFunction("ebayGetListingDetails")({ productId });
-      setEbayListingDetails(details.data);
-      setShowEbaySyncModal(true);
-    } catch (e) {
-      setError(`Failed to load eBay listing details: ${e.message}`);
-    } finally {
-      setSyncingEbay(false);
-    }
-  }
-
-  async function handleApplyEbaySync(applyFrom) {
-    if (!applyFrom) return;
-    setApplyingEbaySync(true);
-    setError("");
-    try {
-      await callFunction("ebaySyncListing")({ productId, applyFrom });
-      setShowEbaySyncModal(false);
-      setEbayListingDetails(null);
-      setToast({ message: `Applied ${applyFrom === "wonni" ? "Wonni" : "eBay"} version to both platforms` });
-    } catch (e) {
-      setError(`Failed to sync: ${e.message}`);
-    } finally {
-      setApplyingEbaySync(false);
     }
   }
 
@@ -5304,12 +5072,9 @@ function ProductDetail() {
         <span className="spacer" />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {saving && <span className="page-subtitle">Saving…</span>}
-          {!saving && !dirty && saveStatus === "saved" && <span className="page-subtitle">Saved</span>}
-          {!saving && saveStatus === "ebay" && <span className="page-subtitle">Updating eBay…</span>}
-          {!saving && !dirty && saveStatus === "ebayDone" && <span className="page-subtitle">Saved · eBay updated</span>}
-          {!saving && saveStatus?.error && (
-            <span className="page-subtitle text-danger" title={saveStatus.error}>
-              {saveStatus.error.startsWith("Couldn't save") ? "Not saved" : "eBay not updated"}
+          {!saving && !dirty && saveStatus && (
+            <span className={`page-subtitle${saveStatus.tone === "danger" ? " text-danger" : ""}`} title={saveStatus.detail || undefined}>
+              {saveStatus.text}
             </span>
           )}
           {dirty && (
@@ -5450,127 +5215,6 @@ function ProductDetail() {
         </div>
       )}
 
-      {ebaySyncMessage && (
-        <div style={{ marginBottom: 12, fontSize: 12, color: "var(--info, var(--accent))", textAlign: "right" }}>
-          {ebaySyncMessage}
-        </div>
-      )}
-
-      {ebayPullSyncDiff && (
-        <div id="ebay-diff-card" className="card" style={{ marginBottom: 12, padding: 14, border: "1px solid var(--accent)", borderRadius: 8, background: "var(--surface)" }}>
-          <div style={{ fontWeight: 600, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>📦 eBay Listing Changes Detected</span>
-          </div>
-          {ebayPullSyncDiff.diff.length === 0 ? (
-            <div className="text-caption">No differences found. Live eBay listing matches Wonni.</div>
-          ) : (
-            <>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                The following fields differ between your Wonni data and the live eBay listing:
-              </div>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", fontSize: 12, marginBottom: 10, borderCollapse: "collapse" }}>
-                  <thead>
-                    <tr style={{ textAlign: "left", color: "var(--muted)", borderBottom: "1px solid var(--border)" }}>
-                      <th style={{ padding: "6px 8px" }}>Field</th>
-                      <th style={{ padding: "6px 8px" }}>Current Wonni Value</th>
-                      <th style={{ padding: "6px 8px" }}>Live eBay Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ebayPullSyncDiff.diff.map((d, i) => (
-                      <tr key={i} style={{ borderBottom: "1px solid var(--surface-hover)" }}>
-                        <td style={{ padding: "6px 8px", fontWeight: 600 }}>{d.field}</td>
-                        <td style={{ padding: "6px 8px", color: "var(--danger, var(--danger))" }}>{String(formatDiffValue(d.field, d.wonni))}</td>
-                        <td style={{ padding: "6px 8px", color: "var(--success, var(--success))", fontWeight: 600 }}>{String(formatDiffValue(d.field, d.external))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button
-                  className="btn btn-primary"
-                  onClick={importEbayPullSyncChanges}
-                  disabled={importingEbayChanges}
-                  style={{ fontSize: 11 }}
-                >
-                  {importingEbayChanges ? "⏳ Applying…" : "✓ Accept edits from eBay"}
-                </button>
-                <button
-                  className="btn btn-ghost"
-                  onClick={() => setEbayPullSyncDiff(null)}
-                  disabled={importingEbayChanges}
-                  style={{ fontSize: 11 }}
-                >
-                  ✕ Dismiss
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {etsySyncMessage && (
-        <div style={{ marginBottom: 12, fontSize: 12, color: "var(--info, var(--accent))", textAlign: "right" }}>
-          {etsySyncMessage}
-        </div>
-      )}
-
-      {etsyPullSyncDiff && (
-        <div id="etsy-diff-card" className="card" style={{ marginBottom: 12, padding: 14, border: "1px solid var(--warning)", borderRadius: 8, background: "var(--surface)" }}>
-          <div style={{ fontWeight: 600, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>🎨 Etsy Listing Changes Detected</span>
-          </div>
-          {etsyPullSyncDiff.diff.length === 0 ? (
-            <div className="text-caption">No differences found. Live Etsy listing matches Wonni.</div>
-          ) : (
-            <>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                The following fields differ between your Wonni data and the live Etsy listing:
-              </div>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", fontSize: 12, marginBottom: 10, borderCollapse: "collapse" }}>
-                  <thead>
-                    <tr style={{ textAlign: "left", color: "var(--muted)", borderBottom: "1px solid var(--border)" }}>
-                      <th style={{ padding: "6px 8px" }}>Field</th>
-                      <th style={{ padding: "6px 8px" }}>Current Wonni Value</th>
-                      <th style={{ padding: "6px 8px" }}>Live Etsy Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {etsyPullSyncDiff.diff.map((d, i) => (
-                      <tr key={i} style={{ borderBottom: "1px solid var(--surface-hover)" }}>
-                        <td style={{ padding: "6px 8px", fontWeight: 600 }}>{d.field}</td>
-                        <td style={{ padding: "6px 8px", color: "var(--danger, var(--danger))" }}>{String(formatDiffValue(d.field, d.wonni))}</td>
-                        <td style={{ padding: "6px 8px", color: "var(--success, var(--success))", fontWeight: 600 }}>{String(formatDiffValue(d.field, d.external))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button
-                  className="btn btn-primary"
-                  onClick={importEtsyPullSyncChanges}
-                  disabled={importingEtsyChanges}
-                  style={{ fontSize: 11, background: "var(--warning)", borderColor: "var(--warning)" }}
-                >
-                  {importingEtsyChanges ? "⏳ Applying…" : "✓ Accept edits from Etsy"}
-                </button>
-                <button
-                  className="btn btn-ghost"
-                  onClick={() => setEtsyPullSyncDiff(null)}
-                  disabled={importingEtsyChanges}
-                  style={{ fontSize: 11 }}
-                >
-                  ✕ Dismiss
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
 
       {error && <div className="card" style={{ marginBottom: 20, color: "var(--danger)" }}>{error}</div>}
 
@@ -6249,37 +5893,6 @@ function ProductDetail() {
                       eBay: Live ↗
                     </span>
                     )}
-                    <button
-                      className="btn btn-ghost"
-                      style={{ fontSize: 11, padding: "2px 10px", borderRadius: 12, cursor: "pointer" }}
-                      onClick={handleEbaySyncListing}
-                      disabled={syncingEbay}
-                      title="Sync between Wonni and eBay"
-                    >
-                      {syncingEbay ? "⏳ Syncing…" : "↻ Sync"}
-                    </button>
-                    {ebayPullSyncDiff?.hasDrift && (
-                      <button
-                        className="btn btn-warning"
-                        style={{
-                          fontSize: 11,
-                          padding: "2px 10px",
-                          borderRadius: 12,
-                          background: "var(--warning-tint)",
-                          color: "var(--warning)",
-                          border: "1px solid var(--warning)",
-                          fontWeight: 600,
-                          cursor: "pointer"
-                        }}
-                        onClick={() => {
-                          const diffEl = document.getElementById("ebay-diff-card");
-                          if (diffEl) diffEl.scrollIntoView({ behavior: "smooth" });
-                        }}
-                        title="Click to view and accept edits from eBay"
-                      >
-                        ⚠️ Accept edits from eBay ({ebayPullSyncDiff.diff.length})
-                      </button>
-                    )}
                   </div>
                 )}
                 {product.crossPostStatus?.etsy === "draft" && (
@@ -6306,28 +5919,6 @@ function ProductDetail() {
                     >
                       Etsy: Active ↗
                     </span>
-                    )}
-                    {etsyPullSyncDiff?.hasDrift && (
-                      <button
-                        className="btn btn-warning"
-                        style={{
-                          fontSize: 11,
-                          padding: "2px 10px",
-                          borderRadius: 12,
-                          background: "var(--warning-tint)",
-                          color: "var(--warning)",
-                          border: "1px solid var(--warning)",
-                          fontWeight: 600,
-                          cursor: "pointer"
-                        }}
-                        onClick={() => {
-                          const diffEl = document.getElementById("etsy-diff-card");
-                          if (diffEl) diffEl.scrollIntoView({ behavior: "smooth" });
-                        }}
-                        title="Click to view and accept edits from Etsy"
-                      >
-                        ⚠️ Accept edits from Etsy ({etsyPullSyncDiff.diff.length})
-                      </button>
                     )}
                   </div>
                 )}
@@ -6571,7 +6162,6 @@ function ProductDetail() {
               quantityVariesByVariant={product?.quantityVariesByVariant === true}
               masterQuantity={product?.quantity}
               onQuantityModelChange={handleQuantityModelChange}
-              onVariantQuantityCommit={handleVariantQuantityCommit}
               onOptionsChange={handleOptionsChange}
               onVariantFieldChange={updateVariantField}
               onVariantMercariLink={setVariantMercariLink}
@@ -6894,7 +6484,7 @@ function ProductDetail() {
       {showUnsavedModal && (
         <UnsavedChangesModal
           saving={saving}
-          error={saveStatus?.error}
+          error={saveStatus?.text === "Not saved" ? saveStatus.detail : null}
           onSave={handleUnsavedSave}
           onDiscard={handleUnsavedDiscard}
           onCancel={handleUnsavedCancel}
@@ -6907,18 +6497,6 @@ function ProductDetail() {
         applying={applyingMercariEdits}
       />
 
-      {showEbaySyncModal && (
-        <ApplyEbayEditsModal
-          product={product}
-          listingDetails={ebayListingDetails}
-          onApply={handleApplyEbaySync}
-          onCancel={() => {
-            setShowEbaySyncModal(false);
-            setEbayListingDetails(null);
-          }}
-          isLoading={applyingEbaySync}
-        />
-      )}
     </Layout>
   );
 }

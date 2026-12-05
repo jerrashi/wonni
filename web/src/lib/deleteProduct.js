@@ -1,14 +1,8 @@
-import { doc, deleteDoc } from "firebase/firestore";
-import { db } from "../firebase";
 import { platformName } from "./platforms.js";
 
-// Wonni is the master listing (see CLAUDE.md's eBay listing lifecycle
-// section): deleting it here means "stop selling this item everywhere," not
-// "delete just the Wonni record" — leaving eBay/Etsy live would just get
-// Wonni silently re-created the next time any platform is posted (postToWonni
-// always posts to Wonni first). Shared by the single-product delete
-// (ProductDetail) and the bulk delete (Dashboard select-mode toolbar).
-const DELETE_FNS = { ebay: "ebayDeleteListing", etsy: "etsyDeleteListing", tiktok: "tiktokDeleteListing" };
+// Delete confirmation text. The delete itself is server-side:
+// lib/productOps.js deleteProduct → deleteProductEverywhere (functions/cascade_delete.js),
+// the same call the app makes.
 
 // Any sign of an eBay listing, not just status "active": a status overwritten by a
 // failed edit or never written (old app posts) still has a live listing behind it.
@@ -49,25 +43,4 @@ export function confirmDeleteProduct(product) {
   if (!window.confirm(`Delete "${product?.title ?? "this product"}"?${platformNoteFor(product)} This can't be undone.`)) return false;
   return !isLiveOnMercari(product)
     || window.confirm("Mercari has no automatic delete yet — you'll need to remove that listing manually on Mercari. Continue deleting from Wonni?");
-}
-
-// Deletes eBay/Etsy/TikTok listings for one product (Mercari has no delete
-// API — callers must warn + confirm separately before calling this), then
-// the Firestore doc itself. Does not delete the doc if any platform delete
-// fails, so a retry can pick up where it left off.
-export async function deleteProductEverywhere(product, callFunction) {
-  const productId = product.id;
-  const platforms = liveApiPlatforms(product);
-  const results = await Promise.allSettled(
-    platforms.map((p) => callFunction(DELETE_FNS[p])({ productId }))
-  );
-  const failed = platforms.filter((_, i) => results[i].status === "rejected");
-  if (failed.length) {
-    return {
-      ok: false,
-      error: `Couldn't remove "${product?.title ?? productId}" from ${failed.map((p) => platformName(p)).join(", ")} — delete it there manually, then try again.`,
-    };
-  }
-  await deleteDoc(doc(db, "products", productId));
-  return { ok: true };
 }
