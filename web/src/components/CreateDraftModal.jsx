@@ -71,6 +71,8 @@ export default function CreateDraftModal({ onClose, onCreated }) {
   const canvasRef = useRef(null);
   const imageObjRef = useRef(null);
   const [fileDragOver, setFileDragOver] = useState(false); // a file is being dragged over the dropzone
+  const [photoDragIndex, setPhotoDragIndex] = useState(null); // preview being dragged to reorder
+  const [photoDropIndex, setPhotoDropIndex] = useState(null);
   const [dragState, setDragState] = useState(null); // { boxId, handle: 'move'|'tl'|'tr'|'bl'|'br', startPos, startBox }
 
   // ── Handle File Selection ────────────────────────────────────────────────────
@@ -942,12 +944,29 @@ export default function CreateDraftModal({ onClose, onCreated }) {
           {filePreviews.length > 0 && (
             <div style={{ marginBottom: 16 }}>
               <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>
-                Uploaded Images ({filePreviews.length}) — Drag / click arrows to reorder cover photo:
+                Photos ({filePreviews.length}){mode === "single" && filePreviews.length > 1 ? " · drag to reorder, first is the cover" : ""}
               </div>
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                {filePreviews.map((p, idx) => (
+                {filePreviews.map((p, idx) => {
+                  const canDrag = mode === "single" && filePreviews.length > 1;
+                  return (
                   <div
                     key={p.id}
+                    draggable={canDrag}
+                    onDragStart={canDrag ? (e) => { e.dataTransfer.effectAllowed = "move"; setPhotoDragIndex(idx); } : undefined}
+                    onDragOver={canDrag ? (e) => {
+                      if (photoDragIndex === null) return; // a file from outside: let the dropzone have it
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (idx !== photoDragIndex) setPhotoDropIndex(idx);
+                    } : undefined}
+                    onDrop={canDrag ? (e) => {
+                      e.preventDefault();
+                      if (photoDragIndex !== null && photoDragIndex !== idx) moveFile(photoDragIndex, idx);
+                      setPhotoDragIndex(null); setPhotoDropIndex(null);
+                    } : undefined}
+                    onDragEnd={() => { setPhotoDragIndex(null); setPhotoDropIndex(null); }}
+                    className={`${photoDragIndex === idx ? "img-thumb-dragging" : ""}${photoDropIndex === idx && photoDragIndex !== idx ? " img-thumb-drop" : ""}`}
                     style={{
                       position: "relative",
                       width: 80,
@@ -958,11 +977,11 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                         mode === "split" && targetPhotoIndex === idx
                           ? "2px solid var(--primary)"
                           : "1px solid var(--border)",
-                      cursor: mode === "split" ? "pointer" : "default",
+                      cursor: mode === "split" ? "pointer" : canDrag ? "grab" : "default",
                     }}
                     onClick={() => mode === "split" && setTargetPhotoIndex(idx)}
                   >
-                    <img src={p.dataUrl} alt={`Upload ${idx}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    <img src={p.dataUrl} alt={`Upload ${idx}`} draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} />
                     {idx === 0 && (
                       <span
                         style={{
@@ -988,28 +1007,9 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                         ✕
                       </button>
                     </div>
-                    {mode === "single" && filePreviews.length > 1 && (
-                      <div style={{ position: "absolute", bottom: 2, right: 2, display: "flex", gap: 2 }}>
-                        {idx > 0 && (
-                          <button
-                            style={{ background: "rgba(0,0,0,0.6)", color: "#fff", border: "none", borderRadius: 3, padding: "1px 3px", fontSize: 10 }}
-                            onClick={(e) => { e.stopPropagation(); moveFile(idx, idx - 1); }}
-                          >
-                            ◀
-                          </button>
-                        )}
-                        {idx < filePreviews.length - 1 && (
-                          <button
-                            style={{ background: "rgba(0,0,0,0.6)", color: "#fff", border: "none", borderRadius: 3, padding: "1px 3px", fontSize: 10 }}
-                            onClick={(e) => { e.stopPropagation(); moveFile(idx, idx + 1); }}
-                          >
-                            ▶
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
