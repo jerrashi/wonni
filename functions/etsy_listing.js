@@ -866,7 +866,8 @@ exports.getEtsyReturnPolicies = onCall(
   validated("getEtsyReturnPolicies", async (_data, request) => {
     if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Must be signed in.");
     const auth = await getActiveEtsyToken(request.auth.uid);
-    const { status, data } = await etsyReq("GET", `/v3/application/shops/${auth.shopId}/return-policies`, auth);
+    // `/policies/return`, same as firstReturnPolicyId; `/return-policies` 404s.
+    const { status, data } = await etsyReq("GET", `/v3/application/shops/${auth.shopId}/policies/return`, auth);
     if (status !== 200) throw new HttpsError("internal", `Failed to fetch return policies (${status}).`);
     return {
       policies: (data.results || []).map((p) => ({

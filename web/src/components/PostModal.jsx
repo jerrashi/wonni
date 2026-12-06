@@ -107,22 +107,27 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
       setLoadingEtsyData(true);
       setEtsyError("");
       try {
-        const [categoriesRes, shippingRes, returnRes] = await Promise.all([
+        // Each list loads on its own: one failing call used to blank the other two.
+        const [categoriesRes, shippingRes, returnRes] = await Promise.allSettled([
           callFunction("getEtsyCategories")({}),
           callFunction("getEtsyShippingProfiles")({}),
           callFunction("getEtsyReturnPolicies")({}),
         ]);
+        const ok = (r) => (r.status === "fulfilled" ? r.value.data : null);
+        const profiles = ok(shippingRes)?.profiles || [];
+        const policies = ok(returnRes)?.policies || [];
 
-        setEtsyCategories(categoriesRes.data.categories || []);
-        setEtsyShippingProfiles(shippingRes.data.profiles || []);
-        setEtsyReturnPolicies(returnRes.data.policies || []);
+        setEtsyCategories(ok(categoriesRes)?.categories || []);
+        setEtsyShippingProfiles(profiles);
+        setEtsyReturnPolicies(policies);
 
-        if (shippingRes.data.profiles?.length > 0) {
-          setEtsyShippingId(shippingRes.data.profiles[0].id);
-        }
-        if (returnRes.data.policies?.length > 0) {
-          setEtsyReturnId(returnRes.data.policies[0].id);
-        }
+        // Same default as the server's pickShippingProfile: never a pre-order profile.
+        const defaultProfile = profiles.find((p) => !/pre-?orders?/i.test(String(p.title || ""))) || profiles[0];
+        if (defaultProfile) setEtsyShippingId(defaultProfile.id);
+        if (policies.length > 0) setEtsyReturnId(policies[0].id);
+
+        const failed = [categoriesRes, shippingRes, returnRes].find((r) => r.status === "rejected");
+        if (failed) setEtsyError(`Failed to load Etsy data: ${failed.reason?.message || failed.reason}`);
       } catch (err) {
         setEtsyError(`Failed to load Etsy data: ${err.message}`);
       } finally {
