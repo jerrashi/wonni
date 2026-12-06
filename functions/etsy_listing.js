@@ -423,7 +423,15 @@ async function createEtsyDraft(product, data, auth, { price, readinessStateId, t
     ));
   }
   if (status !== 200 && status !== 201) {
-    throw new HttpsError("failed-precondition", `Etsy refused the listing (${status}): ${etsyErrorText(created)}`);
+    const text = etsyErrorText(created);
+    // A calculated shipping profile needs the package size; say which product field is empty.
+    if (/calculated shipping profile/i.test(text)) {
+      const missing = [["Length", product.lengthIn], ["Width", product.widthIn], ["Height", product.heightIn]]
+        .filter(([, v]) => !(Number(v) > 0)).map(([n]) => n);
+      throw new HttpsError("failed-precondition",
+        `Etsy's shipping profile calculates postage from the package size. Add ${missing.length ? missing.join(", ") : "the box size and weight"} on the product, then post again.`);
+    }
+    throw new HttpsError("failed-precondition", `Etsy refused the listing (${status}): ${text}`);
   }
   return String(created.listing_id);
 }
