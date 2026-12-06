@@ -1,11 +1,15 @@
 import { useState, useRef, useEffect } from "react";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
-import { db, auth, callFunction, uploadFileToStorage } from "../firebase";
+import { db, auth, callFunction, uploadFileToStorage, uploadImageBlob } from "../firebase";
 import { corsImageUrl } from "../lib/media";
 import { useGridSplit, drawGridFrames } from "./useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
 import Modal from "./ui/Modal";
+import VariationsPanel from "./VariationsPanel";
+import ManageVariationsModal from "./ManageVariationsModal";
+import { variationsModel } from "../lib/variations";
+import { variantsAfterOptionsChange } from "../lib/variantOptions";
 
 // Helper to convert a File object to Data URL
 function fileToDataUrl(file) {
@@ -46,7 +50,14 @@ export default function CreateDraftModal({ onClose, onCreated }) {
   const [description, setDescription] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [sellPrice, setSellPrice] = useState("");
-  const [variants, setVariants] = useState([]); // [{ name: "Red", price: 19.99, imageId: "" }]
+  // The new product's id up front, so variation rows and variation photos use it
+  // before the doc exists.
+  const [productRef] = useState(() => doc(collection(db, "products")));
+  // Variation fields of the product being made (options, variants, variationPrices,
+  // switches, variation photos), edited with the same editor as the product page.
+  const [variation, setVariation] = useState({ options: [], variants: [] });
+  const variationRef = useRef(variation);
+  const [manageOpen, setManageOpen] = useState(false);
   const [aiDescLoading, setAiDescLoading] = useState(false);
   const [aiDescSuggestion, setAiDescSuggestion] = useState(null); // string | null
   const [aiDescError, setAiDescError] = useState("");
@@ -125,30 +136,37 @@ export default function CreateDraftModal({ onClose, onCreated }) {
     setFilePreviews(updated);
   }
 
-  // ── Variation Helpers ────────────────────────────────────────────────────────
-  function addVariant() {
-    setVariants((prev) => [
-      ...prev,
-      {
-        id: `var-${Date.now()}-${prev.length}`,
-        name: `Option ${prev.length + 1}`,
-        price: "",
-        costPrice: parseFloat(costPrice) || 0,
-        imageId: filePreviews[0]?.id ?? "",
-      },
-    ]);
+  // ── Variations (same editor + model as the product page) ────────────────────
+  function setVariationFields(next) {
+    variationRef.current = next;
+    setVariation(next);
   }
 
-  function updateVariant(index, field, value) {
-    setVariants((prev) => {
-      const copy = [...prev];
-      copy[index] = { ...copy[index], [field]: value };
-      return copy;
-    });
+  const variationProduct = {
+    id: productRef.id,
+    listingPrice: parseFloat(sellPrice) > 0 ? parseFloat(sellPrice) : null,
+    ...variation,
+  };
+
+  // ManageVariationsModal's onChange. Nothing is saved yet, so no delete confirm.
+  function handleOptionsChange(nextOptions, changeInfo) {
+    const cur = variationRef.current;
+    const variants = variantsAfterOptionsChange(cur.variants, nextOptions, changeInfo, productRef.id);
+    setVariationFields({ ...cur, options: nextOptions, variants });
+    return true;
   }
 
-  function removeVariant(index) {
-    setVariants((prev) => prev.filter((_, i) => i !== index));
+  // VariationsPanel's applyPatch: build from the latest local copy, merge the patch.
+  async function applyVariationPatch(build) {
+    const cur = variationRef.current;
+    const { updatedAt: _ignored, ...patch } =
+      build(variationsModel({ ...variationProduct, ...cur })) ?? {};
+    if (Object.keys(patch).length) setVariationFields({ ...cur, ...patch });
+  }
+
+  async function uploadVariationPhotos(picked) {
+    if (!uid) throw new Error("Sign in again to add photos.");
+    return Promise.all(picked.map((file, i) => uploadImageBlob(uid, productRef.id, file, `-v${i}`)));
   }
 
   // ── Split Grid Generator ─────────────────────────────────────────────────────
@@ -728,21 +746,11 @@ export default function CreateDraftModal({ onClose, onCreated }) {
         });
       }
 
-      // Map variation images if assigned
-      const mappedVariants = variants.map((v) => {
-        const assignedPreview = filePreviews.find((p) => p.id === v.imageId);
-        const assignedIdx = assignedPreview ? filePreviews.indexOf(assignedPreview) : 0;
-        const imageUrl = storedImages[assignedIdx] ?? storedImages[0];
-        return {
-          name: v.name,
-          // Per-variant price is an override only — blank ⇒ follows listingPrice.
-          price: parseFloat(v.price) > 0 ? parseFloat(v.price) : null,
-          costPrice: parseFloat(v.costPrice) || parseFloat(costPrice) || 0,
-          stockId: `SKU-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          imageUrl,
-          soldOut: false,
-        };
-      });
+      // Variation fields from the editor. Its photos are already uploaded; they go
+      // after this dialog's own photos.
+      const { images: varImages, listingImages: varListing, imageAssets: varAssets, ...variationFields } =
+        variationRef.current;
+      const variationUrls = (varAssets ?? []).map((x) => x.url);
 
       const parsedCost = parseFloat(costPrice) || 0;
       // The "Sell price" the user typed at creation IS the list price. Left
@@ -750,18 +758,21 @@ export default function CreateDraftModal({ onClose, onCreated }) {
       const enteredListingPrice = parseFloat(sellPrice) > 0 ? parseFloat(sellPrice) : null;
 
       // 2. Save document in Firestore `products` collection matching standard schema
-      const docRef = await addDoc(collection(db, "products"), {
+      const docRef = productRef;
+      await setDoc(docRef, {
         userId: uid,
         source: "photo_upload",
         title: finalTitle,
         // Firestore refuses `undefined`: leave the field off when Brand is blank.
         ...(brand.trim() ? { brand: brand.trim() } : {}),
         description: description.trim(),
-        images: storedImages,
-        imageAssets: storedImageAssets,
+        ...variationFields,
+        hasVariants: variationFields.options.length > 0,
+        images: [...storedImages, ...variationUrls],
+        ...(varListing ? { listingImages: [...storedImages, ...variationUrls] } : {}),
+        imageAssets: [...storedImageAssets, ...(varAssets ?? [])],
         sourcePrice: parsedCost || null,
         listingPrice: enteredListingPrice,
-        variants: mappedVariants,
         crossPostStatus: {
           tiktok: "draft",
           ebay: "draft",
@@ -1123,71 +1134,34 @@ export default function CreateDraftModal({ onClose, onCreated }) {
                 />
               </div>
 
-              {/* Product Variations section (matching scraped listing experience) */}
+              {/* Variations: the same editor as the product page (variations,
+                  sub-variations, prices, quantities, photos). */}
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                  <label style={{ fontWeight: 600, fontSize: 13 }}>Product Variations</label>
-                  <button className="btn btn-ghost" style={{ fontSize: 12, padding: "4px 8px" }} onClick={addVariant}>
-                    + Add Variation
+                <div className="hstack" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                  <label style={{ fontWeight: 600, fontSize: 13 }}>Variations</label>
+                  <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: "4px 8px" }} onClick={() => setManageOpen(true)}>
+                    {variation.options.length ? "Edit options" : "+ Add variation"}
                   </button>
                 </div>
-
-                {variants.length === 0 ? (
-                  <div style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic", marginBottom: 12 }}>
-                    No variations added. Add options (e.g. Size, Color) and assign photos to them if applicable.
+                {variation.options.length === 0 ? (
+                  <div className="text-caption text-muted" style={{ marginBottom: 12 }}>
+                    None. Add one for sizes, colors or members.
                   </div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
-                    {variants.map((v, idx) => (
-                      <div
-                        key={v.id}
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "1.5fr 1fr 1.5fr auto",
-                          gap: 8,
-                          alignItems: "center",
-                          background: "var(--bg-subtle, var(--fill))",
-                          padding: 8,
-                          borderRadius: 6,
-                          border: "1px solid var(--border)",
-                        }}
-                      >
-                        <input
-                          className="input"
-                          placeholder="Variant Name (e.g. Red / Size M)"
-                          value={v.name}
-                          onChange={(e) => updateVariant(idx, "name", e.target.value)}
-                        />
-                        <input
-                          className="input"
-                          type="number"
-                          step="0.01"
-                          placeholder="Price ($)"
-                          value={v.price}
-                          onChange={(e) => updateVariant(idx, "price", e.target.value)}
-                        />
-                        <select
-                          className="input"
-                          value={v.imageId}
-                          onChange={(e) => updateVariant(idx, "imageId", e.target.value)}
-                        >
-                          <option value="">(Default Cover Photo)</option>
-                          {filePreviews.map((p, pIdx) => (
-                            <option key={p.id} value={p.id}>
-                              Photo #{pIdx + 1}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          className="btn btn-ghost"
-                          style={{ padding: "4px 8px", color: "var(--danger)" }}
-                          onClick={() => removeVariant(idx)}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                  <VariationsPanel
+                    product={variationProduct}
+                    applyPatch={applyVariationPatch}
+                    uploadPhotos={uploadVariationPhotos}
+                    postsToMercari={false}
+                    onEditOptions={() => setManageOpen(true)}
+                  />
+                )}
+                {manageOpen && (
+                  <ManageVariationsModal
+                    options={variation.options}
+                    onChange={handleOptionsChange}
+                    onClose={() => setManageOpen(false)}
+                  />
                 )}
               </div>
             </div>

@@ -22,6 +22,8 @@ import { extensionError } from "../lib/extensionError";
 import { useGridSplit, drawGridFrames } from "../components/useGridSplit";
 import { duplicateFrame } from "../lib/gridSplit";
 import VariationsPanel from "../components/VariationsPanel";
+import ManageVariationsModal from "../components/ManageVariationsModal";
+import { variantsAfterOptionsChange } from "../lib/variantOptions";
 import { variationsModel } from "../lib/variations";
 import Modal from "../components/ui/Modal";
 import MercariLinkField from "../components/MercariLinkField";
@@ -195,115 +197,6 @@ function deriveOptionsAndVariants(productLike) {
   return { options: normalizeOptions(productLike), variants: normalizeVariants(productLike), isLegacy: false };
 }
 
-// Cartesian product of every option's values, as an array of { optionName: value } combos.
-// Options with no values yet are ignored rather than collapsing the whole
-// result to zero combos — otherwise the instant you click "+ Add option"
-// (which appends an option with values: []), every existing variant would
-// look orphaned until you finish typing that option's values.
-function cartesianOptionValues(options) {
-  const withValues = options.filter((opt) => opt.values.length > 0);
-  if (!withValues.length) return [{}];
-  return withValues.reduce(
-    (combos, opt) => combos.flatMap((combo) => opt.values.map((value) => ({ ...combo, [opt.name]: value }))),
-    [{}]
-  );
-}
-
-function generateVariantId() {
-  return `v${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function blankVariant(productId, skuIndex, optionValues) {
-  return {
-    id: generateVariantId(),
-    optionValues,
-    sku: `${productId}-${skuIndex}`,
-    price: null,
-    quantity: 1,
-    sourcePrice: null,
-    sourceVariantId: null,
-    active: true,
-    needsReview: false,
-  };
-}
-
-// Relabels existing variants' optionValues to reflect a pure rename (option
-// dimension name and/or individual value text edited in place, via the
-// "edit" pencil in ManageVariationsModal) — a typo fix shouldn't touch
-// price/SKU data the way deleting-and-re-adding a value would.
-function applyOptionRename(existingVariants, renameInfo) {
-  if (!renameInfo?.optionName) return existingVariants;
-  const { optionName, newOptionName, valueRenames } = renameInfo;
-  if (optionName === newOptionName && !valueRenames.length) return existingVariants;
-  const renameMap = new Map(valueRenames);
-  return existingVariants.map((v) => {
-    if (!(optionName in v.optionValues)) return v;
-    const oldValue = v.optionValues[optionName];
-    const { [optionName]: _dropped, ...rest } = v.optionValues;
-    return { ...v, optionValues: { ...rest, [newOptionName]: renameMap.get(oldValue) ?? oldValue } };
-  });
-}
-
-// Hard-deletes every variant row for one or more removed values of
-// `optionName`. Explicit deletions are irreversible by design — there's no
-// "unmatched, needs review" quarantine here, because there's nothing to
-// guess at: the user picked exactly which value(s) to remove.
-function removeOptionValues(existingVariants, optionName, removedValues) {
-  if (!removedValues.length) return existingVariants;
-  const removedSet = new Set(removedValues);
-  return existingVariants.filter((v) => !removedSet.has(v.optionValues[optionName]));
-}
-
-// Hard-deletes every variant row that carries `optionName` at all — used
-// when the whole option dimension is deleted via the trash icon.
-function removeOptionEntirely(existingVariants, optionName) {
-  return existingVariants.filter((v) => !(optionName in v.optionValues));
-}
-
-// Adds new blank rows for one or more brand-new values of an *already
-// existing* option dimension — one new row per combination of the other
-// dimensions' current values. Existing rows are untouched, so a pure
-// addition can never orphan anything.
-function addOptionValues(existingVariants, otherOptions, optionName, addedValues, productId) {
-  const otherCombos = cartesianOptionValues(otherOptions);
-  let nextSkuIndex = existingVariants.length + 1;
-  const added = [];
-  for (const addedValue of addedValues) {
-    for (const combo of otherCombos) {
-      added.push(blankVariant(productId, nextSkuIndex++, { ...combo, [optionName]: addedValue }));
-    }
-  }
-  return [...existingVariants, ...added];
-}
-
-// Adds a brand-new option dimension (the product had none yet, or had one
-// and is gaining a second). Existing active rows don't gain a blank sibling
-// for every new value — they *become* the first value (keeping their
-// id/price/SKU), and only the remaining values generate fresh blank rows.
-// e.g. "V Jersey" becomes "V Jersey, M-L", and "V Jersey, XL-XXL" is added
-// alongside it, rather than both starting blank and orphaning the old row.
-function addNewOptionDimension(existingVariants, optionName, values, productId) {
-  const [firstValue, ...restValues] = values;
-  let nextSkuIndex = existingVariants.length + 1;
-  const activeExisting = existingVariants.filter((v) => v.active);
-
-  // No prior per-variant rows to carry data over from (e.g. going straight
-  // from a single-SKU listing to having variations) — every value is blank.
-  if (!activeExisting.length) {
-    const blanks = values.map((val) => blankVariant(productId, nextSkuIndex++, { [optionName]: val }));
-    return [...existingVariants, ...blanks];
-  }
-
-  const result = [];
-  for (const v of existingVariants) {
-    if (!v.active) { result.push(v); continue; }
-    result.push({ ...v, optionValues: { ...v.optionValues, [optionName]: firstValue } });
-    for (const val of restValues) {
-      result.push(blankVariant(productId, nextSkuIndex++, { ...v.optionValues, [optionName]: val }));
-    }
-  }
-  return result;
-}
 
 // A photo with no variantTags is shared across every variant.
 export function sharedPhotos(imageAssets) {
@@ -1822,8 +1715,6 @@ function ImageEditModal({ image, index, total, productId, onClose, onDelete, onS
 
 // ─── VariantsEditor ────────────────────────────────────────────────────────────
 
-const MAX_VARIATION_DIMENSIONS = 2; // matches Etsy's cap; eBay supports more —
-// see roadmap-variations-crosspost-sales.md for the >2-dimension follow-up.
 
 // Groups active, matched variant rows by the first option's value — used for
 // the primary-level table view (one row per Style, e.g.) and for bulk-editing
@@ -1844,274 +1735,6 @@ function groupVariantsByPrimary(activeVariants, primaryName) {
 
 const SKIP_BULK_EDIT_WARNING_KEY = "wonni_skip_primary_bulk_edit_warning";
 
-// ─── ManageVariationsModal ──────────────────────────────────────────────────
-// Etsy-style structure editor: add/edit/delete option dimensions and their
-// ordered values. Doesn't touch price/qty/SKU — that's the table below.
-function ManageVariationsModal({ options, onChange, onClose, error, initialView }) {
-  const isSingleStyle = options.length === 0 || (options.length === 1 && options[0].values.length <= 1);
-  const startView = initialView || (isSingleStyle ? "edit" : "list");
-  const [view, setView] = useState(startView);
-
-  const [draftId, setDraftId] = useState(() => {
-    if (startView === "edit") {
-      if (options.length === 1 && options[0].values.length <= 1) {
-        return options[0].id;
-      }
-      return generateVariantId();
-    }
-    return null;
-  });
-  const [draftName, setDraftName] = useState(() => {
-    if (startView === "edit" && options.length === 1 && options[0].values.length <= 1) {
-      return options[0].name || "";
-    }
-    return "";
-  });
-  const [originalName, setOriginalName] = useState(() => {
-    if (startView === "edit" && options.length === 1 && options[0].values.length <= 1) {
-      return options[0].name || null;
-    }
-    return null;
-  });
-  // Snapshot of the option's values when editing began, in order — diffed
-  // against draftValues at save time to find which ones were removed
-  // outright (as opposed to renamed in place).
-  const [originalValues, setOriginalValues] = useState(() => {
-    if (startView === "edit" && options.length === 1 && options[0].values.length <= 1) {
-      return options[0].values || [];
-    }
-    return [];
-  });
-  // Each entry is { id, text, original }. `original` is the value's text when
-  // editing began (null for freshly-added values) — used at save time to tell
-  // "renamed this value" apart from "removed one, added another", so existing
-  // variant rows can be relabeled in place instead of orphaned.
-  const [draftValues, setDraftValues] = useState(() => {
-    if (startView === "edit" && options.length === 1 && options[0].values.length <= 1) {
-      return (options[0].values || []).map((v) => ({ id: generateVariantId(), text: v, original: v }));
-    }
-    return [];
-  });
-  const [newValueText, setNewValueText] = useState("");
-  // Every structural change here writes straight to Firestore via onChange
-  // (unlike the price/SKU/qty table, which batches behind its own Save
-  // button) — this tracks that in-flight write so buttons can't double-fire.
-  const [saving, setSaving] = useState(false);
-
-  function openEdit(option) {
-    setDraftId(option.id);
-    setDraftName(option.name);
-    setOriginalName(option.name);
-    setOriginalValues(option.values);
-    setDraftValues(option.values.map((v) => ({ id: generateVariantId(), text: v, original: v })));
-    setNewValueText("");
-    setView("edit");
-  }
-
-  function openAdd() {
-    setDraftId(generateVariantId());
-    setDraftName("");
-    setOriginalName(null);
-    setOriginalValues([]);
-    setDraftValues([]);
-    setNewValueText("");
-    setView("edit");
-  }
-
-  function addDraftValue() {
-    const v = newValueText.trim();
-    if (!v || draftValues.some((d) => d.text === v)) return;
-    setDraftValues((prev) => [...prev, { id: generateVariantId(), text: v, original: null }]);
-    setNewValueText("");
-  }
-
-  function removeDraftValue(id) {
-    setDraftValues((prev) => prev.filter((d) => d.id !== id));
-  }
-
-  function editDraftValue(id, text) {
-    setDraftValues((prev) => prev.map((d) => (d.id === id ? { ...d, text } : d)));
-  }
-
-  async function saveDraft() {
-    const name = draftName.trim();
-    const values = draftValues.map((d) => d.text.trim());
-    if (!name || !values.length || values.some((v) => !v)) return;
-    // Typing one value's text to match another's would silently collapse two
-    // combos into one and orphan a variant — block it instead of guessing.
-    if (new Set(values).size !== values.length) return;
-    const exists = options.some((o) => o.id === draftId);
-    const nextOptions = exists
-      ? options.map((o) => (o.id === draftId ? { ...o, name, values } : o))
-      : [...options, { id: draftId, name, values }];
-    // Renames: same slot, different text. Additions: freshly-typed values
-    // with no `original`. Removals: original values no longer represented by
-    // any current draft value (deleted via its Remove button).
-    const valueRenames = draftValues
-      .filter((d) => d.original !== null && d.original !== d.text.trim())
-      .map((d) => [d.original, d.text.trim()]);
-    const addedValues = draftValues.filter((d) => d.original === null).map((d) => d.text.trim());
-    const removedValues = originalValues.filter((ov) => !draftValues.some((d) => d.original === ov));
-    const changeInfo = exists
-      ? { optionName: originalName, newOptionName: name, valueRenames, addedValues, removedValues }
-      // Brand-new option: every value is "added", in entry order — the first
-      // is what carries over onto existing rows (see addNewOptionDimension).
-      : { isNewOption: true, newOptionName: name, addedValues: values };
-    // Only leave the edit view if the parent actually applied *and persisted*
-    // the change — if the user declined a delete confirm, or the Firestore
-    // write failed, flipping to the list view here would show stale/unchanged
-    // data and look like the edit was silently reverted, even though the
-    // draft itself is still intact.
-    setSaving(true);
-    const applied = await onChange(nextOptions, changeInfo);
-    setSaving(false);
-    if (applied) {
-      if (isSingleStyle) {
-        onClose();
-      } else {
-        setView("list");
-      }
-    }
-  }
-
-  async function deleteOption(id) {
-    const opt = options.find((o) => o.id === id);
-    setSaving(true);
-    await onChange(options.filter((o) => o.id !== id), { removeOption: opt?.name });
-    setSaving(false);
-  }
-
-  return (
-    <Modal bare onClose={onClose}>
-        <div className="modal-header">
-          <h2>{view === "edit" ? (options.some((o) => o.id === draftId) ? "Edit variation" : "Add variation") : "Manage variations"}</h2>
-          <button className="btn btn-ghost" style={{ padding: "4px 8px" }} onClick={onClose} disabled={saving}>✕</button>
-        </div>
-
-        <div className="modal-body">
-          {view === "list" ? (
-            <>
-              {/* A single option with at most one value is no real choice —
-                  nothing to distinguish, nothing worth presenting as an
-                  editable "variation". Treat it the same as no options at
-                  all: just offer to add a real one. Self-resolves the
-                  moment a second dimension gets added (options.length
-                  stops being 1), or if that lone option ever gains a
-                  second value through some other path. */}
-              {options.length === 0 || (options.length === 1 && options[0].values.length <= 1) ? (
-                <p className="detail-copy text-caption">
-                  No variations yet — this is a single-SKU listing.
-                </p>
-              ) : (
-                options.map((opt) => (
-                  <div key={opt.id} className="variation-summary-card">
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{opt.name || "(unnamed)"}</div>
-                      <div className="text-caption">
-                        {opt.values.length} option{opt.values.length === 1 ? "" : "s"}
-                      </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                        {opt.values.map((v) => (
-                          <span key={v} className="chip chip-draft">{v}</span>
-                        ))}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                      <button className="btn btn-ghost" title="Edit" onClick={() => openEdit(opt)} disabled={saving}>✏</button>
-                      <button className="btn btn-danger" title="Delete" onClick={() => deleteOption(opt.id)} disabled={saving}>🗑</button>
-                    </div>
-                  </div>
-                ))
-              )}
-              {options.length < MAX_VARIATION_DIMENSIONS && (
-                <button className="btn btn-ghost" onClick={openAdd} disabled={saving}>
-                  {options.length === 1 && options[0].values.length > 1 ? "+ Add a sub-variation" : "+ Add a variation"}
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="modal-field">
-                <label>Name</label>
-                <input
-                  className="input"
-                  placeholder="e.g. Style"
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  disabled={saving}
-                />
-              </div>
-              <div className="modal-field">
-                <label>Options ({draftValues.length})</label>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  {draftValues.map((d) => (
-                    <div
-                      key={d.id}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 8, padding: "4px 8px",
-                        border: "1px solid var(--border)", borderRadius: 6,
-                      }}
-                    >
-                      <input
-                        className="input"
-                        style={{ flex: 1, border: "none", padding: "2px 4px" }}
-                        value={d.text}
-                        onChange={(e) => editDraftValue(d.id, e.target.value)}
-                        disabled={saving}
-                      />
-                      <button
-                        className="btn btn-ghost"
-                        style={{ padding: "2px 8px" }}
-                        onClick={() => removeDraftValue(d.id)}
-                        disabled={saving}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <input
-                    className="input"
-                    placeholder="Enter an option…"
-                    value={newValueText}
-                    onChange={(e) => setNewValueText(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addDraftValue(); } }}
-                    disabled={saving}
-                  />
-                  <button className="btn btn-ghost" onClick={addDraftValue} disabled={saving}>Add</button>
-                </div>
-              </div>
-            </>
-          )}
-          {error && (
-            <p className="detail-copy" style={{ fontSize: 12, color: "var(--danger)", marginTop: 8 }}>
-              {error}
-            </p>
-          )}
-        </div>
-
-        <div className="modal-footer">
-          {view === "edit" ? (
-            <>
-              <button className="btn btn-ghost" onClick={() => (isSingleStyle ? onClose() : setView("list"))} disabled={saving}>Cancel</button>
-              <button
-                className="btn btn-primary"
-                disabled={saving || !draftName.trim() || !draftValues.length}
-                onClick={saveDraft}
-              >
-                {saving ? "Saving…" : "Done"}
-              </button>
-            </>
-          ) : (
-            <button className="btn btn-primary" onClick={onClose} disabled={saving}>
-              {saving ? "Saving…" : "Done"}
-            </button>
-          )}
-        </div>
-      </Modal>
-  );
-}
 
 // ─── SelectPhotoModal ────────────────────────────────────────────────────────
 // Multi-select photo picker scoped to one primary-option value — pre-checks
@@ -4173,47 +3796,20 @@ function ProductDetail() {
   // they never prompt; deletions are explicit user choices, so they hard-
   // delete outright (with a confirm only when real data is at stake).
   async function handleOptionsChange(nextOptions, changeInfo) {
-    let nextVariants = variants;
+    const nextVariants = variantsAfterOptionsChange(variants, nextOptions, changeInfo, productId, confirmHardDelete);
+    if (!nextVariants) return false;
     // Keep the Mercari title template's option tokens matching the option
     // dimensions that still exist — otherwise a rename leaves a stale token
     // referencing the old name (rendered as an orphaned chip) alongside a
     // separately-addable one for the new name.
     let nextMercariTokens = mercariTitleTokens;
-
-    if (changeInfo?.isNewOption) {
-      nextVariants = addNewOptionDimension(nextVariants, changeInfo.newOptionName, changeInfo.addedValues, productId);
-    } else if (changeInfo?.removeOption) {
-      const removed = nextVariants.filter((v) => changeInfo.removeOption in v.optionValues);
-      if (!confirmHardDelete(removed)) return false;
-      nextVariants = removeOptionEntirely(nextVariants, changeInfo.removeOption);
-      if (nextMercariTokens) {
-        nextMercariTokens = nextMercariTokens.filter(
-          (t) => !(t.type === "option" && t.optionName === changeInfo.removeOption)
-        );
-      }
-    } else if (changeInfo?.optionName) {
-      // Relabel first so removedValues/addedValues below are keyed by the
-      // option's current (possibly just-renamed) name and value text.
-      nextVariants = applyOptionRename(nextVariants, changeInfo);
-      if (nextMercariTokens && changeInfo.optionName !== changeInfo.newOptionName) {
-        nextMercariTokens = nextMercariTokens.map((t) =>
-          t.type === "option" && t.optionName === changeInfo.optionName
-            ? { ...t, optionName: changeInfo.newOptionName }
-            : t
-        );
-      }
-      if (changeInfo.removedValues?.length) {
-        const removedSet = new Set(changeInfo.removedValues);
-        const removed = nextVariants.filter((v) => removedSet.has(v.optionValues[changeInfo.newOptionName]));
-        if (!confirmHardDelete(removed)) return false;
-        nextVariants = removeOptionValues(nextVariants, changeInfo.newOptionName, changeInfo.removedValues);
-      }
-      if (changeInfo.addedValues?.length) {
-        const otherOptions = nextOptions.filter((o) => o.name !== changeInfo.newOptionName);
-        nextVariants = addOptionValues(nextVariants, otherOptions, changeInfo.newOptionName, changeInfo.addedValues, productId);
-      }
+    if (nextMercariTokens && changeInfo?.removeOption) {
+      nextMercariTokens = nextMercariTokens.filter((t) => !(t.type === "option" && t.optionName === changeInfo.removeOption));
+    } else if (nextMercariTokens && changeInfo?.optionName && changeInfo.optionName !== changeInfo.newOptionName) {
+      nextMercariTokens = nextMercariTokens.map((t) =>
+        t.type === "option" && t.optionName === changeInfo.optionName ? { ...t, optionName: changeInfo.newOptionName } : t
+      );
     }
-
     return persistVariants(nextOptions, nextVariants, nextMercariTokens !== mercariTitleTokens ? nextMercariTokens : undefined);
   }
 
