@@ -728,9 +728,11 @@ export default function Dashboard() {
     );
   }
 
-  // Sold-out products leave the list for the collapsed "N Sold Out" section (same as the app).
+  // Sold-out products leave the list for the collapsed "N Sold Out" section (same as the app),
+  // and the "Sold out" filter shows that section open in place of the grid.
+  const inStockProducts = splitSoldOut(regularProducts)[0];
   const [listedProducts, soldOutProducts] = splitSoldOut(filteredProducts);
-  filteredProducts = listedProducts;
+  filteredProducts = filter === "soldout" ? [] : listedProducts;
 
   const allSelected = filteredProducts.length > 0 && filteredProducts.every((p) => selectedIds.has(p.id));
   const someSelected = filteredProducts.some((p) => selectedIds.has(p.id));
@@ -860,9 +862,10 @@ export default function Dashboard() {
       <div className="filter-bar">
         <div className="segmented" role="group" aria-label="Filter products">
           {[
-            ["all", "All", regularProducts.length],
-            ["draft", "Drafts", regularProducts.filter((p) => !isLive(p)).length],
-            ["live", "Live", regularProducts.filter(isLive).length],
+            ["all", "All", inStockProducts.length],
+            ["draft", "Drafts", inStockProducts.filter((p) => !isLive(p)).length],
+            ["live", "Live", inStockProducts.filter(isLive).length],
+            ["soldout", "Sold out", regularProducts.length - inStockProducts.length],
           ].map(([f, label, count]) => (
             <button
               key={f}
@@ -987,7 +990,10 @@ export default function Dashboard() {
               );
             })}
           </div>
-          {!selectMode && <SoldOutSection products={soldOutProducts} />}
+          {filter === "soldout" && soldOutProducts.length === 0 && (
+            <div className="empty-state"><p>Nothing is sold out.</p></div>
+          )}
+          {!selectMode && <SoldOutSection key={filter} products={soldOutProducts} defaultOpen={filter === "soldout"} />}
         </>
       )}
 

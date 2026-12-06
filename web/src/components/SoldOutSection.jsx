@@ -6,8 +6,8 @@ import { startingRestockQuantity } from "../lib/soldOut";
 
 // "N Sold Out" at the bottom of Products, collapsed by default — the web copy of the
 // app's Profile sold-out section (photo, title, price, Restock).
-export default function SoldOutSection({ products }) {
-  const [open, setOpen] = useState(false);
+export default function SoldOutSection({ products, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [restocking, setRestocking] = useState(null); // product | null
   if (!products.length) return null;
   return (
