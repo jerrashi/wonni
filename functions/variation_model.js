@@ -153,6 +153,42 @@ function platformVariant(product, v, menu = isMenu(product)) {
  * (same order and length as the doc's, so indexes still line up). Use it to BUILD
  * payloads; keep using the real product for anything written back.
  */
+/**
+ * Sort key for a variant in the order the editor shows it: its variation's place in
+ * `options[0].values`, then its sub-variation's in `options[1].values` (a value the
+ * option list lacks goes after the listed ones). The variants array itself is in
+ * creation order, which is not what the seller arranged.
+ */
+function variantOrderKey(product, v) {
+  const opts = Array.isArray(product?.options) ? product.options : [];
+  return optionNames(product).slice(0, 2).map((name) => {
+    const list = (opts.find((o) => o?.name === name)?.values || []).map(asText);
+    const at = list.indexOf(valueOf(v, name));
+    return at === -1 ? list.length : at;
+  });
+}
+
+/** Compare two variants by `variantOrderKey`; stable for equal keys. */
+function compareVariantOrder(product, a, b) {
+  const ka = variantOrderKey(product, a);
+  const kb = variantOrderKey(product, b);
+  for (let i = 0; i < Math.max(ka.length, kb.length); i++) {
+    const d = (ka[i] ?? 0) - (kb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** Order `values` (already mapped/displayed) the way `rawOrder` lists them; unknowns keep their order, last. */
+function orderValuesLike(values, rawOrder, mapValue = (x) => x) {
+  const rank = new Map();
+  (rawOrder || []).forEach((raw, i) => { const m = String(mapValue(raw)); if (!rank.has(m)) rank.set(m, i); });
+  return values
+    .map((val, i) => ({ val, i, r: rank.has(String(val)) ? rank.get(String(val)) : Infinity }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.val);
+}
+
 function platformView(product) {
   if (!product) return product;
   const variants = variantsOf(product);
@@ -160,10 +196,14 @@ function platformView(product) {
   const menu = isMenu(product);
   const viewVariants = variants.map((v) => platformVariant(product, v, menu));
   if (!menu) return { ...product, variants: viewVariants };
+  // The flattened values in editor order ("Hoodie - S", "Hoodie - M", "Keychain").
+  const ordered = variants
+    .map((v, i) => ({ v, i }))
+    .filter(({ v }) => v?.active !== false)
+    .sort((a, b) => compareVariantOrder(product, a.v, b.v) || a.i - b.i);
   const values = [];
-  for (const v of viewVariants) {
-    if (v?.active === false) continue;
-    const val = Object.values(v.optionValues)[0];
+  for (const { i } of ordered) {
+    const val = Object.values(viewVariants[i].optionValues)[0];
     if (val && !values.includes(val)) values.push(val);
   }
   return { ...product, options: [{ name: flatOptionName(product), values }], variants: viewVariants };
@@ -183,4 +223,7 @@ module.exports = {
   flatValue,
   platformVariant,
   platformView,
+  variantOrderKey,
+  compareVariantOrder,
+  orderValuesLike,
 };

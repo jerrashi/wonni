@@ -1,7 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isSharedPool } = require("./quantity_model");
 const { ebayVariationNames } = require("./variation_names");
-const { platformView, resolvedVariantPrice } = require("./variation_model");
+const { platformView, resolvedVariantPrice, orderValuesLike } = require("./variation_model");
 const { photoGroups, imageVariesBy, variantPhotos, galleryPhotos } = require("./variation_photos");
 const admin = require("firebase-admin");
 const { ebayRequest, ebayApiHost, EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_ENV, throwIfCredentialsRejected } = require("./ebay_auth");
@@ -1615,9 +1615,11 @@ async function postVariantGroup(ctx, { groupKey, activeVariants }) {
     aspects: { ...productAspects, ...addedAspects },
     variesBy: {
       ...(varyBy ? { aspectsImageVariesBy: [nameFor(varyBy)] } : {}),
+      // eBay shows each dropdown in this order, so it follows the option's own
+      // value list (the order the seller arranged), not the variants' creation order.
       specifications: options.map((opt) => ({
         name: nameFor(opt.name),
-        values: [...(variesByValues[nameFor(opt.name)] || new Set())],
+        values: orderValuesLike([...(variesByValues[nameFor(opt.name)] || new Set())], opt.values, (x) => mapOptionValue(opt.name, x)),
       })),
     },
     variantSKUs: perVariant.map((pv) => pv.sku),
