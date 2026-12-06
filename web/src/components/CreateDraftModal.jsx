@@ -70,11 +70,21 @@ export default function CreateDraftModal({ onClose, onCreated }) {
   // Canvas ref for split editor
   const canvasRef = useRef(null);
   const imageObjRef = useRef(null);
+  const [fileDragOver, setFileDragOver] = useState(false); // a file is being dragged over the dropzone
   const [dragState, setDragState] = useState(null); // { boxId, handle: 'move'|'tl'|'tr'|'bl'|'br', startPos, startBox }
 
   // ── Handle File Selection ────────────────────────────────────────────────────
   async function handleFileSelect(e) {
-    const selectedFiles = Array.from(e.target.files || []);
+    const picked = Array.from(e.target.files || []);
+    e.target.value = ""; // so picking the same file again still fires onChange
+    await addFiles(picked);
+  }
+
+  // Click and drag-and-drop both land here. Non-images are ignored; split mode
+  // works on one photo, so it takes only the first.
+  async function addFiles(list) {
+    let selectedFiles = list.filter((f) => f.type.startsWith("image/"));
+    if (mode === "split") selectedFiles = selectedFiles.slice(0, 1);
     if (!selectedFiles.length) return;
 
     const newPreviews = await Promise.all(
@@ -900,10 +910,22 @@ export default function CreateDraftModal({ onClose, onCreated }) {
             />
             <label
               htmlFor="photo-upload-input"
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault(); // without this the browser opens the dropped file instead
+                e.dataTransfer.dropEffect = "copy";
+                setFileDragOver(true);
+              }}
+              onDragLeave={() => setFileDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setFileDragOver(false);
+                addFiles(Array.from(e.dataTransfer.files || []));
+              }}
               style={{
                 display: "block",
                 padding: "24px 16px",
-                border: "2px dashed var(--border)",
+                border: `2px dashed ${fileDragOver ? "var(--primary)" : "var(--border)"}`,
                 borderRadius: 8,
                 textAlign: "center",
                 cursor: "pointer",
