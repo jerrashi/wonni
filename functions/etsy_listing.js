@@ -23,7 +23,7 @@ const https = require("https");
 const { validated } = require("./contracts");
 const { getActiveEtsyToken } = require("./etsy_auth");
 const { resolveListingPrice, variantPriceOr, listingImagesFor, sharedPoolQuantity } = require("./platform_adapters");
-const { platformView } = require("./variation_model");
+const { platformView, inEditorOrder } = require("./variation_model");
 const { photoGroups, imageVariesBy, photoUnits, galleryPhotos } = require("./variation_photos");
 const { _internal: salesInternal } = require("./sales");
 const { groupKeyFor, groupTitle, stripGroupTitle } = require("./ebay_variant_groups");
@@ -508,7 +508,8 @@ async function syncEtsyGroups({ ref, product, productId, plan, auth, price, read
   for (let gi = 0; gi < plan.length; gi++) {
     const { key, items } = plan[gi];
     const title = groupTitle(String(product.title || "Product").slice(0, 140), gi, plan.length, 140);
-    const variants = items.map((x) => x.v);
+    // Etsy orders each dropdown by first appearance in `products`: send editor order.
+    const variants = inEditorOrder(product, items.map((x) => x.v));
     const payload = buildEtsyInventoryPayload(variants, priceAmount(price), readinessStateId, { sharedQuantity: shared });
 
     // A listing a previous run of this background job already finished.
@@ -628,7 +629,7 @@ async function etsyCreateListingCore(uid, data) {
     const imageIds = new Map();
     const uploaded = images.length ? await uploadListingImages(shopId, etsyListingId, images, auth, imageIds) : 0;
 
-    const variants = (platformView(product).variants || []).filter((v) => v.active !== false);
+    const variants = inEditorOrder(product, (platformView(product).variants || []).filter((v) => v.active !== false));
     if (variants.length > 1) {
       try {
         const inv = await etsyReq("PUT", `/v3/application/listings/${etsyListingId}/inventory`,
@@ -738,7 +739,7 @@ exports.etsyUpdateListing = onCall(
     if (status !== 200) throw new HttpsError("internal", `Etsy update failed (${status}): ${etsyErrorText(res)}`);
 
     // Price and quantity live on the inventory resource, not the listing PATCH.
-    const variants = (platformView(product).variants || []).filter((v) => v.active !== false);
+    const variants = inEditorOrder(product, (platformView(product).variants || []).filter((v) => v.active !== false));
     const readinessStateId = await firstReadinessStateId(auth.shopId, auth);
     const inventory = variants.length > 1
       ? buildEtsyInventoryPayload(variants, priceAmount(price), readinessStateId, { sharedQuantity: sharedPoolQuantity(product) })

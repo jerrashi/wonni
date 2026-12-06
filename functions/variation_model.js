@@ -189,6 +189,20 @@ function orderValuesLike(values, rawOrder, mapValue = (x) => x) {
     .map((x) => x.val);
 }
 
+/**
+ * `list` (variants, or wrappers via `pick`) sorted into editor order. Platform-view
+ * variants are matched back to the doc's by id, since a menu's view values are
+ * flattened ("Hoodie - S") and can't be ranked against `product.options`.
+ */
+function inEditorOrder(product, list, pick = (x) => x) {
+  const byId = new Map(variantsOf(product).filter((v) => v?.id != null).map((v) => [v.id, v]));
+  const orig = (x) => { const v = pick(x); return (v?.id != null && byId.get(v.id)) || v; };
+  return list
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => compareVariantOrder(product, orig(a.x), orig(b.x)) || a.i - b.i)
+    .map(({ x }) => x);
+}
+
 function platformView(product) {
   if (!product) return product;
   const variants = variantsOf(product);
@@ -226,4 +240,5 @@ module.exports = {
   variantOrderKey,
   compareVariantOrder,
   orderValuesLike,
+  inEditorOrder,
 };

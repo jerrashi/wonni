@@ -19,7 +19,7 @@
 
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isSharedPool } = require("./quantity_model");
-const { isVariationPool, siblingIndexes, platformView } = require("./variation_model");
+const { isVariationPool, siblingIndexes, platformView, inEditorOrder } = require("./variation_model");
 const { chunk } = require("./ebay_bulk");
 const { buildEtsyInventoryPayload, priceAmount } = require("./etsy_inventory");
 const admin = require("firebase-admin");
@@ -340,7 +340,7 @@ async function pushEtsyQuantity(uid, product, newQty) {
       const mine = view.variants.filter((v) => v.active !== false
         && (listings.length === 1 || (v.etsyGroupKey || listings[0].groupKey) === g.groupKey));
       if (!mine.length) continue;
-      const body = buildEtsyInventoryPayload(mine, price, null, { sharedQuantity: qty });
+      const body = buildEtsyInventoryPayload(inEditorOrder(product, mine), price, null, { sharedQuantity: qty });
       const res = await fetch(`https://openapi.etsy.com/v3/application/listings/${g.listingId}/inventory`, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "x-api-key": clientId },
