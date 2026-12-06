@@ -2733,6 +2733,7 @@ function MercariModal({
   options, images, variants, mercariTitleTokens, mercariTitleGaps, mercariPhotoTemplate,
   onTokensChange, onGapsChange, onPhotoTemplateChange, onSettingsChange,
   onPostVariant, onSyncVariant, onDeleteVariant, onPostAllRemaining, postingAllVariants, onRemoveVariantPhoto,
+  onLinkVariant, onCheckVariantPullSync,
 }) {
   // With only one variant actually sellable right now, the whole multi-
   // listing template/tile UI is overkill — post it through the plain
@@ -2904,8 +2905,8 @@ function MercariModal({
                   onSync={onSyncVariant}
                   onDelete={onDeleteVariant}
                   onRemovePhoto={onRemoveVariantPhoto}
-                  onLink={linkVariantMercariListing}
-                  onCheckPullSync={checkMercariPullSyncChanges}
+                  onLink={onLinkVariant}
+                  onCheckPullSync={onCheckVariantPullSync}
                 />
               ))}
             </div>
@@ -6038,6 +6039,8 @@ function ProductDetail() {
           onPostVariant={postVariantToMercari}
           onSyncVariant={syncVariantToMercari}
           onDeleteVariant={resetVariantMercariListing}
+          onLinkVariant={linkVariantMercariListing}
+          onCheckVariantPullSync={checkMercariPullSyncChanges}
           onPostAllRemaining={postAllRemainingVariants}
           postingAllVariants={postingAllVariants}
           onRemoveVariantPhoto={removeVariantMercariPhoto}
