@@ -190,29 +190,51 @@ struct CameraView: View {
             let screenW     = geo.size.width
             let safeTop     = geo.safeAreaInsets.top
             let topBarH: CGFloat = safeTop + 56
-            // The photo is the whole 3:4 sensor frame, so the viewfinder must show all of it
-            // in the space between the top bar and the bottom controls. It used to be
-            // screen-width × 4/3 from the top bar down, and the controls covered its lower
-            // third, so a subject centred on screen landed in the top 2/3 of the photo.
-            // geo excludes the bottom controls (safeAreaInset); the photo strip's height is
-            // reserved even before it appears so the viewfinder never jumps on the first shot.
-            let stripReserve: CGFloat = hasAnyContent ? 0 : ActiveDraftCarouselView.rowHeight + 8
-            let availableH = max(0, geo.size.height - 56 - stripReserve)
-            let viewfinderW = min(screenW, availableH * 3.0 / 4.0)
-            let viewfinderH = viewfinderW * (4.0 / 3.0)
+            // Like the Camera app (mock: Wonni Mocks › Camera viewfinder): the viewfinder is
+            // always full width × 4/3 — exactly the photo, which is the whole 3:4 sensor
+            // frame — and sits right above the shutter row. Spare height goes above it
+            // (List sits on black there); on short phones it starts at the status bar, List
+            // floats over its corner and the shutter row overlaps its bottom, see-through.
+            // The photo strip floats over its bottom edge on a see-through band, so every
+            // part of the photo stays visible. Before, the strip and shutter row were drawn
+            // on black over its lower third, and a subject centred on screen landed in the
+            // top 2/3 of the photo. geo excludes the bottom controls (safeAreaInset).
+            let viewfinderH = screenW * (4.0 / 3.0)
+            let shutterTop = safeTop + geo.size.height
+            let viewfinderY = max(safeTop, shutterTop - viewfinderH)
+            let stripH = ActiveDraftCarouselView.rowHeight
+            let stripY = min(viewfinderY + viewfinderH, shutterTop) - stripH
 
             ZStack(alignment: .top) {
                 // 1. Full black background
                 Color.black.ignoresSafeArea()
 
-                // 2. Viewfinder directly below the top bar, centred horizontally
+                // 2. Viewfinder: full width, right above the shutter row
                 ViewfinderView(image: $model.viewfinderImage)
-                    .frame(width: viewfinderW, height: viewfinderH)
+                    .frame(width: screenW, height: viewfinderH)
                     .clipped()
                     .overlay { if showGrid { CameraGridOverlay() } }
-                    .offset(y: topBarH)
+                    .offset(y: viewfinderY)
 
-                // 3. Top bar — safe-area-aware
+                // 3. Photo strip over the viewfinder's bottom edge, see-through.
+                if hasAnyContent {
+                    // No entrance transition here on purpose: the FIRST photo of a
+                    // fresh draft flips hasAnyContent false→true at the exact instant
+                    // takePhoto() fires, and AVCapturePhotoOutput briefly stalls the
+                    // live preview while it processes the shot (expected — that's the
+                    // camera-app black flash). If that stall lands mid slide-up
+                    // animation, the carousel visually freezes partway up the screen
+                    // instead of finishing. Appearing instantly avoids the window.
+                    ActiveDraftCarouselView(
+                        cache: model.photoCollection.cache,
+                        onOpenDraftHistory: { path.append(.drafts) }
+                    )
+                    .frame(width: screenW, height: stripH)
+                    .background(Color.black.opacity(0.35))
+                    .offset(y: stripY)
+                }
+
+                // 4. Top bar — safe-area-aware; its List capsule has its own dark fill
                 topBarView(safeTop: safeTop)
                     .frame(height: topBarH)
                     .frame(maxWidth: .infinity)
@@ -227,26 +249,16 @@ struct CameraView: View {
         // carousel and camera buttons mid-screen instead of pinned to the bottom.
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                // Shared carousel (identical to picker bottom bar)
-                if hasAnyContent {
-                    // No entrance transition here on purpose: the FIRST photo of a
-                    // fresh draft flips hasAnyContent false→true at the exact instant
-                    // takePhoto() fires, and AVCapturePhotoOutput briefly stalls the
-                    // live preview while it processes the shot (expected — that's the
-                    // camera-app black flash). If that stall lands mid slide-up
-                    // animation, the carousel visually freezes partway up the screen
-                    // instead of finishing. Appearing instantly avoids the window.
-                    ActiveDraftCarouselView(
-                        cache: model.photoCollection.cache,
-                        onOpenDraftHistory: { path.append(.drafts) }
-                    )
-                }
                 cameraButtonsView()
+                    .padding(.top, 8)
                     .padding(.bottom, 4)
+                    .frame(maxWidth: .infinity)
+                    // See-through: on short phones the viewfinder runs under this row, and
+                    // that part is in the photo. Over plain black it still reads black.
+                    .background(Color.black.opacity(0.35))
                 proceedBar
             }
             .frame(maxWidth: .infinity)
-            .background(Color.black)
         }
         .overlay(alignment: .bottom) {
             PhotoRemovedToast().padding(.bottom, 12)
