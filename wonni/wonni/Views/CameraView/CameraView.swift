@@ -189,16 +189,25 @@ struct CameraView: View {
         GeometryReader { geo in
             let screenW     = geo.size.width
             let safeTop     = geo.safeAreaInsets.top
-            let viewfinderH = screenW * (4.0 / 3.0)
             let topBarH: CGFloat = safeTop + 56
+            // The photo is the whole 3:4 sensor frame, so the viewfinder must show all of it
+            // in the space between the top bar and the bottom controls. It used to be
+            // screen-width × 4/3 from the top bar down, and the controls covered its lower
+            // third, so a subject centred on screen landed in the top 2/3 of the photo.
+            // geo excludes the bottom controls (safeAreaInset); the photo strip's height is
+            // reserved even before it appears so the viewfinder never jumps on the first shot.
+            let stripReserve: CGFloat = hasAnyContent ? 0 : ActiveDraftCarouselView.rowHeight + 8
+            let availableH = max(0, geo.size.height - 56 - stripReserve)
+            let viewfinderW = min(screenW, availableH * 3.0 / 4.0)
+            let viewfinderH = viewfinderW * (4.0 / 3.0)
 
             ZStack(alignment: .top) {
                 // 1. Full black background
                 Color.black.ignoresSafeArea()
 
-                // 2. Viewfinder directly below the top bar
+                // 2. Viewfinder directly below the top bar, centred horizontally
                 ViewfinderView(image: $model.viewfinderImage)
-                    .frame(width: screenW, height: viewfinderH)
+                    .frame(width: viewfinderW, height: viewfinderH)
                     .clipped()
                     .overlay { if showGrid { CameraGridOverlay() } }
                     .offset(y: topBarH)

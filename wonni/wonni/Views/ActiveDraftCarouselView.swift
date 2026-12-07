@@ -31,7 +31,7 @@ struct ActiveDraftCarouselView: View {
     @State private var stackBouncing = false
 
     /// 72pt thumbnails + 8pt vertical padding on each side.
-    private static let rowHeight: CGFloat = 88
+    static let rowHeight: CGFloat = 88
 
     // Active draft — the Item currently being built
     private var activeDraft: Item? {

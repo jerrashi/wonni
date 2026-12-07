@@ -12,7 +12,7 @@ struct ViewfinderView: View {
             if let image = image {
                 image
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit() // never crop: what shows is what the photo gets
                     .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
