@@ -1240,8 +1240,6 @@ struct CrossPostStatusView: View {
     @State private var apiErrors: [String: [String: String]] = [:]
     @State private var listeners: [ListenerRegistration] = []
     @State private var retryJob: CrossPostJob?
-    @AppStorage("hasSeenEbayEditingNotice") private var hasSeenEbayEditingNotice = false
-    @State private var showEbayNoticeAlert = false
     @EnvironmentObject private var uploadManager: UploadManager
     @Environment(\.modelContext) private var modelContext
     @Query private var allDraftItems: [Item]
@@ -1343,13 +1341,6 @@ struct CrossPostStatusView: View {
         } message: {
             Text(uploadManager.photoUploadWarning ?? "")
         }
-        .alert("Managing Your eBay Listing", isPresented: $showEbayNoticeAlert) {
-            Button("Got It", role: .cancel) {
-                hasSeenEbayEditingNotice = true
-            }
-        } message: {
-            Text("Your item is now live on eBay!\n\n• To edit details: Update your listing right here in Wonni, and changes will push to eBay automatically.\n• Direct eBay edits: eBay locks the standard consumer edit page for API listings. To edit on eBay, use eBay Seller Hub (ebay.com/sh/lst/active).")
-        }
     }
 
     @ViewBuilder
@@ -1419,9 +1410,6 @@ struct CrossPostStatusView: View {
                 }
                 apiStatuses[item.id] = statuses
                 apiErrors[item.id] = errorTexts
-                if !hasSeenEbayEditingNotice && statuses["ebay"] == "active" {
-                    showEbayNoticeAlert = true
-                }
             }
             listeners.append(productReg)
         }

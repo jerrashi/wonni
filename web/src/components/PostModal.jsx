@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db, auth, callFunction } from "../firebase";
 import { needsBackgroundPost, startPostJob } from "../lib/postJobs";
-import { EbayEditingNoticeModal } from "./EbayEditingNoticeModal";
 import Modal from "./ui/Modal";
 import { resolveListingPrice, variantPrice } from "../lib/pricing";
 import { extensionError } from "../lib/extensionError";
@@ -20,7 +19,6 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
   const [integrations, setIntegrations] = useState({});
   const [hasSellingSettings, setHasSellingSettings] = useState(true);
   const [selected, setSelected] = useState(new Set(["wonni"])); // Wonni always selected
-  const [showEbayNotice, setShowEbayNotice] = useState(false);
   const [etsyCategory, setEtsyCategory] = useState(null);
   const [etsyCategories, setEtsyCategories] = useState([]);
   const [etsyCategorySearch, setEtsyCategorySearch] = useState("");
@@ -263,9 +261,6 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
               await startPostJob(product.id, "ebay");
             } else {
               await callFunction("ebayCreateListing")({ productId: product.id });
-            }
-            if (!localStorage.getItem("hasSeenEbayEditingNotice")) {
-              setShowEbayNotice(true);
             }
           } else if (platformId === "etsy" && needsBackgroundPost(product)) {
             // Background job owns every Etsy field on the doc (status stays
@@ -907,14 +902,6 @@ export default function PostModal({ product, onClose, mode = "modal", buttonRef 
             </button>
         </div>
     </Modal>
-
-      <EbayEditingNoticeModal
-        isOpen={showEbayNotice}
-        onClose={() => {
-          setShowEbayNotice(false);
-          onClose();
-        }}
-      />
     </>
   );
 }

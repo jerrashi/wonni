@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db, auth, callFunction } from "../firebase";
 import { needsBackgroundPost, startPostJob } from "../lib/postJobs";
-import { EbayEditingNoticeModal } from "./EbayEditingNoticeModal";
 import Modal from "./ui/Modal";
 import { isPlatformAlreadyPosted } from "./PostModal";
 import { resolveListingPrice, variantPrice } from "../lib/pricing";
@@ -13,7 +12,6 @@ import { POSTABLE_PLATFORMS as PLATFORMS } from "../lib/platforms";
 export default function BulkPostModal({ products, onClose }) {
   const [integrations, setIntegrations] = useState({});
   const [selected, setSelected] = useState(new Set(["wonni"])); // Wonni always selected
-  const [showEbayNotice, setShowEbayNotice] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState({});
@@ -100,9 +98,6 @@ export default function BulkPostModal({ products, onClose }) {
               // ebayCreateListing owns all eBay fields on the product doc.
               if (needsBackgroundPost(product)) await startPostJob(product.id, "ebay");
               else await callFunction("ebayCreateListing")({ productId: product.id });
-              if (!localStorage.getItem("hasSeenEbayEditingNotice")) {
-                setShowEbayNotice(true);
-              }
             } else if (platformId === "etsy" && needsBackgroundPost(product)) {
               await startPostJob(product.id, "etsy");
             } else if (platformId === "etsy") {
@@ -315,14 +310,6 @@ export default function BulkPostModal({ products, onClose }) {
           </button>
         </div>
     </Modal>
-
-      <EbayEditingNoticeModal
-        isOpen={showEbayNotice}
-        onClose={() => {
-          setShowEbayNotice(false);
-          onClose();
-        }}
-      />
     </>
   );
 }
