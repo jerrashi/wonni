@@ -1,3 +1,4 @@
+import ConditionChips from "../components/ui/ConditionChips";
 import { useCallback, useEffect, useMemo, useRef, useState, Component, Fragment } from "react";
 import { collection, deleteField, doc, getDoc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
@@ -2008,17 +2009,10 @@ function MercariVariantTemplate({
         <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
           <div className="modal-field" style={{ maxWidth: 200 }}>
             <label style={{ fontSize: 11 }}>Item Condition</label>
-            <select
-              className="input"
+            <ConditionChips
               value={product.condition ?? product.mercariCondition ?? "good"}
-              onChange={(e) => onSettingsChange({ mercariCondition: e.target.value, condition: e.target.value })}
-            >
-              <option value="new">New (Unopened / Brand New)</option>
-              <option value="likenew">Like New (Mint / Unused)</option>
-              <option value="good">Good (Minor wear)</option>
-              <option value="fair">Fair (Visible wear)</option>
-              <option value="poor">Poor (For parts / Heavy wear)</option>
-            </select>
+              onChange={(v) => onSettingsChange({ mercariCondition: v, condition: v })}
+            />
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
             <input
@@ -2945,13 +2939,7 @@ function MercariModal({
 
           <div className="modal-field">
             <label>Item Condition</label>
-            <select className="input" value={condition} onChange={(e) => setCondition(e.target.value)}>
-              <option value="new">New (Unopened / Brand New)</option>
-              <option value="likenew">Like New (Mint / Unused)</option>
-              <option value="good">Good (Minor wear)</option>
-              <option value="fair">Fair (Visible wear)</option>
-              <option value="poor">Poor (For parts / Heavy wear)</option>
-            </select>
+            <ConditionChips value={condition} onChange={setCondition} />
           </div>
 
           <div className="modal-field" style={{ background: "var(--surface-hover)", padding: 10, borderRadius: 6 }}>
@@ -5274,13 +5262,7 @@ function ProductDetail() {
                 </div>
                 <div className="modal-field" style={{ marginBottom: 12 }}>
                   <label>Condition</label>
-                  <select className="input" value={condition} onChange={(e) => handleConditionChange(e.target.value)}>
-                    <option value="new">New (unopened / brand new)</option>
-                    <option value="likenew">Like new (mint / unused)</option>
-                    <option value="good">Good (minor wear)</option>
-                    <option value="fair">Fair (visible wear)</option>
-                    <option value="poor">Poor (for parts / heavy wear)</option>
-                  </select>
+                  <ConditionChips value={condition} onChange={handleConditionChange} />
                 </div>
                 <div className="modal-field">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>

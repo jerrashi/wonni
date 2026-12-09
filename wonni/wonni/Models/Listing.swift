@@ -722,7 +722,9 @@ struct DraftEditFields: Codable, Equatable {
     var buyerPaysShipping = true
     var handlingFee = ""
     var estimatedDays = ""
-    var condition: ItemCondition = .good
+    /// nil = not set: AI picks it when the draft is processed (Optional since
+    /// 2026-12-10; a pending edit saved with a value still decodes).
+    var condition: ItemCondition?
     var tagsText = ""
     /// Optional so a PendingDraftEdit saved by an older build still decodes.
     var suggestedTags: [String]?
@@ -748,7 +750,7 @@ struct DraftEditFields: Codable, Equatable {
         quantityText = String(max(1, item.quantity ?? 1))
         description = item.userEditedDescription ?? item.aiSuggestedDescription ?? ""
         personalNote = item.personalNote ?? ""
-        condition = item.condition.flatMap(ItemCondition.init(rawValue:)) ?? .good
+        condition = item.condition.flatMap(ItemCondition.init(rawValue:))
         buyerPaysShipping = item.buyerPaysShipping
         handlingFee = item.handlingFee > 0 ? String(format: "%.2f", item.handlingFee) : ""
         estimatedDays = "\(item.estimatedShippingDays)"
@@ -810,7 +812,7 @@ struct DraftEditFields: Codable, Equatable {
         item.quantity = quantity > 1 ? quantity : nil   // nil = 1 everywhere else
         item.userEditedDescription = description.isEmpty ? nil : description
         item.personalNote = personalNote.isEmpty ? nil : personalNote
-        item.condition = condition.rawValue
+        item.condition = condition?.rawValue
         item.buyerPaysShipping = buyerPaysShipping
         item.handlingFee = Self.number(handlingFee) ?? 0
         item.estimatedShippingDays = Int(estimatedDays) ?? 3

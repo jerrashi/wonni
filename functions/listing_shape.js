@@ -185,16 +185,7 @@ function normalizeCrossPostStatus(map) {
 }
 
 // iOS ItemCondition (7-value) / keyword → canonical new|likenew|good|fair|poor.
-const CONDITION_MAP = {
-  new: "new", newwithtags: "new", newwithouttags: "new", sealed: "new",
-  likenew: "likenew", like_new: "likenew", mint: "likenew",
-  good: "good", used: "good", preowned: "good",
-  fair: "fair", poor: "poor", forparts: "poor", for_parts: "poor",
-};
-function normalizeCondition(raw) {
-  if (typeof raw !== "string") return null;
-  return CONDITION_MAP[raw.toLowerCase().replace(/[\s-]/g, "")] || null;
-}
+const { normalizeCondition } = require("./conditions");
 
 // Bare Storage paths already look like URLs never do ("users/uid/id/0.jpg" has
 // no scheme) — pass real URLs through untouched, resolve everything else.

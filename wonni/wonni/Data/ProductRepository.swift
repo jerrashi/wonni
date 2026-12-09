@@ -669,18 +669,15 @@ class ProductRepository: ObservableObject {
         return results
     }
 
-    /// `ItemCondition`'s raw values (`likeNew`, `newWithoutTags`, `forParts`, …) aren't
-    /// the same strings as web's canonical `product.condition` enum
-    /// (`new|likenew|good|fair|poor` — see CLAUDE.md open work item on this exact
-    /// mismatch). `newWithoutTags` and `forParts` have no dedicated web value; folded
-    /// into the closest neighbor rather than left unmapped.
+    /// `ItemCondition` raw value → the canonical `product.condition` both apps and every
+    /// function read (`new|likenew|good|fair|forparts`, functions/conditions.js).
     static func webCondition(for condition: ItemCondition) -> String {
-        switch condition {
-        case .new, .newWithoutTags: return "new"
+        switch condition.merged {
+        case .new: return "new"
         case .likeNew: return "likenew"
         case .good: return "good"
-        case .fair: return "fair"
-        case .poor, .forParts: return "poor"
+        case .forParts: return "forparts"
+        default: return "fair"
         }
     }
 }

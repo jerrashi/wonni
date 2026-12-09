@@ -36,6 +36,8 @@ const {
   DraftProposalSchema,
   CommitErrorSchema,
   PlatformOutcomeSchema,
+  PhotoSwapSchema,
+  BackgroundScopeSchema,
   PlatformOutcomeStateSchema,
 } = require("../contracts");
 
@@ -139,6 +141,7 @@ const REQUEST_REFS = {
   bulkDraftsFromText: { PendingItem: PendingItemSchema, SourceProduct: SourceProductSchema },
   commitListingProposals: { DraftProposal: DraftProposalSchema, PhotoCandidate: PhotoCandidateSchema },
   recordMercariSalesBatch: { MercariBatchRow: MercariRowLooseSchema },
+  removeProductBackgrounds: { BackgroundScope: BackgroundScopeSchema },
 };
 const RESPONSE_REFS = {
   recordMercariSalesBatch: { MercariBatchResult: MercariBatchResultSchema },
@@ -157,6 +160,7 @@ const RESPONSE_REFS = {
   // "platforms" / "state" would otherwise synthesize `PlatformClass` and `State`,
   // and a top-level `State` shadows SwiftUI's @State in every view.
   productUpdate: { PlatformOutcome: PlatformOutcomeSchema, PlatformOutcomeState: PlatformOutcomeStateSchema },
+  removeProductBackgrounds: { PlatformOutcome: PlatformOutcomeSchema, PlatformOutcomeState: PlatformOutcomeStateSchema, PhotoSwap: PhotoSwapSchema },
 };
 
 for (const c of ALL) {

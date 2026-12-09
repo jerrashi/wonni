@@ -182,4 +182,4 @@ exports.productUpdate = onCall(
   }),
 );
 
-exports._internal = { productUpdateCore, mergeVariantPointers, objectPathFor, refusedFields, MARKETPLACE_FIELDS };
+exports._internal = { productUpdateCore, mergeVariantPointers, objectPathFor, refusedFields, realDeps, MARKETPLACE_FIELDS };

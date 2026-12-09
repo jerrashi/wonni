@@ -45,6 +45,11 @@ struct DraftsView: View {
     @State private var selectedPhotos = Set<String>()
     @FocusState private var focusedField: DraftFocusField?
     @State private var lastFocusMoveDelta = 1
+    /// ⋯ › Fields on rows (mock: Wonni Mocks › Row fields + remove background).
+    @AppStorage("draftRowShowTitle") private var showRowTitle = true
+    @AppStorage("draftRowShowPrice") private var showRowPrice = true
+    @AppStorage("draftRowShowCondition") private var showRowCondition = true
+    @State private var showRowFieldsSheet = false
     @State private var showDraftBulkEdit = false
     /// The PC button: list only drafts made on the web (see PCDrafts.swift).
     @State private var pcOnly = false
@@ -146,7 +151,7 @@ struct DraftsView: View {
                     .disabled(focusedIndex == nil || focusedIndex == 0)
                     .accessibilityIdentifier("draftsFocusUpButton")
                 Button { moveFocus(by: 1) } label: { Image(systemName: "chevron.down") }
-                    .disabled(focusedIndex == nil || focusedIndex == drafts.count * 2 - 1)
+                    .disabled(focusedIndex == nil || focusedIndex == drafts.count * rowFields.count - 1)
                     .accessibilityIdentifier("draftsFocusDownButton")
                 Spacer()
                 Button("Done") { focusedField = nil }
@@ -156,6 +161,23 @@ struct DraftsView: View {
             try? modelContext.save()
         }
         .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isSelectMode)
+        .sheet(isPresented: $showRowFieldsSheet) {
+            NavigationStack {
+                Form {
+                    Section {
+                        Toggle("Title", isOn: $showRowTitle)
+                        Toggle("Price", isOn: $showRowPrice)
+                        Toggle("Condition", isOn: $showRowCondition)
+                    } footer: {
+                        Text("Every field is still in Edit.")
+                    }
+                }
+                .navigationTitle("Fields on rows")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showRowFieldsSheet = false } } }
+            }
+            .presentationDetents([.medium])
+        }
         .sheet(isPresented: $showDraftBulkEdit) {
             DraftBulkEditSheet(items: fullySelectedDrafts) { exitSelectMode() }
                 .environmentObject(uploadManager)
@@ -219,7 +241,8 @@ struct DraftsView: View {
                         onAddPhotos: { onAddPhotos(draft.id) },
                         onEdit: { onEdit(draft.id) },
                         onChoosePhotos: { choosingPhotosFor = draft },
-                        originTag: showsOriginTag ? draft.isMadeOnPC : nil
+                        originTag: showsOriginTag ? draft.isMadeOnPC : nil,
+                        fields: DraftRowFields(title: showRowTitle, price: showRowPrice, condition: showRowCondition)
                     )
                     .id(draft.id)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
@@ -357,6 +380,12 @@ struct DraftsView: View {
                         Label("Drafts from a List", systemImage: "text.badge.plus")
                     }
                     .accessibilityIdentifier("draftsFromTextButton")
+                    Button {
+                        showRowFieldsSheet = true
+                    } label: {
+                        Label("Fields on rows", systemImage: "list.bullet.rectangle")
+                    }
+                    .accessibilityIdentifier("draftsRowFieldsButton")
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -622,23 +651,25 @@ struct DraftsView: View {
         }
     }
 
-    // MARK: - Keyboard focus (title → price → next draft's title …)
+    // MARK: - Keyboard focus (title → price → next draft's title …, hidden fields skipped)
 
-    private static let fieldsPerRow = 2
-    private static let rowFields: [DraftFocusSubfield] = [.title, .price]
+    private var rowFields: [DraftFocusSubfield] {
+        (showRowTitle ? [.title] : []) + (showRowPrice ? [.price] : [])
+    }
 
     private var focusedIndex: Int? {
         guard let focus = focusedField, let row = drafts.firstIndex(where: { $0.id == focus.itemID }),
-              let offset = Self.rowFields.firstIndex(of: focus.field) else { return nil }
-        return row * Self.fieldsPerRow + offset
+              let offset = rowFields.firstIndex(of: focus.field) else { return nil }
+        return row * rowFields.count + offset
     }
 
     private func moveFocus(by delta: Int) {
         lastFocusMoveDelta = delta
         guard let current = focusedIndex else { return }
         let next = current + delta
-        guard next >= 0, next < drafts.count * Self.fieldsPerRow else { return }
-        focusedField = DraftFocusField(itemID: drafts[next / Self.fieldsPerRow].id, field: Self.rowFields[next % Self.fieldsPerRow])
+        let perRow = rowFields.count
+        guard perRow > 0, next >= 0, next < drafts.count * perRow else { return }
+        focusedField = DraftFocusField(itemID: drafts[next / perRow].id, field: rowFields[next % perRow])
     }
 }
 
@@ -662,6 +693,8 @@ struct DraftCard: View {
     var onChoosePhotos: () -> Void = {}
     /// Phone / PC tag next to the title; nil = don't show (see DraftsView.showsOriginTag).
     var originTag: Bool?
+    /// Which inline fields the row shows (⋯ › Fields on rows).
+    var fields = DraftRowFields()
 
     @Environment(\.modelContext) private var modelContext
     @State private var localTitle = ""
@@ -687,15 +720,18 @@ struct DraftCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
+                    if fields.title {
                     TextField("Add title…", text: $localTitle, axis: .vertical)
                         .lineLimit(1...2)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(draft.userEditedTitle != nil ? .primary : .secondary)
                         .focused(focusedField, equals: DraftFocusField(itemID: draft.id, field: .title))
                         .submitLabel(.next)
-                        .onSubmit { focusedField.wrappedValue = DraftFocusField(itemID: draft.id, field: .price) }
+                        .onSubmit { if fields.price { focusedField.wrappedValue = DraftFocusField(itemID: draft.id, field: .price) } }
                         .disabled(isSelectMode)
                         .accessibilityIdentifier("draftRowTitleField")
+                    }
+                    if fields.price {
                     HStack(spacing: 3) {
                         Text("$").font(.subheadline).foregroundStyle(localPrice.isEmpty ? .tertiary : .secondary)
                         TextField("Price (Optional)", text: $localPrice)
@@ -708,6 +744,16 @@ struct DraftCard: View {
                             Spacer(minLength: 6)
                             DraftQuantityLabel(quantity: quantity)
                         }
+                    }
+                    }
+                    if fields.condition && !isSelectMode {
+                        // Set right away; a chip you tap is never replaced by AI
+                        // (UploadManager only fills a nil condition).
+                        ConditionChips(raw: Binding(
+                            get: { draft.condition },
+                            set: { draft.condition = $0; try? modelContext.save(); UploadManager.shared.syncProductData(draft) }
+                        ))
+                        .padding(.top, 4)
                     }
                     if let vision = draft.visionTitle, !vision.isEmpty, draft.processedAt == nil, localTitle.isEmpty {
                         VisionTitleSuggestionChip(suggestion: vision) {
@@ -912,4 +958,11 @@ struct DraftQuantityLabel: View {
         TagLabel(text: "Qty \(quantity)", style: .neutral, size: .regular)
             .accessibilityIdentifier("draftRowQuantityLabel")
     }
+}
+
+/// Which inline fields a Drafts row shows (⋯ › Fields on rows, per device).
+struct DraftRowFields: Equatable {
+    var title = true
+    var price = true
+    var condition = true
 }

@@ -12,7 +12,7 @@ exports.geminiApiKey = geminiApiKey;
 const GEMINI_MODEL = "gemini-flash-lite-latest";
 const TITLE_CAP = 80;   // eBay title limit
 const DESC_CAP = 1000;  // readability cap for appended text
-const VALID_CONDITIONS = new Set(["new", "likenew", "good", "fair", "poor"]);
+const { normalizeCondition } = require("./conditions");
 
 // Facebook Marketplace's fixed top-level category list (26 non-Housing categories —
 // Home sales/Rentals excluded, see docs/dom-captures/facebook-marketplace.md and
@@ -59,7 +59,7 @@ Given a product's title, its current description (may be empty), and one photo, 
 - "titleAddon": a short keyword phrase (<= 24 characters, no leading punctuation) to append to the current title for searchability.
 - "brand": the brand / artist / franchise (e.g. "BTS", "Sanrio", "Nike"). Use "Unbranded" if there is none.
 - "tags": array of 1-3 short lowercase keywords a seller would group this item under (franchise, line, type). Fewer is better.
-- "condition": exactly one of "new", "likenew", "good", "fair", "poor" — your best guess from the photo.
+- "condition": exactly one of "new", "likenew", "good", "fair", "forparts" — your best guess from the photo ("forparts" only when it is broken or does not work).
 - "category": a short category path hint like "Collectibles > K-pop > Photocards" (a hint for a marketplace category picker, NOT an ID).
 - "facebookCategory": ONLY if asked — must be EXACTLY one string from the provided candidate list, verbatim, no variation.
 - "itemSpecifics": object of extra attributes buyers filter on, e.g. {"Type":"Photo Card","Character":"Jungkook"}. Use {} if unsure.
@@ -140,9 +140,10 @@ async function resolveListingFields(product, { apiKey, includeFacebookCategory =
     writes.brand = g.brand.trim();
   }
 
-  if (blanks.includes("condition") && VALID_CONDITIONS.has(g.condition)) {
-    writes.condition = g.condition;
-    writes.mercariCondition = g.condition;
+  const aiCondition = blanks.includes("condition") ? normalizeCondition(g.condition) : null;
+  if (aiCondition) {
+    writes.condition = aiCondition;
+    writes.mercariCondition = aiCondition;
   }
 
   if (blanks.includes("tags") && Array.isArray(g.tags) && g.tags.length) {

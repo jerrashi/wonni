@@ -466,6 +466,8 @@ struct DraftEditSheet: View {
 
     @State private var showPhotoEditModal = false
     @State private var photoToolsTarget: PhotoToolsTarget?
+    /// Edit's photo strip: drag a photo to reorder (first = cover).
+    @State private var draggedPhotoId: String?
     @State private var selectedItems: [PhotosPickerItem] = []
 
     @State private var showTemplatePicker = false
@@ -503,7 +505,8 @@ struct DraftEditSheet: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
                                 ForEach(item.sourceAssetIdentifiers, id: \.self) { assetId in
-                                    // Tap → photo tools (Cover · Crop · Split · Identify · Delete).
+                                    // Tap → photo tools (Crop · Identify · Remove BG). Drag to reorder (the
+                                    // first photo is the cover); delete in the pencil's photo grid.
                                     Button {
                                         photoToolsTarget = PhotoToolsTarget(id: assetId)
                                     } label: {
@@ -515,6 +518,14 @@ struct DraftEditSheet: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("draftEditPhotoButton")
+                                    .onDrag {
+                                        draggedPhotoId = assetId
+                                        return NSItemProvider(object: assetId as NSString)
+                                    }
+                                    .onDrop(of: [.text], delegate: ActiveDraftPhotoDropDelegate(
+                                        targetAssetId: assetId, draft: item,
+                                        draggedAssetId: $draggedPhotoId, modelContext: modelContext
+                                    ))
                                 }
                                 
                                 PhotosPicker(selection: $selectedItems, matching: .images) {
@@ -614,11 +625,7 @@ struct DraftEditSheet: View {
                 }
 
                 Section("Condition") {
-                    Picker("Condition", selection: $fields.condition) {
-                        ForEach(ItemCondition.allCases, id: \.self) { c in
-                            Text(c.displayName).tag(c)
-                        }
-                    }
+                    ConditionChips(selection: $fields.condition)
                 }
 
                 Section {

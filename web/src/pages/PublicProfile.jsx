@@ -7,11 +7,11 @@ import { useAuthState } from "../hooks/useAuthState";
 
 const CONDITION_MAP = {
   new: "New",
-  newWithoutTags: "New without tags",
+  newWithoutTags: "Like New", // = Like new (2026-12-10)
   likeNew: "Like New",
   good: "Good",
   fair: "Fair",
-  poor: "Poor",
+  poor: "Fair", // Poor = Fair (2026-12-10)
   forParts: "For Parts",
 };
 

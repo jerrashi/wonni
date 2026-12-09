@@ -1247,7 +1247,8 @@ class UploadManager: ObservableObject {
         data["description"] = draft.userEditedDescription ?? draft.aiSuggestedDescription
         data["listingPrice"] = draft.userEditedPrice ?? draft.aiSuggestedPrice
         data["quantity"] = draft.quantity ?? 1
-        data["condition"] = draft.condition
+        // products/{id} holds the canonical value both apps read (likenew, not likeNew).
+        data["condition"] = draft.condition.flatMap(ItemCondition.init(rawValue:)).map(ProductRepository.webCondition(for:)) ?? draft.condition
         data["category"] = draft.aiSuggestedCategory
         data["brand"] = draft.aiSuggestedBrand
         data["tags"] = draft.tags
@@ -1329,7 +1330,7 @@ class UploadManager: ObservableObject {
         if let sourcePrice = data["sourcePrice"] as? Double { draft.sourcePrice = sourcePrice }
         if let sourceUrl = data["sourceUrl"] as? String, !sourceUrl.isEmpty { draft.sourceUrl = sourceUrl }
         if let quantity = data["quantity"] as? Int { draft.quantity = quantity > 1 ? quantity : nil }
-        if let condition = data["condition"] as? String { draft.condition = condition }
+        if let condition = data["condition"] as? String { draft.condition = GeminiService.canonicalToItemCondition(condition) }
         if let category = data["category"] as? String { draft.aiSuggestedCategory = category }
         if let brand = data["brand"] as? String { draft.aiSuggestedBrand = brand }
         if let tags = data["tags"] as? [String] { draft.tags = tags }

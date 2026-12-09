@@ -8,11 +8,11 @@ import Modal from "../components/ui/Modal";
 
 const CONDITION_MAP = {
   new: "New",
-  newWithoutTags: "New without tags",
+  newWithoutTags: "Used - Like New", // = Like new (2026-12-10)
   likeNew: "Used - Like New",
   good: "Used - Good",
   fair: "Used - Fair",
-  poor: "Used - Poor",
+  poor: "Used - Fair", // Poor = Fair (2026-12-10)
   forParts: "For Parts",
 };
 

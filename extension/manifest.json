@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Wonni Drop",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Import Weverse Shop and AliExpress products to Wonni Drop with one click.",
   "permissions": [
     "storage",

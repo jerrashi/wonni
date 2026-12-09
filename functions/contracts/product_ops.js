@@ -68,7 +68,41 @@ const ProductFieldsPatchSchema = z.object({
   heightIn: z.number().nonnegative().nullish(),
 }).passthrough();
 
+/** One photo's background → plain white (remove_background.js). Send the bytes
+ *  (a phone draft not uploaded yet) OR a photo URL in our bucket. */
+const RemovePhotoBackgroundRequestSchema = z.object({
+  imageBase64: z.string().min(1).optional(),
+  mimeType: z.string().optional(),
+  photoUrl: z.string().url().optional(),
+}).refine((d) => Boolean(d.imageBase64) !== Boolean(d.photoUrl), "send imageBase64 or photoUrl, not both");
+
+const RemovePhotoBackgroundResponseSchema = z.object({
+  /** Bytes in → bytes out (nothing saved). */
+  imageBase64: z.string().optional(),
+  mimeType: z.string().optional(),
+  /** URL in → a NEW public object next to the original (never overwritten). */
+  url: z.string().optional(),
+});
+
+const PhotoSwapSchema = z.object({ from: z.string(), to: z.string() });
+const BackgroundScopeSchema = z.enum(["cover", "all"]);
+
 const contracts = [
+  {
+    name: "removePhotoBackground",
+    summary: "Remove one photo's background (Gemini, plain white). Bytes in → bytes out; a URL in our bucket → a new object next to it.",
+    request: RemovePhotoBackgroundRequestSchema,
+    response: RemovePhotoBackgroundResponseSchema,
+  },
+  {
+    name: "removeProductBackgrounds",
+    summary: "Bulk edit: replace a product's cover (or every) photo with a white-background copy, then save + push like productUpdate. Originals stay in Storage.",
+    request: z.object({ productId: ProductIdSchema, which: BackgroundScopeSchema }),
+    response: ProductOpResultSchema.extend({
+      /** Each replaced photo, old URL → new URL, so the client can offer Undo. */
+      replaced: z.array(PhotoSwapSchema),
+    }),
+  },
   {
     name: "productUpdate",
     summary: "Save edits to products/{id} and push them to every marketplace the product is live on (eBay, Etsy, TikTok in parallel; Mercari reported as needsClient). Photos must exist in Storage before anything is pushed.",
@@ -83,4 +117,4 @@ const contracts = [
   },
 ];
 
-module.exports = { PlatformOutcomeStateSchema, PlatformOutcomeSchema, ProductOpResultSchema, ProductFieldsPatchSchema, contracts };
+module.exports = { PhotoSwapSchema, BackgroundScopeSchema, PlatformOutcomeStateSchema, PlatformOutcomeSchema, ProductOpResultSchema, ProductFieldsPatchSchema, contracts };

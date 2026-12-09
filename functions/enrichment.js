@@ -29,19 +29,9 @@ const PROMPT_VERSION = "2026-10-04.1";
 const TITLE_CAP = 140;
 const SHORT_TITLE_CAP = 80;
 
-// iOS `ItemCondition` (7 values) + loose keyword output → canonical 5.
-const CONDITION_MAP = {
-  new: "new", newwithtags: "new", newwithouttags: "new", sealed: "new",
-  likenew: "likenew", like_new: "likenew", mint: "likenew",
-  good: "good", used: "good", preowned: "good",
-  fair: "fair",
-  poor: "poor", forparts: "poor", for_parts: "poor",
-};
-
-function normalizeCondition(raw) {
-  if (typeof raw !== "string") return undefined;
-  return CONDITION_MAP[raw.toLowerCase().replace(/[\s-]/g, "")] || undefined;
-}
+// iOS `ItemCondition` + loose keyword output → the app's five (conditions.js).
+const { normalizeCondition: toCondition } = require("./conditions");
+const normalizeCondition = (raw) => toCondition(raw) || undefined;
 
 /** A raw Gemini "draft" JSON blob → the canonical ListingFields shape. */
 function toListingFields(g = {}) {
@@ -127,7 +117,7 @@ Given photos and optional user hints, return ONLY a JSON object (no code fences)
 - "category": hierarchical path like "Collectibles > K-pop > Photocards" (a hint, not an id).
 - "suggestedPrice": estimated current USD resale price (number).
 - "description": 3-6 factual buyer-facing sentences, no marketing fluff, no price/shipping/returns, no markdown.
-- "condition": exactly one of "new", "likenew", "good", "fair", "poor" — best guess from the photos and hints.
+- "condition": exactly one of "new", "likenew", "good", "fair", "forparts" — best guess from the photos and hints. "forparts" only when it visibly does not work or is broken.
 - "weightOz": estimated shipping weight in ounces (number).
 - "lengthIn","widthIn","heightIn": estimated shipping box dimensions in inches (numbers).
 - "itemSpecifics": object of attributes buyers filter on, e.g. {"Type":"Photo Card","Member":"Jungkook"}. {} if unsure.

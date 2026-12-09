@@ -35,6 +35,30 @@ enum ItemCondition: String, Codable, CaseIterable {
         case .forParts:       return "For Parts"
         }
     }
+
+    /// The five conditions the app offers (user rule 2026-12-10, functions/conditions.js):
+    /// New without tags is Like new and Poor is Fair. The two extra cases stay only so
+    /// stored drafts and listings still decode; `merged` reads them as their twin.
+    static let choices: [ItemCondition] = [.new, .likeNew, .good, .fair, .forParts]
+
+    var merged: ItemCondition {
+        switch self {
+        case .newWithoutTags: return .likeNew
+        case .poor:           return .fair
+        default:              return self
+        }
+    }
+
+    /// Short label for the chip row (`ConditionChips`).
+    var chipLabel: String {
+        switch merged {
+        case .new:      return "New"
+        case .likeNew:  return "Like new"
+        case .good:     return "Good"
+        case .forParts: return "For parts"
+        default:        return "Fair"
+        }
+    }
 }
 
 enum ListingStatus: String, Codable {

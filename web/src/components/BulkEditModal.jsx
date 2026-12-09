@@ -4,6 +4,8 @@ import { db, callFunction } from "../firebase";
 import { bulkEditPatch, hasAnyEdit, hasVariantPriceOverrides, adjustQuantity, quantityWarning, HANDLING_DAYS } from "../lib/bulkEdit";
 import { platformShortName } from "../lib/platforms";
 import Modal from "./ui/Modal";
+import Segmented from "./ui/Segmented";
+import ConditionChips from "./ui/ConditionChips";
 
 // Bulk Edit (2026-11-24): the web port of iOS BulkEditSheet (mock
 // https://claude.ai/artifact/BDdEGHAbyNDsxjj52FWopG, approved without the preview).
@@ -12,7 +14,6 @@ import Modal from "./ui/Modal";
 // Quantity (Remove / Set / Add, mock https://claude.ai/artifact/8Z2t5BCtMsWaeuMw4iJS9t)
 // through adjustQuantityAndCascade: 0 = sold out, from 0 = restock, pushed everywhere.
 
-const CONDITIONS = [["new", "New"], ["likenew", "Like new"], ["good", "Good"], ["fair", "Fair"], ["poor", "Poor"]];
 
 export default function BulkEditModal({ products, onClose, onDone }) {
   const [e, setE] = useState({
@@ -23,6 +24,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
     weightLbs: "", weightOz: "", lengthIn: "", widthIn: "", heightIn: "",
     quantity: { mode: null, amount: "" },
     markOutOfStock: false,
+    removeBackground: "off", // off | cover | all → removeProductBackgrounds
   });
   const [progress, setProgress] = useState(null); // "Saving 2 of 5…"
   const [result, setResult] = useState(null);     // { lines: [], failures: [] }
@@ -39,7 +41,8 @@ export default function BulkEditModal({ products, onClose, onDone }) {
   const priceActive = Boolean(e.price.mode) && e.price.amount !== "";
   const variantQuestion = priceActive && products.some(hasVariantPriceOverrides);
   const needsVariantAnswer = variantQuestion && e.changeVariantPrices == null;
-  const canApply = hasAnyEdit(e) && !needsVariantAnswer && !progress;
+  const bgActive = e.removeBackground !== "off" && !e.markOutOfStock;
+  const canApply = (hasAnyEdit(e) || bgActive) && !needsVariantAnswer && !progress;
 
   async function apply() {
     const edits = { ...e, changeVariantPrices: variantQuestion && e.changeVariantPrices === true };
@@ -48,6 +51,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
     const manual = new Set();
     const qtyCounts = {};
     let saved = 0;
+    let bgDone = 0;
 
     for (let i = 0; i < products.length; i++) {
       const p = products[i];
@@ -76,6 +80,17 @@ export default function BulkEditModal({ products, onClose, onDone }) {
             if (outcome && outcome !== "unchanged") qtyCounts[outcome] = (qtyCounts[outcome] ?? 0) + 1;
             for (const [pl, err] of Object.entries(res.data?.errors ?? {})) failures.push(`${p.title}: ${platformShortName(pl)} said "${err}"`);
           }
+          // Last, after the field push: the server swaps the photos and pushes them
+          // (functions/remove_background.js); originals stay in Storage.
+          if (bgActive) {
+            setProgress(`Removing backgrounds ${i + 1} of ${products.length}…`);
+            const res = await callFunction("removeProductBackgrounds", { timeout: 540000 })({ productId: p.id, which: e.removeBackground });
+            if (res.data?.replaced?.length) bgDone++;
+            for (const w of res.data?.warnings ?? []) failures.push(`${p.title}: ${w}`);
+            for (const [pl, o] of Object.entries(res.data?.platforms ?? {})) {
+              if (o.state === "failed") failures.push(`${p.title}: ${platformShortName(pl)} said "${o.message}"`);
+            }
+          }
         }
       } catch (err) {
         failures.push(`${p.title}: ${err?.message ?? err}`);
@@ -85,6 +100,7 @@ export default function BulkEditModal({ products, onClose, onDone }) {
     const lines = [];
     if (saved) lines.push(`Updated ${saved} product${saved === 1 ? "" : "s"}.`);
     if (e.markOutOfStock) lines.push(`Marked ${products.length} out of stock.`);
+    if (bgDone) lines.push(`Removed the background on ${bgDone} product${bgDone === 1 ? "" : "s"}.`);
     const qn = (k) => qtyCounts[k] ?? 0;
     if (qn("updated")) lines.push(`Changed the quantity of ${qn("updated")}.`);
     if (qn("sold-out")) lines.push(`Marked ${qn("sold-out")} out of stock.`);
@@ -207,11 +223,8 @@ export default function BulkEditModal({ products, onClose, onDone }) {
               <div className="form-group-header">Details</div>
               <div className="form-rows">
                 <div className="form-row">
-                  <label className="form-row-label" htmlFor="be-cond">Condition</label>
-                  <select id="be-cond" className="input" value={e.condition} onChange={set("condition")}>
-                    <option value="">Unchanged</option>
-                    {CONDITIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
+                  <label className="form-row-label" >Condition</label>
+                  <ConditionChips clearable value={e.condition} onChange={(v) => setE({ ...e, condition: v ?? "" })} />
                 </div>
                 <div className="form-row">
                   <label className="form-row-label" htmlFor="be-ship">Shipping</label>
@@ -253,6 +266,16 @@ export default function BulkEditModal({ products, onClose, onDone }) {
                 </div>
               </div>
               <div className="form-group-footer">Leave blank to keep each product's own weight and size. Size applies only when all three are filled.</div>
+            </section>
+
+            <section>
+              <div className="form-group-header">Remove background</div>
+              <Segmented
+                label="Remove background"
+                value={e.removeBackground}
+                onChange={(v) => setE({ ...e, removeBackground: v })}
+                options={[{ value: "off", label: "Off" }, { value: "cover", label: "Cover photo" }, { value: "all", label: "All photos" }]}
+              />
             </section>
 
             <section>

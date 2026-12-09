@@ -102,7 +102,7 @@
       likenew: "ConditionLikeNew",
       good: "ConditionGood",
       fair: "ConditionFair",
-      poor: "ConditionPoor",
+      poor: "ConditionFair", // Poor = Fair (2026-12-10); Mercari Poor = For parts
       forparts: "ConditionPoor",
     };
     const condKey = (payload.condition || "good").toLowerCase().replace(/[\s_\-]/g, "");

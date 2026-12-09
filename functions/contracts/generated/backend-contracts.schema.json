@@ -394,17 +394,35 @@
     "MarkPurchaseOrderReceivedResponse": {
       "$ref": "#/definitions/MarkPurchaseOrderReceivedResponse"
     },
-    "ProductUpdateRequest": {
-      "$ref": "#/definitions/ProductUpdateRequest"
+    "RemovePhotoBackgroundRequest": {
+      "$ref": "#/definitions/RemovePhotoBackgroundRequest"
     },
-    "ProductUpdateResponse": {
-      "$ref": "#/definitions/ProductUpdateResponse"
+    "RemovePhotoBackgroundResponse": {
+      "$ref": "#/definitions/RemovePhotoBackgroundResponse"
+    },
+    "RemoveProductBackgroundsRequest": {
+      "$ref": "#/definitions/RemoveProductBackgroundsRequest"
+    },
+    "BackgroundScope": {
+      "$ref": "#/definitions/BackgroundScope"
+    },
+    "RemoveProductBackgroundsResponse": {
+      "$ref": "#/definitions/RemoveProductBackgroundsResponse"
     },
     "PlatformOutcome": {
       "$ref": "#/definitions/PlatformOutcome"
     },
     "PlatformOutcomeState": {
       "$ref": "#/definitions/PlatformOutcomeState"
+    },
+    "PhotoSwap": {
+      "$ref": "#/definitions/PhotoSwap"
+    },
+    "ProductUpdateRequest": {
+      "$ref": "#/definitions/ProductUpdateRequest"
+    },
+    "ProductUpdateResponse": {
+      "$ref": "#/definitions/ProductUpdateResponse"
     },
     "SaleDoc": {
       "$ref": "#/definitions/SaleDoc"
@@ -4361,6 +4379,7 @@
                 "likenew",
                 "good",
                 "fair",
+                "forparts",
                 "poor"
               ]
             },
@@ -4449,6 +4468,7 @@
                 "likenew",
                 "good",
                 "fair",
+                "forparts",
                 "poor"
               ]
             },
@@ -4924,6 +4944,7 @@
             "likenew",
             "good",
             "fair",
+            "forparts",
             "poor"
           ]
         },
@@ -5266,6 +5287,7 @@
             "likenew",
             "good",
             "fair",
+            "forparts",
             "poor"
           ]
         },
@@ -5833,6 +5855,7 @@
             "likenew",
             "good",
             "fair",
+            "forparts",
             "poor"
           ]
         }
@@ -6289,6 +6312,136 @@
         "newQuantity"
       ]
     },
+    "RemovePhotoBackgroundRequest": {
+      "type": "object",
+      "properties": {
+        "imageBase64": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "photoUrl": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "RemovePhotoBackgroundResponse": {
+      "type": "object",
+      "properties": {
+        "imageBase64": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "RemoveProductBackgroundsRequest": {
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "which": {
+          "$ref": "#/definitions/BackgroundScope"
+        }
+      },
+      "required": [
+        "productId",
+        "which"
+      ]
+    },
+    "BackgroundScope": {
+      "type": "string",
+      "enum": [
+        "cover",
+        "all"
+      ]
+    },
+    "RemoveProductBackgroundsResponse": {
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platforms": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/PlatformOutcome"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "replaced": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PhotoSwap"
+          }
+        }
+      },
+      "required": [
+        "productId",
+        "platforms",
+        "warnings",
+        "replaced"
+      ]
+    },
+    "PlatformOutcome": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/definitions/PlatformOutcomeState"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
+    "PlatformOutcomeState": {
+      "type": "string",
+      "enum": [
+        "updated",
+        "failed",
+        "skipped",
+        "needsClient"
+      ]
+    },
+    "PhotoSwap": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
     "ProductUpdateRequest": {
       "type": "object",
       "properties": {
@@ -6494,32 +6647,6 @@
         "platforms",
         "warnings",
         "changed"
-      ]
-    },
-    "PlatformOutcome": {
-      "type": "object",
-      "properties": {
-        "state": {
-          "$ref": "#/definitions/PlatformOutcomeState"
-        },
-        "message": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "state"
-      ]
-    },
-    "PlatformOutcomeState": {
-      "type": "string",
-      "enum": [
-        "updated",
-        "failed",
-        "skipped",
-        "needsClient"
       ]
     },
     "SaleDoc": {
@@ -7051,6 +7178,7 @@
             "likenew",
             "good",
             "fair",
+            "forparts",
             "poor"
           ]
         },

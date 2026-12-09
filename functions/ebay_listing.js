@@ -11,6 +11,7 @@ const {
 } = require("./platform_adapters");
 const { fillBlankFieldsInline, geminiApiKey } = require("./listing_fields");
 const { parseConditionPolicy, cardCondition } = require("./ebay_condition");
+const { normalizeCondition } = require("./conditions");
 const { fitTitle, ebayDuplicateOf, resolveEbayDuplicate } = require("./duplicate_titles");
 
 const MARKETPLACE_ID = "EBAY_US";
@@ -1223,16 +1224,16 @@ function ebayPolicyError(e) {
 }
 
 function productConditionToEbayEnum(product) {
-  const raw = String(product.condition ?? product.mercariCondition ?? "new")
-    .toLowerCase().replace(/[^a-z]/g, "");
+  // conditions.js: "poor" is Fair (Acceptable), "new without tags" is Like new
+  // (LIKE_NEW falls back to NEW_OTHER where a category refuses it).
+  const condition = normalizeCondition(String(product.condition ?? product.mercariCondition ?? "new"));
   return {
-    new: "NEW", newwithtags: "NEW", brandnew: "NEW",
-    newwithouttags: "NEW_OTHER", newother: "NEW_OTHER",
-    likenew: "LIKE_NEW", mint: "LIKE_NEW",
-    good: "USED_GOOD", used: "USED_GOOD",
+    new: "NEW",
+    likenew: "LIKE_NEW",
+    good: "USED_GOOD",
     fair: "USED_ACCEPTABLE",
-    poor: "FOR_PARTS_OR_NOT_WORKING", forparts: "FOR_PARTS_OR_NOT_WORKING",
-  }[raw] || "USED_GOOD";
+    forparts: "FOR_PARTS_OR_NOT_WORKING",
+  }[condition] || "USED_GOOD";
 }
 
 // The condition to send for a product in a category: the graded / ungraded
@@ -2802,6 +2803,7 @@ module.exports = {
   getEbayAppTokenCached,
   // testable core (used by functions/test/ebay_import_listing.test.js)
   _internal: {
+    productConditionToEbayEnum,
     sanitizeEbayText,
     ebayListingText,
     ebayPolicyError,

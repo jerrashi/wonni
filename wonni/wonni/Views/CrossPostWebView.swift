@@ -442,7 +442,7 @@ class MercariPostingState: NSObject, ObservableObject, WKNavigationDelegate {
                 var conditionMap = {
                     'new':'ConditionNew','newwithouttags':'ConditionLikeNew',
                     'likenew':'ConditionLikeNew','good':'ConditionGood',
-                    'fair':'ConditionFair','poor':'ConditionPoor','forparts':'ConditionPoor'
+                    'fair':'ConditionFair','poor':'ConditionFair','forparts':'ConditionPoor'
                 };
                 var conditionTestId = conditionMap[condition.toLowerCase().replace(/[\\s_\\-]/g,'')] || 'ConditionGood';
                 var conditionLabel = document.querySelector('[data-testid="' + conditionTestId + '"]');
@@ -730,7 +730,7 @@ class MercariPostingState: NSObject, ObservableObject, WKNavigationDelegate {
                 'likenew':        'ConditionLikeNew',
                 'good':           'ConditionGood',
                 'fair':           'ConditionFair',
-                'poor':           'ConditionPoor',
+                'poor':           'ConditionFair', // Poor = Fair (2026-12-10); Mercari Poor = For parts
                 'forparts':       'ConditionPoor'
             };
             var conditionKey = condition.toLowerCase().replace(/[\\s_\\-]/g, '');
@@ -4043,7 +4043,7 @@ final class MercariAutoEditState: NSObject, ObservableObject, WKNavigationDelega
         // Inject title, description, price, condition
         let conditionMap: [String: String] = [
             "new": "ConditionNew", "newwithouttags": "ConditionLikeNew", "likenew": "ConditionLikeNew",
-            "good": "ConditionGood", "fair": "ConditionFair", "poor": "ConditionPoor", "forparts": "ConditionPoor"
+            "good": "ConditionGood", "fair": "ConditionFair", "poor": "ConditionFair", "forparts": "ConditionPoor"
         ]
         let conditionKey = condition.lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "_", with: "")
         let conditionTestId = conditionMap[conditionKey] ?? "ConditionGood"

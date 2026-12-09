@@ -54,7 +54,8 @@ test("cardCondition: ungraded card condition follows the app condition and title
   assert.equal(pick({ title: "Black Lotus", condition: "new" }), "400010");
   assert.equal(pick({ title: "Black Lotus", condition: "good" }), "400015");
   assert.equal(pick({ title: "Black Lotus", condition: "fair" }), "400016");
-  assert.equal(pick({ title: "Black Lotus", condition: "poor" }), "400017");
+  assert.equal(pick({ title: "Black Lotus", condition: "poor" }), "400016", "poor is fair (2026-12-10)");
+  assert.equal(pick({ title: "Black Lotus", condition: "forparts" }), "400017");
   assert.equal(pick({ title: "Black Lotus Lightly Played", condition: "new" }), "400015", "the title is more specific");
   assert.equal(pick({ title: "Charizard potential PSA 10", condition: "likenew" }), "400010", "'potential PSA 10' is a raw card");
 });

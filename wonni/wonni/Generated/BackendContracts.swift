@@ -20,6 +20,7 @@ struct BackendContracts: Codable, Sendable {
     let aliexpressCreateRestockOrderResponse: AliexpressCreateRestockOrderResponse?
     let applyCrossPostRulesRequest: ApplyCrossPostRulesRequest?
     let applyCrossPostRulesResponse: ApplyCrossPostRulesResponse?
+    let backgroundScope: BackgroundScope?
     let bulkDraftsFromTextRequest: BulkDraftsFromTextRequest?
     let bulkDraftsFromTextResponse: BulkDraftsFromTextResponse?
     let commitError: CommitError?
@@ -95,6 +96,7 @@ struct BackendContracts: Codable, Sendable {
     let option: Option?
     let pendingItem: PendingItem?
     let photoCandidate: PhotoCandidate?
+    let photoSwap: PhotoSwap?
     let platformOutcome: PlatformOutcome?
     let platformOutcomeState: PlatformOutcomeState?
     let postToWonniRequest: PostToWonniRequest?
@@ -114,6 +116,10 @@ struct BackendContracts: Codable, Sendable {
     let recordSaleResponse: RecordSaleResponse?
     let recordWeverseOrderPlacedRequest: RecordWeverseOrderPlacedRequest?
     let recordWeverseOrderPlacedResponse: RecordWeverseOrderPlacedResponse?
+    let removePhotoBackgroundRequest: RemovePhotoBackgroundRequest?
+    let removePhotoBackgroundResponse: RemovePhotoBackgroundResponse?
+    let removeProductBackgroundsRequest: RemoveProductBackgroundsRequest?
+    let removeProductBackgroundsResponse: RemoveProductBackgroundsResponse?
     let restockAndCascadeRequest: RestockAndCascadeRequest?
     let restockAndCascadeResponse: RestockAndCascadeResponse?
     let reviewMercariSalesRequest: ReviewMercariSalesRequest?
@@ -162,6 +168,7 @@ struct BackendContracts: Codable, Sendable {
         case aliexpressCreateRestockOrderResponse = "AliexpressCreateRestockOrderResponse"
         case applyCrossPostRulesRequest = "ApplyCrossPostRulesRequest"
         case applyCrossPostRulesResponse = "ApplyCrossPostRulesResponse"
+        case backgroundScope = "BackgroundScope"
         case bulkDraftsFromTextRequest = "BulkDraftsFromTextRequest"
         case bulkDraftsFromTextResponse = "BulkDraftsFromTextResponse"
         case commitError = "CommitError"
@@ -237,6 +244,7 @@ struct BackendContracts: Codable, Sendable {
         case option = "Option"
         case pendingItem = "PendingItem"
         case photoCandidate = "PhotoCandidate"
+        case photoSwap = "PhotoSwap"
         case platformOutcome = "PlatformOutcome"
         case platformOutcomeState = "PlatformOutcomeState"
         case postToWonniRequest = "PostToWonniRequest"
@@ -256,6 +264,10 @@ struct BackendContracts: Codable, Sendable {
         case recordSaleResponse = "RecordSaleResponse"
         case recordWeverseOrderPlacedRequest = "RecordWeverseOrderPlacedRequest"
         case recordWeverseOrderPlacedResponse = "RecordWeverseOrderPlacedResponse"
+        case removePhotoBackgroundRequest = "RemovePhotoBackgroundRequest"
+        case removePhotoBackgroundResponse = "RemovePhotoBackgroundResponse"
+        case removeProductBackgroundsRequest = "RemoveProductBackgroundsRequest"
+        case removeProductBackgroundsResponse = "RemoveProductBackgroundsResponse"
         case restockAndCascadeRequest = "RestockAndCascadeRequest"
         case restockAndCascadeResponse = "RestockAndCascadeResponse"
         case reviewMercariSalesRequest = "ReviewMercariSalesRequest"
@@ -324,6 +336,7 @@ extension BackendContracts {
         aliexpressCreateRestockOrderResponse: AliexpressCreateRestockOrderResponse?? = nil,
         applyCrossPostRulesRequest: ApplyCrossPostRulesRequest?? = nil,
         applyCrossPostRulesResponse: ApplyCrossPostRulesResponse?? = nil,
+        backgroundScope: BackgroundScope?? = nil,
         bulkDraftsFromTextRequest: BulkDraftsFromTextRequest?? = nil,
         bulkDraftsFromTextResponse: BulkDraftsFromTextResponse?? = nil,
         commitError: CommitError?? = nil,
@@ -399,6 +412,7 @@ extension BackendContracts {
         option: Option?? = nil,
         pendingItem: PendingItem?? = nil,
         photoCandidate: PhotoCandidate?? = nil,
+        photoSwap: PhotoSwap?? = nil,
         platformOutcome: PlatformOutcome?? = nil,
         platformOutcomeState: PlatformOutcomeState?? = nil,
         postToWonniRequest: PostToWonniRequest?? = nil,
@@ -418,6 +432,10 @@ extension BackendContracts {
         recordSaleResponse: RecordSaleResponse?? = nil,
         recordWeverseOrderPlacedRequest: RecordWeverseOrderPlacedRequest?? = nil,
         recordWeverseOrderPlacedResponse: RecordWeverseOrderPlacedResponse?? = nil,
+        removePhotoBackgroundRequest: RemovePhotoBackgroundRequest?? = nil,
+        removePhotoBackgroundResponse: RemovePhotoBackgroundResponse?? = nil,
+        removeProductBackgroundsRequest: RemoveProductBackgroundsRequest?? = nil,
+        removeProductBackgroundsResponse: RemoveProductBackgroundsResponse?? = nil,
         restockAndCascadeRequest: RestockAndCascadeRequest?? = nil,
         restockAndCascadeResponse: RestockAndCascadeResponse?? = nil,
         reviewMercariSalesRequest: ReviewMercariSalesRequest?? = nil,
@@ -466,6 +484,7 @@ extension BackendContracts {
             aliexpressCreateRestockOrderResponse: aliexpressCreateRestockOrderResponse ?? self.aliexpressCreateRestockOrderResponse,
             applyCrossPostRulesRequest: applyCrossPostRulesRequest ?? self.applyCrossPostRulesRequest,
             applyCrossPostRulesResponse: applyCrossPostRulesResponse ?? self.applyCrossPostRulesResponse,
+            backgroundScope: backgroundScope ?? self.backgroundScope,
             bulkDraftsFromTextRequest: bulkDraftsFromTextRequest ?? self.bulkDraftsFromTextRequest,
             bulkDraftsFromTextResponse: bulkDraftsFromTextResponse ?? self.bulkDraftsFromTextResponse,
             commitError: commitError ?? self.commitError,
@@ -541,6 +560,7 @@ extension BackendContracts {
             option: option ?? self.option,
             pendingItem: pendingItem ?? self.pendingItem,
             photoCandidate: photoCandidate ?? self.photoCandidate,
+            photoSwap: photoSwap ?? self.photoSwap,
             platformOutcome: platformOutcome ?? self.platformOutcome,
             platformOutcomeState: platformOutcomeState ?? self.platformOutcomeState,
             postToWonniRequest: postToWonniRequest ?? self.postToWonniRequest,
@@ -560,6 +580,10 @@ extension BackendContracts {
             recordSaleResponse: recordSaleResponse ?? self.recordSaleResponse,
             recordWeverseOrderPlacedRequest: recordWeverseOrderPlacedRequest ?? self.recordWeverseOrderPlacedRequest,
             recordWeverseOrderPlacedResponse: recordWeverseOrderPlacedResponse ?? self.recordWeverseOrderPlacedResponse,
+            removePhotoBackgroundRequest: removePhotoBackgroundRequest ?? self.removePhotoBackgroundRequest,
+            removePhotoBackgroundResponse: removePhotoBackgroundResponse ?? self.removePhotoBackgroundResponse,
+            removeProductBackgroundsRequest: removeProductBackgroundsRequest ?? self.removeProductBackgroundsRequest,
+            removeProductBackgroundsResponse: removeProductBackgroundsResponse ?? self.removeProductBackgroundsResponse,
             restockAndCascadeRequest: restockAndCascadeRequest ?? self.restockAndCascadeRequest,
             restockAndCascadeResponse: restockAndCascadeResponse ?? self.restockAndCascadeResponse,
             reviewMercariSalesRequest: reviewMercariSalesRequest ?? self.reviewMercariSalesRequest,
@@ -1072,6 +1096,11 @@ extension ApplyCrossPostRulesResponse {
     }
 }
 
+enum BackgroundScope: String, Codable, Equatable, Sendable {
+    case all = "all"
+    case cover = "cover"
+}
+
 //
 // Hashable or Equatable:
 // The compiler will not be able to synthesize the implementation of Hashable or Equatable
@@ -1278,6 +1307,7 @@ extension PendingItem {
 
 enum Condition: String, Codable, Equatable, Sendable {
     case fair = "fair"
+    case forparts = "forparts"
     case good = "good"
     case likenew = "likenew"
     case new = "new"
@@ -8096,6 +8126,60 @@ extension Option {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+// MARK: - PhotoSwap
+struct PhotoSwap: Codable, Equatable, Sendable {
+    let from: String
+    let to: String
+
+    enum CodingKeys: String, CodingKey {
+        case from = "from"
+        case to = "to"
+    }
+}
+
+// MARK: PhotoSwap convenience initializers and mutators
+
+extension PhotoSwap {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(PhotoSwap.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        from: String? = nil,
+        to: String? = nil
+    ) -> PhotoSwap {
+        return PhotoSwap(
+            from: from ?? self.from,
+            to: to ?? self.to
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 // MARK: - PlatformOutcome
 struct PlatformOutcome: Codable, Equatable, Sendable {
     let message: String?
@@ -9833,6 +9917,238 @@ extension RecordWeverseOrderPlacedResponse {
     ) -> RecordWeverseOrderPlacedResponse {
         return RecordWeverseOrderPlacedResponse(
             success: success ?? self.success
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RemovePhotoBackgroundRequest
+struct RemovePhotoBackgroundRequest: Codable, Equatable, Sendable {
+    let imageBase64: String?
+    let mimeType: String?
+    let photoUrl: String?
+
+    enum CodingKeys: String, CodingKey {
+        case imageBase64 = "imageBase64"
+        case mimeType = "mimeType"
+        case photoUrl = "photoUrl"
+    }
+}
+
+// MARK: RemovePhotoBackgroundRequest convenience initializers and mutators
+
+extension RemovePhotoBackgroundRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(RemovePhotoBackgroundRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        imageBase64: String?? = nil,
+        mimeType: String?? = nil,
+        photoUrl: String?? = nil
+    ) -> RemovePhotoBackgroundRequest {
+        return RemovePhotoBackgroundRequest(
+            imageBase64: imageBase64 ?? self.imageBase64,
+            mimeType: mimeType ?? self.mimeType,
+            photoUrl: photoUrl ?? self.photoUrl
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RemovePhotoBackgroundResponse
+struct RemovePhotoBackgroundResponse: Codable, Equatable, Sendable {
+    let imageBase64: String?
+    let mimeType: String?
+    let url: String?
+
+    enum CodingKeys: String, CodingKey {
+        case imageBase64 = "imageBase64"
+        case mimeType = "mimeType"
+        case url = "url"
+    }
+}
+
+// MARK: RemovePhotoBackgroundResponse convenience initializers and mutators
+
+extension RemovePhotoBackgroundResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(RemovePhotoBackgroundResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        imageBase64: String?? = nil,
+        mimeType: String?? = nil,
+        url: String?? = nil
+    ) -> RemovePhotoBackgroundResponse {
+        return RemovePhotoBackgroundResponse(
+            imageBase64: imageBase64 ?? self.imageBase64,
+            mimeType: mimeType ?? self.mimeType,
+            url: url ?? self.url
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RemoveProductBackgroundsRequest
+struct RemoveProductBackgroundsRequest: Codable, Equatable, Sendable {
+    let productId: String
+    let which: BackgroundScope
+
+    enum CodingKeys: String, CodingKey {
+        case productId = "productId"
+        case which = "which"
+    }
+}
+
+// MARK: RemoveProductBackgroundsRequest convenience initializers and mutators
+
+extension RemoveProductBackgroundsRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(RemoveProductBackgroundsRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        productId: String? = nil,
+        which: BackgroundScope? = nil
+    ) -> RemoveProductBackgroundsRequest {
+        return RemoveProductBackgroundsRequest(
+            productId: productId ?? self.productId,
+            which: which ?? self.which
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - RemoveProductBackgroundsResponse
+struct RemoveProductBackgroundsResponse: Codable, Equatable, Sendable {
+    let platforms: [String: PlatformOutcome]
+    let productId: String
+    let replaced: [PhotoSwap]
+    let warnings: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case platforms = "platforms"
+        case productId = "productId"
+        case replaced = "replaced"
+        case warnings = "warnings"
+    }
+}
+
+// MARK: RemoveProductBackgroundsResponse convenience initializers and mutators
+
+extension RemoveProductBackgroundsResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(RemoveProductBackgroundsResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        platforms: [String: PlatformOutcome]? = nil,
+        productId: String? = nil,
+        replaced: [PhotoSwap]? = nil,
+        warnings: [String]? = nil
+    ) -> RemoveProductBackgroundsResponse {
+        return RemoveProductBackgroundsResponse(
+            platforms: platforms ?? self.platforms,
+            productId: productId ?? self.productId,
+            replaced: replaced ?? self.replaced,
+            warnings: warnings ?? self.warnings
         )
     }
 

@@ -276,7 +276,7 @@ struct PhotoToolsView: View {
         switch mode {
         case .menu: return "\(index + 1) of \(item.sourceAssetIdentifiers.count)"
         case .crop: return "Crop"
-        case .split: return "Split"
+        case .split: return "Crop"
         case .identify: return "Identify"
         }
     }
@@ -427,21 +427,20 @@ struct PhotoToolsView: View {
             switch mode {
             case .menu: toolRow
             case .crop:
-                Picker("Shape", selection: $cropShape) {
-                    ForEach(CropShape.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: cropShape) { _, shape in
-                    guard let first = boxes.first, let image else { return }
-                    boxes = [PhotoToolsGeometry.resized(first, by: .zero, aspect: shape.aspect, imageSize: image.pixelSize)]
+                VStack(spacing: 10) {
+                    cropKindPicker
+                    Picker("Shape", selection: $cropShape) {
+                        ForEach(CropShape.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: cropShape) { _, shape in
+                        guard let first = boxes.first, let image else { return }
+                        boxes = [PhotoToolsGeometry.resized(first, by: .zero, aspect: shape.aspect, imageSize: image.pixelSize)]
+                    }
                 }
             case .split:
                 VStack(spacing: 10) {
-                    Picker("Split", selection: $splitKind) {
-                        ForEach(SplitKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: splitKind) { _, _ in layoutSplit() }
+                    cropKindPicker
                     HStack {
                         switch splitKind {
                         case .boxes:
@@ -475,14 +474,44 @@ struct PhotoToolsView: View {
         .environment(\.colorScheme, .dark)
     }
 
+    /// Three tools (user, 2026-12-10: the five-tool row was cluttered). Split lives in
+    /// Crop (Grid / Rows / Boxes); the cover is set by dragging a photo to the front and a
+    /// photo is deleted from the photo grid (Edit › pencil).
     private var toolRow: some View {
         HStack {
-            tool("Cover", "star", disabled: index == 0) { setCover() }
             tool("Crop", "crop") { enter(.crop) }
-            tool("Split", "square.split.2x2") { enter(.split) }
             tool("Identify", "sparkles") { enter(.identify) }
-            tool("Delete", "trash", role: .destructive) { deletePhoto() }
+            tool("Remove BG", "person.and.background.dotted") { removeBackground() }
         }
+    }
+
+    /// Crop's kinds: one crop, or one of the split layouts (each piece replaces the photo).
+    private enum CropKind: String, CaseIterable { case one = "One", grid = "Grid", rows = "Rows", boxes = "Boxes" }
+
+    private var cropKind: Binding<CropKind> {
+        Binding(
+            get: {
+                guard mode == .split else { return .one }
+                switch splitKind { case .grid: return .grid; case .rows: return .rows; case .boxes: return .boxes }
+            },
+            set: { kind in
+                switch kind {
+                case .one: enter(.crop)
+                case .grid, .rows, .boxes:
+                    if mode != .split { enter(.split) }
+                    splitKind = kind == .grid ? .grid : kind == .rows ? .rows : .boxes
+                    layoutSplit()
+                }
+            }
+        )
+    }
+
+    private var cropKindPicker: some View {
+        Picker("Crop", selection: cropKind) {
+            ForEach(CropKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("photoToolsCropKind")
     }
 
     private func tool(_ label: String, _ icon: String, role: ButtonRole? = nil, disabled: Bool = false, action: @escaping () -> Void) -> some View {
@@ -750,21 +779,22 @@ struct PhotoToolsView: View {
         assetId = newIds[0]
     }
 
-    private func setCover() {
-        let before = item.sourceAssetIdentifiers
-        guard let i = before.firstIndex(of: assetId), i > 0 else { return }
-        item.movePhoto(from: i, to: 0)
-        commit(UndoStep(order: before, removed: [], added: [], focus: assetId), message: "Set as cover")
-    }
-
-    private func deletePhoto() {
-        let before = item.sourceAssetIdentifiers
-        guard let i = before.firstIndex(of: assetId) else { return }
-        let removed = item.removePhoto(assetId: assetId)
-        commit(UndoStep(order: before, removed: [(assetId, removed.data, removed.firebasePhotoPath)], added: [], focus: assetId), message: "Photo deleted")
-        let remaining = item.sourceAssetIdentifiers
-        if remaining.isEmpty { close(); return }
-        assetId = remaining[min(i, remaining.count - 1)]
+    /// Gemini redraws the photo on plain white (functions/remove_background.js). The
+    /// draft may not be uploaded yet, so the bytes go up and come back; the result
+    /// replaces the photo with one Undo, like Crop.
+    private func removeBackground() {
+        guard let image else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                let jpeg = try await BackgroundRemover.whiteBackground(image)
+                replaceCurrent(with: [jpeg], message: "Background removed")
+                self.image = UIImage(data: jpeg)
+            } catch {
+                errorText = error.localizedDescription
+            }
+        }
     }
 
     private func commit(_ step: UndoStep, message: String) {
@@ -801,6 +831,64 @@ struct PhotoToolsView: View {
         guard !paths.isEmpty, let uid = Auth.auth().currentUser?.uid else { return }
         Task {
             for path in paths { try? await StorageService.shared.deletePhoto(path: path, userId: uid) }
+        }
+    }
+}
+
+/// "Remove BG" for a photo on this phone (functions/remove_background.js). The draft
+/// may not be uploaded yet, so the bytes go up and come back.
+enum BackgroundRemover {
+    struct Failed: LocalizedError {
+        var errorDescription: String? { "Couldn't remove the background. Try again." }
+    }
+
+    /// The photo on plain white, as JPEG.
+    static func whiteBackground(_ image: UIImage) async throws -> Data {
+        guard let data = image.scaledToFit(maxSide: 2048).jpegData(compressionQuality: 0.9) else { throw Failed() }
+        let callable = Functions.functions().httpsCallable("removePhotoBackground")
+        callable.timeoutInterval = 120
+        let result = try await callable.call(["imageBase64": data.base64EncodedString(), "mimeType": "image/jpeg"])
+        guard let b64 = (result.data as? [String: Any])?["imageBase64"] as? String,
+              let bytes = Data(base64Encoded: b64),
+              let jpeg = UIImage(data: bytes)?.jpegData(compressionQuality: 0.9) else { throw Failed() }
+        return jpeg
+    }
+
+    /// Drafts bulk edit: the cover (or every) photo of each draft, as a task-row job.
+    @MainActor
+    static func run(drafts: [Item], coverOnly: Bool, modelContext: ModelContext) {
+        let queue = AppTaskQueue.shared
+        let taskId = UUID()
+        let total = drafts.count
+        queue.begin(id: taskId, label: "Removing backgrounds · 0 of \(total)", progress: 0)
+        Task { @MainActor in
+            var failed = 0
+            var oldPaths: [String] = []
+            for (i, draft) in drafts.enumerated() {
+                let targets = coverOnly ? Array(draft.sourceAssetIdentifiers.prefix(1)) : draft.sourceAssetIdentifiers
+                for assetId in targets {
+                    guard let index = draft.sourceAssetIdentifiers.firstIndex(of: assetId) else { continue }
+                    let source: UIImage?
+                    if let local = draft.image(for: assetId) { source = local.uprighted() }
+                    else { source = await PhotoAsset(identifier: assetId).fullResolutionImage()?.uprighted() }
+                    guard let source, let jpeg = try? await whiteBackground(source) else { failed += 1; continue }
+                    let removed = draft.removePhoto(assetId: assetId)
+                    if let path = removed.firebasePhotoPath { oldPaths.append(path) }
+                    draft.insertPhoto(assetId: UUID().uuidString, data: jpeg, at: index)
+                }
+                try? modelContext.save()
+                UploadManager.shared.startBackgroundUpload(draft: draft, modelContext: modelContext)
+                UploadManager.shared.syncProductData(draft)
+                queue.update(id: taskId, label: "Removing backgrounds · \(i + 1) of \(total)", progress: Double(i + 1) / Double(total))
+            }
+            if let uid = Auth.auth().currentUser?.uid {
+                for path in oldPaths { try? await StorageService.shared.deletePhoto(path: path, userId: uid) }
+            }
+            if failed > 0 {
+                queue.update(id: taskId, label: "Backgrounds: \(failed) photo\(failed == 1 ? "" : "s") failed", isError: true, onTap: { queue.dismiss(id: taskId) })
+            } else {
+                queue.complete(id: taskId)
+            }
         }
     }
 }

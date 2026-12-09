@@ -73,9 +73,10 @@ const CrossPostPlatformSchema = z.enum(["ebay", "mercari", "etsy", "tiktok", "wo
  *  dropdown move can produce any other value. */
 const SaleStatusSchema = z.string().min(1).max(40);
 
-/** Canonical product condition. Matches web `product.condition`
- *  (`new|likenew|good|fair|poor`) — iOS `ItemCondition` maps onto this. */
-const ConditionSchema = z.enum(["new", "likenew", "good", "fair", "poor"]);
+/** Canonical product condition (functions/conditions.js): new|likenew|good|
+ *  fair|forparts. "poor" is still ACCEPTED from older clients and read as fair;
+ *  the server never returns it. */
+const ConditionSchema = z.enum(["new", "likenew", "good", "fair", "forparts", "poor"]);
 
 // ── Shared object shapes ────────────────────────────────────────────────────
 

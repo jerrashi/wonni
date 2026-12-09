@@ -1651,11 +1651,9 @@ struct EditListingSheet: View {
             TextField("Title", text: $title)
             TextField("Description", text: $description, axis: .vertical)
                 .lineLimit(3...6)
-            Picker("Condition", selection: $condition) {
-                Text("Select Condition").tag(ItemCondition?.none)
-                ForEach(ItemCondition.allCases, id: \.self) { c in
-                    Text(c.displayName).tag(ItemCondition?.some(c))
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Condition").font(.subheadline).foregroundStyle(.secondary)
+                ConditionChips(selection: $condition)
             }
             TextField("Brand", text: $brand)
             TextField("Category", text: $category)

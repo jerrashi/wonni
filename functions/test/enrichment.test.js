@@ -16,12 +16,13 @@ const { normalizeCondition, toListingFields, writesToContract, toInlineData } = 
 // ── normalizeCondition ─────────────────────────────────────────────────────
 
 test("normalizeCondition: iOS 7-value + keywords → canonical 5", () => {
-  assert.equal(normalizeCondition("newWithoutTags"), "new");
+  assert.equal(normalizeCondition("newWithoutTags"), "likenew");
   assert.equal(normalizeCondition("sealed"), "new");
   assert.equal(normalizeCondition("like new"), "likenew");
   assert.equal(normalizeCondition("mint"), "likenew");
   assert.equal(normalizeCondition("used"), "good");
-  assert.equal(normalizeCondition("forParts"), "poor");
+  assert.equal(normalizeCondition("forParts"), "forparts");
+  assert.equal(normalizeCondition("poor"), "fair");
   assert.equal(normalizeCondition("nonsense"), undefined);
   assert.equal(normalizeCondition(null), undefined);
 });

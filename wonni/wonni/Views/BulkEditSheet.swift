@@ -42,8 +42,14 @@ struct BulkEditSheet: View {
     @State private var resetHandlingTimeToDefault = false
 
     @State private var isApplying = false
+    /// Photos › Remove background (mock: Wonni Mocks › Row fields + remove background).
+    @State private var backgroundScope: BackgroundRemoval = .off
 
     @FocusState private var focusedField: FocusField?
+
+    enum BackgroundRemoval: String, CaseIterable {
+        case off = "Off", cover = "Cover photo", all = "All photos"
+    }
 
     enum FocusField: Hashable {
         case titlePrepend, titleAppend, descPrepend, descAppend, priceAmount, priceLimit, quantityAmount
@@ -230,11 +236,10 @@ struct BulkEditSheet: View {
                 }
                 
                 Section {
-                    Picker("Condition", selection: $selectedCondition) {
-                        Text("Unchanged").tag(ItemCondition?.none)
-                        ForEach(ItemCondition.allCases, id: \.self) { condition in
-                            Text(condition.displayName).tag(ItemCondition?.some(condition))
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(selectedCondition == nil ? "Condition · Unchanged" : "Condition")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        ConditionChips(selection: $selectedCondition)
                     }
 
                     Picker("Shipping", selection: $selectedShipping) {
@@ -308,6 +313,16 @@ struct BulkEditSheet: View {
                 } footer: {
                     Text("Leave at 0 / blank to keep existing values.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Picker("Remove background", selection: $backgroundScope) {
+                        ForEach(BackgroundRemoval.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("bulkEditRemoveBackground")
+                } header: {
+                    Text("Remove background")
                 }
 
                 Section {
@@ -481,7 +496,7 @@ struct BulkEditSheet: View {
     }
 
     private var hasChanges: Bool {
-        hasFieldChanges || markOutOfStock || hasQuantityChange
+        hasFieldChanges || markOutOfStock || hasQuantityChange || backgroundScope != .off
     }
     
     private func applyBulkEdit() {
@@ -512,6 +527,9 @@ struct BulkEditSheet: View {
             case .freeShipping: buyerPaysShipping = false
             }
 
+            // Field pushes send each listing's photo list, so the background job waits for
+            // them; otherwise a late push could put the old photos back.
+            var pushes: [Task<Void, Never>] = []
             do {
                 if hasFieldChanges {
                     let dims: (Double, Double, Double)? = hasDimensions ? (lengthIn!, widthIn!, heightIn!) : nil
@@ -539,12 +557,14 @@ struct BulkEditSheet: View {
                     // live). Skipped when going out of stock: markSoldOutAndCascade
                     // ends/hides those listings anyway.
                     if !markOutOfStock {
-                        for id in changedIds {
-                            Task {
-                                try? await ProductRepository.shared.pushListingEdits(listingId: id)
-                            }
+                        pushes = changedIds.map { id in
+                            Task { _ = try? await ProductRepository.shared.pushListingEdits(listingId: id) }
                         }
                     }
+                }
+
+                if backgroundScope != .off {
+                    Self.removeBackgrounds(ids: Array(selectedListingIds), scope: backgroundScope, after: pushes)
                 }
 
                 if hasQuantityChange, !markOutOfStock, let amount = quantityAmount {
@@ -577,6 +597,37 @@ struct BulkEditSheet: View {
                 await MainActor.run {
                     isApplying = false
                 }
+            }
+        }
+    }
+
+    /// A task-row job: one `removeProductBackgrounds` call per listing (listing id =
+    /// product id). The server swaps the photos on products/{id} and listings/{id} and
+    /// pushes them to live marketplaces; the originals stay in Storage.
+    static func removeBackgrounds(ids: [String], scope: BackgroundRemoval, after pushes: [Task<Void, Never>]) {
+        Task { @MainActor in
+            let queue = AppTaskQueue.shared
+            let taskId = UUID()
+            queue.begin(id: taskId, label: "Removing backgrounds · 0 of \(ids.count)", progress: 0)
+            for push in pushes { await push.value }
+            var failed = 0
+            for (i, id) in ids.enumerated() {
+                do {
+                    let callable = Functions.functions().httpsCallable("removeProductBackgrounds")
+                    callable.timeoutInterval = 540
+                    let result = try await callable.call(["productId": id, "which": scope == .cover ? "cover" : "all"])
+                    let replaced = ((result.data as? [String: Any])?["replaced"] as? [Any])?.count ?? 0
+                    if replaced == 0 { failed += 1 }
+                } catch {
+                    failed += 1
+                    print("[BulkEdit] remove background failed for \(id): \(error.localizedDescription)")
+                }
+                queue.update(id: taskId, label: "Removing backgrounds · \(i + 1) of \(ids.count)", progress: Double(i + 1) / Double(ids.count))
+            }
+            if failed > 0 {
+                queue.update(id: taskId, label: "Backgrounds: \(failed) of \(ids.count) failed", isError: true, onTap: { queue.dismiss(id: taskId) })
+            } else {
+                queue.complete(id: taskId)
             }
         }
     }
@@ -624,6 +675,7 @@ struct DraftBulkEditSheet: View {
 
     @State private var selectedCondition: ItemCondition? = nil
     @State private var selectedShipping: BulkEditSheet.ShippingPolicyMode = .unchanged
+    @State private var backgroundScope: BulkEditSheet.BackgroundRemoval = .off
 
     @FocusState private var focusedField: BulkEditSheet.FocusField?
 
@@ -727,11 +779,10 @@ struct DraftBulkEditSheet: View {
                 } header: { Text("Price Adjustment") }
 
                 Section {
-                    Picker("Condition", selection: $selectedCondition) {
-                        Text("Unchanged").tag(ItemCondition?.none)
-                        ForEach(ItemCondition.allCases, id: \.self) { c in
-                            Text(c.displayName).tag(ItemCondition?.some(c))
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(selectedCondition == nil ? "Condition · Unchanged" : "Condition")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        ConditionChips(selection: $selectedCondition)
                     }
                     Picker("Shipping", selection: $selectedShipping) {
                         ForEach(BulkEditSheet.ShippingPolicyMode.allCases, id: \.self) { p in
@@ -739,6 +790,14 @@ struct DraftBulkEditSheet: View {
                         }
                     }
                 } header: { Text("Details") }
+
+                Section {
+                    Picker("Remove background", selection: $backgroundScope) {
+                        ForEach(BulkEditSheet.BackgroundRemoval.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("draftBulkEditRemoveBackground")
+                } header: { Text("Remove background") }
             }
             .navigationTitle("Bulk Edit (\(items.count))")
             .navigationBarTitleDisplayMode(.inline)
@@ -813,7 +872,8 @@ struct DraftBulkEditSheet: View {
             !descriptionPrepend.isEmpty || !descriptionAppend.isEmpty
         return (priceAdjustmentMode != .none && priceAdjustmentValue != nil) ||
             textChanged ||
-            selectedCondition != nil || selectedShipping != .unchanged
+            selectedCondition != nil || selectedShipping != .unchanged ||
+            backgroundScope != .off
     }
 
     private func applyBulkEdit() {
@@ -874,6 +934,9 @@ struct DraftBulkEditSheet: View {
             uploadManager.syncProductData(item)
         }
         try? modelContext.save()
+        if backgroundScope != .off {
+            BackgroundRemover.run(drafts: items, coverOnly: backgroundScope == .cover, modelContext: modelContext)
+        }
         onComplete()
         dismiss()
     }

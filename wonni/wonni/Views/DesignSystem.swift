@@ -106,6 +106,52 @@ struct TagLabel: View {
     }
 }
 
+// MARK: - Condition chips
+
+/// The one condition control (mock: Wonni Mocks › Row fields + remove background):
+/// New · Like new · Good · Fair · For parts, scrolling sideways. Tapping the selected
+/// chip clears it (nil = not set: AI picks it for a draft, "Unchanged" in bulk edit).
+/// Used on Drafts rows, draft Edit, Edit Listing, bulk edit and templates.
+struct ConditionChips: View {
+    @Binding var selection: ItemCondition?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(ItemCondition.choices, id: \.self) { choice in
+                    let isOn = selection?.merged == choice
+                    Button {
+                        selection = isOn ? nil : choice
+                    } label: {
+                        Text(choice.chipLabel)
+                            .font(.subheadline.weight(isOn ? .semibold : .regular))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .background(isOn ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
+                            .foregroundStyle(isOn ? Color.white : Color.primary)
+                    }
+                    // Borderless so each chip is its own target inside a Form / List row.
+                    .buttonStyle(.borderless)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                    .accessibilityIdentifier("conditionChip-\(choice.rawValue)")
+                }
+            }
+            .padding(.vertical, 1)
+        }
+        .accessibilityIdentifier("conditionChips")
+    }
+}
+
+extension ConditionChips {
+    /// For models that store the raw value (`Item.condition`, templates).
+    init(raw: Binding<String?>) {
+        self.init(selection: Binding(
+            get: { raw.wrappedValue.flatMap(ItemCondition.init(rawValue:)) },
+            set: { raw.wrappedValue = $0?.rawValue }
+        ))
+    }
+}
+
 // MARK: - Undo toast
 
 /// "Photo removed · Undo" style toast floating over a screen. Swipe down or sideways

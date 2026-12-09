@@ -37,6 +37,7 @@
  * "raw" or "potential PSA 10" wording always means not graded.
  */
 
+const { normalizeCondition } = require("./conditions");
 const GRADERS = ["PSA", "BGS", "BVG", "BCCG", "CGC", "SGC", "KSA", "GMA", "HGA", "ISA", "PCA", "GSG", "PGS", "MNT", "TAG", "RCG", "PCG", "ACE", "CGA", "TCG", "ARK", "AGS", "DSG"];
 const NOT_GRADED = /\b(ungraded|un-graded|raw|potential|candidate|contender|worthy|not graded)\b/i;
 const GRADE_IN_TEXT = new RegExp(`\\b(${GRADERS.join("|")})\\b[\\s:#-]*(?:gem[\\s-]*mint|gem[\\s-]*mt|pristine|black label|mint|nm[\\s-]*mt|nm)?[\\s:#-]*(10|[1-9](?:\\.5)?)(?!\\d|\\.\\d)`, "i");
@@ -127,7 +128,7 @@ function gradeValue(descriptor, grade, graderId) {
   return value.onlyWith.length && !value.onlyWith.includes(graderId) ? null : value;
 }
 
-/** The app's five conditions (+ card-grading words in the title) → which
+/** The app's five conditions (conditions.js) (+ card-grading words in the title) → which
  *  Card Condition value to pick, matched against eBay's own value names. */
 function cardConditionPattern(product) {
   const text = `${product.title || ""}`.toLowerCase();
@@ -135,8 +136,8 @@ function cardConditionPattern(product) {
   if (/\b(moderately played|mp)\b/.test(text)) return /moderately|very good/i;
   if (/\b(lightly played|lp|excellent)\b/.test(text)) return /lightly|excellent/i;
   if (/\b(near mint|nm|mint)\b/.test(text)) return /near mint/i;
-  const condition = String(product.condition ?? product.mercariCondition ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  if (condition === "poor") return /heavily|poor/i;
+  const condition = normalizeCondition(String(product.condition ?? product.mercariCondition ?? ""));
+  if (condition === "forparts") return /heavily|poor/i;
   if (condition === "fair") return /moderately|very good/i;
   if (condition === "good" || condition === "used") return /lightly|excellent/i;
   return /near mint/i;

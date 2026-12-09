@@ -114,7 +114,7 @@ For each listing produce:
 - "description": 3-6 factual buyer-facing sentences: what is included, system/platform, condition from the context + item notes. No price, shipping, returns or markdown.
 - "brand": publisher/manufacturer/franchise owner, or "Unbranded".
 - "category": hierarchical path hint like "Video Games & Consoles > Video Games".
-- "condition": exactly one of "new", "likenew", "good", "fair", "poor". "CIB"/"complete" with no other note = "good". "sealed" = "new".
+- "condition": exactly one of "new", "likenew", "good", "fair", "forparts" ("forparts" only when the text says it is broken or does not work). "CIB"/"complete" with no other note = "good". "sealed" = "new".
 - "tags": 1-3 lowercase keywords a seller would group this item under (franchise, line, type). Fewer is better.
 - "included": what the seller's text SAYS physically comes with the listing. Exactly one of:
   "complete" = the text says every original part is there ("CIB", "complete", "complete in box", "disc + manual + case", "with box and manual");

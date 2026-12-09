@@ -123,7 +123,9 @@ test("listingDocToProduct: no bucketName leaves photoPaths as bare paths (back-c
 });
 
 test("normalizeCondition / normalizeCrossPostStatus", () => {
-  assert.equal(normalizeCondition("forParts"), "poor");
+  assert.equal(normalizeCondition("forParts"), "forparts");
+  assert.equal(normalizeCondition("poor"), "fair");
+  assert.equal(normalizeCondition("newWithoutTags"), "likenew");
   assert.equal(normalizeCondition("NWT"), null);
   assert.deepEqual(normalizeCrossPostStatus({ ebay: "posted", mercari: null, x: "weird" }), { ebay: "active", x: "weird" });
 });

@@ -1,3 +1,4 @@
+import { conditionLabel } from "../lib/conditions";
 import { useEffect, useRef, useState } from "react";
 import { callFunction } from "../firebase";
 import DraftPhotoChooserModal from "./DraftPhotoChooserModal";
@@ -163,7 +164,6 @@ export default function TextToListingsModal({ text, onClose, onCreated }) {
     if (d.imageSource === "google") return n > 1 ? `${n} web photos` : "Web photo";
     return "No photo";
   };
-  const conditionLabel = { new: "New", likenew: "Like new", good: "Good", fair: "Fair", poor: "Poor" };
   const failedLinks = links.filter((l) => l.status !== "ok");
   const readLinks = links.filter((l) => l.status === "ok");
 
@@ -301,7 +301,7 @@ export default function TextToListingsModal({ text, onClose, onCreated }) {
                               style={{ fontWeight: 700, padding: "4px 6px", fontSize: 13, width: "100%" }}
                             />
                             <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                              <span>{conditionLabel[d.condition] || d.condition}{d.quantity > 1 ? ` · Qty ${d.quantity}` : ""} · {photoLabel(d)}</span>
+                              <span>{conditionLabel(d.condition) || d.condition}{d.quantity > 1 ? ` · Qty ${d.quantity}` : ""} · {photoLabel(d)}</span>
                               {weak && (
                                 <button className="btn btn-ghost" style={{ padding: "2px 8px", fontSize: 11, color: "var(--warning)", borderColor: "var(--warning)" }} onClick={() => setChooserFor(i)}>
                                   ⚠ {d.imageUrls?.length ? "Photo may not match" : "No photo found"} · Choose photos ›

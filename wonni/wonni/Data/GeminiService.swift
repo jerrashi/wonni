@@ -39,7 +39,7 @@ private struct EnrichListingDraftResult: Codable {
         var description: String?
         var brand: String?
         var category: String?
-        var condition: String?      // canonical: new | likenew | good | fair | poor
+        var condition: String?      // canonical: new | likenew | good | fair | forparts
         var suggestedPrice: Double?
         var weightOz: Double?
         var lengthIn: Double?
@@ -59,10 +59,15 @@ class GeminiService: ObservableObject {
 
     private init() {}
 
-    /// Canonical 5-value condition → iOS `ItemCondition` rawValue.
-    /// Only `likenew` differs; the rest (`new`/`good`/`fair`/`poor`) match.
+    /// Canonical condition (`new|likenew|good|fair|forparts`; older "poor" = fair)
+    /// → iOS `ItemCondition` rawValue.
     static func canonicalToItemCondition(_ c: String?) -> String? {
-        c == "likenew" ? "likeNew" : c
+        switch c {
+        case "likenew": return ItemCondition.likeNew.rawValue
+        case "forparts": return ItemCondition.forParts.rawValue
+        case "poor": return ItemCondition.fair.rawValue
+        default: return c
+        }
     }
 
     /// Identifies an item from one or more images using a secure Firebase Cloud Function.
