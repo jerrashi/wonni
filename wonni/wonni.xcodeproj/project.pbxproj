@@ -124,12 +124,14 @@
 		C3D4E5F6071829304A5B6C02 /* ProductOps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6071829304A5B6C01 /* ProductOps.swift */; };
 		B2C3D4E5F6071829304A5B04 /* PlatformRemovalRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */; };
 		B2C3D4E5F6071829304A5B06 /* PostToSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B05 /* PostToSection.swift */; };
+		C0FFEE5A6800000000000B01 /* ListingEditForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE5A6800000000000B02 /* ListingEditForm.swift */; };
 		B2C3D4E5F6071829304A5B08 /* PostToPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */; };
 		C3D4E5F6071829304A5B6C04 /* ProductOpsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6071829304A5B6C03 /* ProductOpsTests.swift */; };
 		B7C6A5F67D6BFF30A2B0984F /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E0D66AD929C5151C102693 /* DesignSystem.swift */; };
 		BA84B11A8C0F8D5B789AC1DF /* AddSaleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 170EF2F9EA31030386E584A7 /* AddSaleSheet.swift */; };
 		C0FFEE5A6700000000000001 /* SuggestedTagsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE5A6700000000000002 /* SuggestedTagsTests.swift */; };
 		C0FFEE5A6800000000000001 /* ConditionChoicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE5A6800000000000002 /* ConditionChoicesTests.swift */; };
+		C0FFEE5A6800000000000B03 /* ListingEditFieldsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE5A6800000000000B04 /* ListingEditFieldsTests.swift */; };
 		CCDD00112233445566778801 /* ListingTemplate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00112233445566778800 /* ListingTemplate.swift */; };
 		CCDD00112233445566778803 /* ListingTemplatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD00112233445566778802 /* ListingTemplatesView.swift */; };
 		D09C14F1968D71BC4CF4F0E6 /* PendingMercariSaleRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520B53ED7B01C7E414B50230 /* PendingMercariSaleRepository.swift */; };
@@ -291,6 +293,7 @@
 		C3D4E5F6071829304A5B6C01 /* ProductOps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductOps.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B03 /* PlatformRemovalRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformRemovalRunner.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B05 /* PostToSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToSection.swift; sourceTree = "<group>"; };
+		C0FFEE5A6800000000000B02 /* ListingEditForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListingEditForm.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6071829304A5B07 /* PostToPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostToPlanTests.swift; sourceTree = "<group>"; };
 		C3D4E5F6071829304A5B6C03 /* ProductOpsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductOpsTests.swift; sourceTree = "<group>"; };
 		B511C7FE2120552C67E7C065 /* WeverseShippingProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WeverseShippingProbe.swift; sourceTree = "<group>"; };
@@ -298,6 +301,7 @@
 		BE61D7FFD8544A048901939D /* wonniUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = wonniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0FFEE5A6700000000000002 /* SuggestedTagsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedTagsTests.swift; sourceTree = "<group>"; };
 		C0FFEE5A6800000000000002 /* ConditionChoicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConditionChoicesTests.swift; sourceTree = "<group>"; };
+		C0FFEE5A6800000000000B04 /* ListingEditFieldsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListingEditFieldsTests.swift; sourceTree = "<group>"; };
 		C359A8761B8447099E136096 /* DevFormCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevFormCapture.swift; sourceTree = "<group>"; };
 		CCDD00112233445566778800 /* ListingTemplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListingTemplate.swift; sourceTree = "<group>"; };
 		CCDD00112233445566778802 /* ListingTemplatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListingTemplatesView.swift; sourceTree = "<group>"; };
@@ -473,6 +477,7 @@
 				5E11AA0000000000000000D1 /* MercariSettingsView.swift */,
 				7C1F0A2B9D3E4F50617283D1 /* CrossPostSheet.swift */,
 				B2C3D4E5F6071829304A5B05 /* PostToSection.swift */,
+				C0FFEE5A6800000000000B02 /* ListingEditForm.swift */,
 				6134E1562FDCB206007C3979 /* DraftPhotoEditModal.swift */,
 				61E75A002FC100A000D4B3F1 /* EtsyConnectView.swift */,
 				6192AA592D7F575F00EC2EFA /* HomeView.swift */,
@@ -597,6 +602,7 @@
 				D7A10001C0FFEE0000000016 /* PickerCloseoutTests.swift */,
 				C0FFEE5A6700000000000002 /* SuggestedTagsTests.swift */,
 				C0FFEE5A6800000000000002 /* ConditionChoicesTests.swift */,
+				C0FFEE5A6800000000000B04 /* ListingEditFieldsTests.swift */,
 				D7A10001C0FFEE0000000006 /* LayoutRegressionTests.swift */,
 				D7A10001C0FFEE000000000A /* FacebookAutofillPolicyTests.swift */,
 				D7A10001C0FFEE0000000010 /* BulkTextDraftMappingTests.swift */,
@@ -816,6 +822,7 @@
 				7C1F0A2B9D3E4F50617283C0 /* BulkTextDecisionSheet.swift in Sources */,
 				7C1F0A2B9D3E4F50617283D0 /* CrossPostSheet.swift in Sources */,
 				B2C3D4E5F6071829304A5B06 /* PostToSection.swift in Sources */,
+				C0FFEE5A6800000000000B01 /* ListingEditForm.swift in Sources */,
 				61E75A012FC100A000D4B3F1 /* EtsyConnectView.swift in Sources */,
 				AA0011223344556677AABBFF /* MercariObservedDataRepository.swift in Sources */,
 				4DE0F3AA27864C66A4EC49AB /* Sale.swift in Sources */,
@@ -882,6 +889,7 @@
 				D7A10001C0FFEE0000000015 /* PickerCloseoutTests.swift in Sources */,
 				C0FFEE5A6700000000000001 /* SuggestedTagsTests.swift in Sources */,
 				C0FFEE5A6800000000000001 /* ConditionChoicesTests.swift in Sources */,
+				C0FFEE5A6800000000000B03 /* ListingEditFieldsTests.swift in Sources */,
 				D7A10001C0FFEE0000000005 /* LayoutRegressionTests.swift in Sources */,
 				D7A10001C0FFEE0000000009 /* FacebookAutofillPolicyTests.swift in Sources */,
 				D7A10001C0FFEE000000000F /* BulkTextDraftMappingTests.swift in Sources */,

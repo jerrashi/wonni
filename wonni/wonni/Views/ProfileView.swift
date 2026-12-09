@@ -1064,20 +1064,17 @@ struct EditListingSheet: View {
     /// read here wouldn't be tracked by SwiftUI, so the account default handling time
     /// silently stayed stuck at the "not loaded yet" fallback of 1.
     @StateObject private var settingsRepo = SellingSettingsRepository.shared
-    @State private var title: String
-    @State private var price: Double?
-    @State private var description: String
-    @State private var condition: ItemCondition?
-    @State private var category: String
-    @State private var brand: String
-    @State private var isFreeShipping: Bool
-    @State private var weightLbs: Double?
-    @State private var lengthIn: Double?
-    @State private var widthIn: Double?
-    @State private var heightIn: Double?
-    /// nil = inherit the account's default handling time; set = this listing's own override.
-    @State private var handlingTimeDaysOverride: Int?
-    @State private var quantity: Int
+    /// The One Edit screen's form (`ListingEditForm`, shared with draft Edit).
+    @State private var fields: DraftEditFields
+    /// The form as it opened; Save is enabled once `fields` differ from it.
+    @State private var original: DraftEditFields
+    // Read-only shorthands for the Mercari sheets, removal and save.
+    private var title: String { fields.title }
+    private var description: String { fields.description }
+    private var price: Double? { fields.price }
+    private var condition: ItemCondition? { fields.condition }
+    private var quantity: Int { fields.quantity }
+    private var isFreeShipping: Bool { !fields.buyerPaysShipping }
     @State private var isSaving = false
     @State private var showAddressSetupSheet = false
     @State private var platformToEnableAfterAddressSetup = ""
@@ -1124,20 +1121,10 @@ struct EditListingSheet: View {
     init(listing: UserListing, onSave: @escaping ([CrossPostJob]) -> Void) {
         self.listing = listing
         self.onSave = onSave
-        _title = State(initialValue: listing.customTitle ?? "")
-        _price = State(initialValue: listing.price)
-        _description = State(initialValue: listing.customDescription ?? "")
-        _condition = State(initialValue: listing.condition)
-        _category = State(initialValue: listing.category ?? "")
-        _quantity = State(initialValue: listing.quantity ?? 1)
-        _brand = State(initialValue: listing.brand ?? "")
-        let ship = listing.shippingInfo
-        _isFreeShipping = State(initialValue: !(ship?.buyerPaysShipping ?? true))
-        _weightLbs = State(initialValue: ship?.weightLbs)
-        _lengthIn = State(initialValue: ship?.packageDimensions?.lengthIn)
-        _widthIn = State(initialValue: ship?.packageDimensions?.widthIn)
-        _heightIn = State(initialValue: ship?.packageDimensions?.heightIn)
-        _handlingTimeDaysOverride = State(initialValue: ship?.handlingTimeDays)
+        // Paid lives on products/{id}; filled in by `loadPaid()` once it arrives.
+        let form = DraftEditFields(listing: listing, paid: nil)
+        _fields = State(initialValue: form)
+        _original = State(initialValue: form)
 
         // Toggles are only for platforms the listing is NOT on; posted ones show a
         // status chip and a trash can instead (PostToSection).
@@ -1149,21 +1136,22 @@ struct EditListingSheet: View {
     
     var body: some View {
         NavigationStack {
-            Form {
-                if linkedMercariId != nil {
-                    Section {
-                        Toggle("Apply edits to Mercari", isOn: $applyEditsToMercari)
-                            .tint(.accentColor)
-                    }
+            ListingEditForm(
+                fields: $fields,
+                kind: .posted,
+                // With sizes sharing one stock number it is still one Quantity row.
+                showsQuantity: sizes.isEmpty || !perSizeQuantity,
+                accountHandlingTimeDays: accountDefaultHandlingTimeDays,
+                onApplyTemplate: { showTemplatePicker = true },
+                photos: { photosSection },
+                variations: { variationsRows },
+                trailing: {
+                    postToSection
+                    markSoldOutSection
                 }
-                photosSection
-                detailsSection
-                sizesSection
-                shippingSection
-                postToSection
-                markSoldOutSection
-            }
+            )
             .task {
+                await loadPaid()
                 await reloadSizes()
                 await integrationRepo.loadIntegrations()
                 await SellingSettingsRepository.shared.loadSettings()
@@ -1216,28 +1204,19 @@ struct EditListingSheet: View {
             .sheet(isPresented: $showMercariReconnect) {
                 MercariConnectSheet()
             }
-            .navigationTitle("Edit Listing")
+            .navigationTitle("Edit")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+            // Same bottom bar as draft Edit: Cancel · Save.
+            .bottomActionBar {
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(BottomBarButtonStyle(kind: .secondary))
+                    .accessibilityIdentifier("editListingCancelButton")
+            } trailing: {
+                PrimaryBarButton(title: "Save", isBusy: isSaving) {
+                    Task { await saveListing() }
                 }
-                ToolbarItem(placement: .bottomBar) {
-                    Button {
-                        showTemplatePicker = true
-                    } label: {
-                        Label("Templates", systemImage: "doc.on.doc")
-                            .font(.caption.weight(.semibold))
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isSaving {
-                        ProgressView()
-                    } else if hasChanges {
-                        Button("Save") { Task { await saveListing() } }
-                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
+                .disabled(isSaving || !hasChanges || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier("editListingSaveButton")
             }
             .sheet(isPresented: $showTemplatePicker) {
                 TemplatePickerSheet { template in
@@ -1541,40 +1520,36 @@ struct EditListingSheet: View {
         }
     }
 
-    @ViewBuilder private var sizesSection: some View {
+    /// Variations inside More details: a summary (names, prices, stock) and the editor.
+    @ViewBuilder private var variationsRows: some View {
         if !sizes.isEmpty, listing.id != nil, let editor = variationsEditor {
-            Section {
-                // A summary; names, prices, stock and photos are edited in Manage variations.
-                ForEach(editor.rows()) { row in
-                    HStack(spacing: 10) {
-                        if let photo = row.photos.first ?? row.subs.lazy.compactMap(\.photos.first).first {
-                            PhotoThumb(url: photo.url, size: 32)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.value)
-                            if !row.subs.isEmpty {
-                                Text(row.subs.map(\.name).joined(separator: ", "))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        if editor.priceVaries, let shown = row.price ?? editor.listingPrice {
-                            Text(shown, format: .currency(code: "USD"))
-                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            LabeledContent("Variations", value: [editor.primary, editor.secondary].compactMap { $0 }.joined(separator: " · "))
+            ForEach(editor.rows()) { row in
+                HStack(spacing: 10) {
+                    if let photo = row.photos.first ?? row.subs.lazy.compactMap(\.photos.first).first {
+                        PhotoThumb(url: photo.url, size: 32)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.value)
+                        if !row.subs.isEmpty {
+                            Text(row.subs.map(\.name).joined(separator: ", "))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    Spacer()
+                    if editor.priceVaries, let shown = row.price ?? editor.listingPrice {
+                        Text(shown, format: .currency(code: "USD"))
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 }
-                if perSizeQuantity {
-                    Text("Quantity varies by size").foregroundStyle(.secondary)
-                } else {
-                    Stepper("Quantity: \(quantity)", value: $quantity, in: 1...999)
-                }
-                Button("Manage variations…") { showVariantsEditor = true }
-                    .accessibilityIdentifier("editListingEditSizes")
-            } header: {
-                Text([editor.primary, editor.secondary].compactMap { $0 }.joined(separator: " · "))
-                    .textCase(nil)
             }
+            if perSizeQuantity {
+                Text("Quantity varies by size").foregroundStyle(.secondary)
+            }
+            Button("Manage variations…") { showVariantsEditor = true }
+                .accessibilityIdentifier("editListingEditSizes")
+        } else {
+            Button("Add sizes…") { showVariantsEditor = true }
         }
     }
 
@@ -1646,90 +1621,8 @@ struct EditListingSheet: View {
         }
     }
 
-    @ViewBuilder private var detailsSection: some View {
-        Section("Details") {
-            TextField("Title", text: $title)
-            TextField("Description", text: $description, axis: .vertical)
-                .lineLimit(3...6)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Condition").font(.subheadline).foregroundStyle(.secondary)
-                ConditionChips(selection: $condition)
-            }
-            TextField("Brand", text: $brand)
-            TextField("Category", text: $category)
-        }
-        Section(sizes.isEmpty ? "Price & Quantity" : "Price") {
-            HStack {
-                Text("$")
-                TextField("0.00", value: $price, format: .number)
-                    .keyboardType(.decimalPad)
-            }
-            if sizes.isEmpty {
-                // With sizes, quantity sits in the Sizes section below.
-                Stepper("Quantity: \(quantity)", value: $quantity, in: 1...999)
-                Button("Add sizes…") { showVariantsEditor = true }
-            }
-        }
-    }
-
     private var accountDefaultHandlingTimeDays: Int {
         settingsRepo.settings?.handlingTimeDays ?? 1
-    }
-
-    /// Preset options plus whatever value is currently selected, so a legacy/custom
-    /// value from before this list existed still shows up instead of vanishing.
-    private func handlingTimeMenuOptions(currentlySelected days: Int) -> [Int] {
-        HandlingTimeOptions.days.contains(days)
-            ? HandlingTimeOptions.days
-            : (HandlingTimeOptions.days + [days]).sorted()
-    }
-
-    @ViewBuilder private var shippingSection: some View {
-        Section("Shipping") {
-            Toggle("Free Shipping (Seller Pays)", isOn: $isFreeShipping)
-            HStack {
-                Text("Weight (lbs)")
-                Spacer()
-                TextField("0.0", value: $weightLbs, format: .number)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-            }
-            dimensionsRow
-            handlingTimeRow
-        }
-    }
-
-    @ViewBuilder private var handlingTimeRow: some View {
-        let effectiveDays = handlingTimeDaysOverride ?? accountDefaultHandlingTimeDays
-        VStack(alignment: .leading, spacing: 4) {
-            Picker(
-                "Handling Time",
-                selection: Binding(
-                    get: { effectiveDays },
-                    set: { handlingTimeDaysOverride = $0 }
-                )
-            ) {
-                ForEach(handlingTimeMenuOptions(currentlySelected: effectiveDays), id: \.self) { days in
-                    Text(HandlingTimeOptions.label(for: days)).tag(days)
-                }
-            }
-            .pickerStyle(.menu)
-            if handlingTimeDaysOverride == nil {
-                Text("Uses your default shipping time — change it in Settings.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                Text("Overridden for this listing only.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        if handlingTimeDaysOverride != nil {
-            Button("Reset to Default") {
-                handlingTimeDaysOverride = nil
-            }
-            .font(.caption)
-        }
     }
 
     private func reconnectPlatform(_ platform: String) {
@@ -1778,19 +1671,6 @@ struct EditListingSheet: View {
         return response.url?.absoluteString
     }
 
-    @ViewBuilder private var dimensionsRow: some View {
-        HStack {
-            Text("L (in)")
-            TextField("0", value: $lengthIn, format: .number).keyboardType(.decimalPad).frame(maxWidth: 50)
-            Spacer()
-            Text("W")
-            TextField("0", value: $widthIn, format: .number).keyboardType(.decimalPad).frame(maxWidth: 50)
-            Spacer()
-            Text("H")
-            TextField("0", value: $heightIn, format: .number).keyboardType(.decimalPad).frame(maxWidth: 50)
-        }
-    }
-
     private var photosChanged: Bool {
         let currentPaths: [String] = editPhotos.compactMap {
             if case .existing(let p) = $0 { return p } else { return nil }
@@ -1799,29 +1679,27 @@ struct EditListingSheet: View {
         return hasNew || currentPaths != listing.photoPaths
     }
 
-    private var coreFieldsChanged: Bool {
-        title != (listing.customTitle ?? "") ||
-        price != listing.price ||
-        description != (listing.customDescription ?? "") ||
-        condition != listing.condition ||
-        category != (listing.category ?? "") ||
-        brand != (listing.brand ?? "") ||
-        quantity != (listing.quantity ?? 1)
-    }
-
-    private var shippingChanged: Bool {
-        let s = listing.shippingInfo
-        return isFreeShipping != !(s?.buyerPaysShipping ?? true) ||
-            weightLbs != s?.weightLbs ||
-            lengthIn != s?.packageDimensions?.lengthIn ||
-            widthIn != s?.packageDimensions?.widthIn ||
-            heightIn != s?.packageDimensions?.heightIn ||
-            handlingTimeDaysOverride != s?.handlingTimeDays
-    }
-
     private var hasChanges: Bool {
-        coreFieldsChanged || shippingChanged ||
+        fields != original ||
         !selectedPlatforms.subtracting(listedPlatforms).isEmpty || photosChanged
+    }
+
+    /// Fields products/{id} holds that the listing doc may not: Paid (`sourcePrice`, only
+    /// there), and tags / note written on the web. Save sends tags to the product, so an
+    /// empty tags field here would wipe the web's. Each is filled unless already typed.
+    private func loadPaid() async {
+        guard let id = listing.id,
+              let product = try? await ProductRepository.shared.fetchProduct(productId: id) else { return }
+        func fill(_ key: WritableKeyPath<DraftEditFields, String>, _ value: String?) {
+            guard let value, !value.isEmpty, original[keyPath: key].isEmpty else { return }
+            if fields[keyPath: key] == original[keyPath: key] { fields[keyPath: key] = value }
+            original[keyPath: key] = value
+        }
+        if let paid = (product["sourcePrice"] as? NSNumber)?.doubleValue {
+            fill(\.paidText, String(format: "%.2f", paid))
+        }
+        fill(\.tagsText, (product["tags"] as? [String])?.joined(separator: ", "))
+        fill(\.personalNote, product["personalNote"] as? String)
     }
 
     /// If the listing has been stuck in "pending" for > 90 seconds the auto-poster likely exited
@@ -1844,15 +1722,17 @@ struct EditListingSheet: View {
     }
 
     private func applyTemplate(_ template: ListingTemplate) {
-        if let t = template.title, !t.isEmpty { title = t }
-        if let d = template.customDescription, !d.isEmpty { description = d }
-        if let c = template.condition, let cond = ItemCondition(rawValue: c) { condition = cond }
-        if let b = template.brand, !b.isEmpty { brand = b }
-        if let cat = template.category, !cat.isEmpty { category = cat }
-        if let free = template.isFreeShipping { isFreeShipping = free }
-        if let w = template.weightLbs { weightLbs = w }
+        if let t = template.title, !t.isEmpty { fields.title = t }
+        if let d = template.customDescription, !d.isEmpty { fields.description = d }
+        if let c = template.condition, let cond = ItemCondition(rawValue: c) { fields.condition = cond }
+        if let b = template.brand, !b.isEmpty { fields.brand = b }
+        if let cat = template.category, !cat.isEmpty { fields.category = cat }
+        if let free = template.isFreeShipping { fields.buyerPaysShipping = !free }
+        if let w = template.weightLbs { fields.weightText = String(format: "%.2f", w) }
         if let dims = template.packageDimensions {
-            lengthIn = dims.lengthIn; widthIn = dims.widthIn; heightIn = dims.heightIn
+            fields.lengthText = String(format: "%.2f", dims.lengthIn)
+            fields.widthText = String(format: "%.2f", dims.widthIn)
+            fields.heightText = String(format: "%.2f", dims.heightIn)
         }
         if let platforms = template.platforms, !platforms.isEmpty {
             selectedPlatforms = selectedPlatforms.union(Set(platforms)).subtracting(listedPlatforms)
@@ -1868,11 +1748,6 @@ struct EditListingSheet: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            var dims: PackageDimensions?
-            if let l = lengthIn, let w = widthIn, let h = heightIn {
-                dims = PackageDimensions(lengthIn: l, widthIn: w, heightIn: h)
-            }
-            
             var finalPhotoPaths: [String] = []
             for item in editPhotos {
                 switch item {
@@ -1908,17 +1783,24 @@ struct EditListingSheet: View {
                 price: price,
                 description: description.trimmingCharacters(in: .whitespaces),
                 condition: condition,
-                brand: brand.isEmpty ? nil : brand.trimmingCharacters(in: .whitespaces),
-                category: category.isEmpty ? nil : category.trimmingCharacters(in: .whitespaces),
+                brand: fields.trimmedBrand,
+                category: fields.trimmedCategory,
                 quantity: quantity,
-                weightLbs: weightLbs,
-                packageDimensions: dims,
-                buyerPaysShipping: !isFreeShipping,
-                handlingTimeDays: handlingTimeDaysOverride,
-                resetHandlingTimeDays: handlingTimeDaysOverride == nil && listing.shippingInfo?.handlingTimeDays != nil,
+                weightLbs: fields.weightLbs,
+                packageDimensions: fields.packageDimensions,
+                buyerPaysShipping: fields.buyerPaysShipping,
+                handlingTimeDays: fields.handlingTimeDays,
+                resetHandlingTimeDays: fields.handlingTimeDays == nil && listing.shippingInfo?.handlingTimeDays != nil,
                 photoPaths: finalPhotoPaths,
-                coverPhotoPath: finalPhotoPaths.first
+                coverPhotoPath: finalPhotoPaths.first,
+                tags: fields.tags,
+                personalNote: fields.personalNote.trimmingCharacters(in: .whitespaces),
+                handlingFee: fields.buyerPaysShipping ? 0 : (DraftEditFields.money(fields.handlingFee) ?? 0),
+                estimatedShippingDays: Int(fields.estimatedDays) ?? 3
             )
+            // Paid is products-only: sent with the save when it changed ("" clears it).
+            var extra: [String: Any] = [:]
+            if fields.paidText != original.paidText { extra["sourcePrice"] = fields.paid ?? NSNull() }
             
             // Taking a listing off a platform is the trash can (PlatformRemovalRunner),
             // never Save, so a toggle can no longer delete a live listing.
@@ -1928,10 +1810,17 @@ struct EditListingSheet: View {
             var newWebJobs: [CrossPostJob] = []
 
             // Save goes through productUpdate (same as the web): it writes products/{id}
-            // and updates every marketplace the listing is live on.
+            // and updates every marketplace the listing is live on. The result shows in
+            // the task row (mock: "Saved · eBay, Etsy updated"), since this screen closes.
+            let taskId = UUID()
+            let taskTitle = title.trimmingCharacters(in: .whitespaces)
+            AppTaskQueue.shared.begin(id: taskId, label: "Saving", detail: taskTitle)
             Task {
                 do {
-                    guard let result = try await ProductRepository.shared.pushListingEdits(listingId: id) else { return }
+                    guard let result = try await ProductRepository.shared.pushListingEdits(listingId: id, extra: extra) else {
+                        await MainActor.run { AppTaskQueue.shared.complete(id: taskId) }
+                        return
+                    }
                     // A listing eBay/Etsy no longer has: mark it gone here, as before.
                     for (platform, outcome) in result.platforms
                     where outcome.state == .failed && (outcome.message ?? "").localizedLowercase.contains("not found") {
@@ -1940,15 +1829,19 @@ struct EditListingSheet: View {
                         ])
                     }
                     let summary = ProductOps.summarize(result)
-                    if summary.isError {
-                        await MainActor.run {
-                            crossPostErrorMessage = summary.detail.isEmpty ? summary.text : summary.detail
-                            showCrossPostError = true
-                        }
+                    await MainActor.run {
+                        AppTaskQueue.shared.update(id: taskId, label: summary.text,
+                                                   detail: summary.isError && !summary.detail.isEmpty ? summary.detail : taskTitle,
+                                                   isError: summary.isError,
+                                                   onTap: summary.isError ? { AppTaskQueue.shared.dismiss(id: taskId) } : nil)
+                        AppTaskQueue.shared.complete(id: taskId)
                     }
                 } catch {
                     let msg = extractCrossPostErrorMessage(error)
-                    await MainActor.run { crossPostErrorMessage = msg; showCrossPostError = true }
+                    await MainActor.run {
+                        AppTaskQueue.shared.update(id: taskId, label: "Couldn't save", detail: msg, isError: true,
+                                                   onTap: { AppTaskQueue.shared.dismiss(id: taskId) })
+                    }
                 }
             }
 

@@ -739,8 +739,58 @@ struct DraftEditFields: Codable, Equatable {
     var heightText = ""
     /// nil = inherit the account's default handling time at publish time.
     var handlingTimeDays: Int?
+    /// More details (One Edit screen, 2026-12-10). Optional so a PendingDraftEdit saved
+    /// by an older build still decodes; the form treats nil as "".
+    var brand: String?
+    var category: String?
 
     init() {}
+
+    /// The form as it reads when opened on a posted listing (Edit Listing). `paid` lives
+    /// on products/{id}.sourcePrice, which the listing doc doesn't carry.
+    init(listing: UserListing, paid: Double?) {
+        title = listing.customTitle ?? ""
+        priceText = listing.price.map { String(format: "%.2f", $0) } ?? ""
+        paidText = paid.map { String(format: "%.2f", $0) } ?? ""
+        quantityText = String(max(1, listing.quantity ?? 1))
+        description = listing.customDescription ?? ""
+        personalNote = listing.personalNote ?? ""
+        condition = listing.condition
+        let ship = listing.shippingInfo
+        buyerPaysShipping = ship?.buyerPaysShipping ?? true
+        handlingFee = (ship?.handlingFee ?? 0) > 0 ? String(format: "%.2f", ship?.handlingFee ?? 0) : ""
+        estimatedDays = "\(ship?.estimatedShippingDays ?? 3)"
+        handlingTimeDays = ship?.handlingTimeDays
+        tagsText = (listing.tags ?? []).joined(separator: ", ")
+        mercariSmartPricing = listing.mercariSmartPricing
+        weightText = ship?.weightLbs.map { String(format: "%.2f", $0) } ?? ""
+        lengthText = ship?.packageDimensions.map { String(format: "%.2f", $0.lengthIn) } ?? ""
+        widthText = ship?.packageDimensions.map { String(format: "%.2f", $0.widthIn) } ?? ""
+        heightText = ship?.packageDimensions.map { String(format: "%.2f", $0.heightIn) } ?? ""
+        brand = listing.brand ?? ""
+        category = listing.category ?? ""
+    }
+
+    // Parsed values, shared by both save paths.
+    var price: Double? { Self.number(priceText) }
+    var paid: Double? { Self.number(paidText) }
+    var quantity: Int { max(1, Int(quantityText.filter(\.isNumber)) ?? 1) }
+    var tags: [String] { Self.splitTags(tagsText) }
+    var weightLbs: Double? { Self.number(weightText) }
+    var packageDimensions: PackageDimensions? {
+        guard let l = Self.number(lengthText), let w = Self.number(widthText), let h = Self.number(heightText) else { return nil }
+        return PackageDimensions(lengthIn: l, widthIn: w, heightIn: h)
+    }
+    var trimmedBrand: String? { Self.nonEmpty(brand) }
+    var trimmedCategory: String? { Self.nonEmpty(category) }
+
+    /// "$12.50" / "12.5" → 12.5; nil when there's no number.
+    static func money(_ text: String) -> Double? { number(text) }
+
+    private static func nonEmpty(_ text: String?) -> String? {
+        let t = (text ?? "").trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? nil : t
+    }
 
     /// The form as it reads when opened on `item` with nothing typed yet.
     init(item: Item) {
@@ -764,6 +814,8 @@ struct DraftEditFields: Codable, Equatable {
         lengthText = item.lengthIn.map { String(format: "%.2f", $0) } ?? ""
         widthText = item.widthIn.map { String(format: "%.2f", $0) } ?? ""
         heightText = item.heightIn.map { String(format: "%.2f", $0) } ?? ""
+        brand = item.aiSuggestedBrand ?? ""
+        category = item.aiSuggestedCategory ?? ""
     }
 
     /// Suggestions not already among the typed tags (case-insensitive).
@@ -828,6 +880,9 @@ struct DraftEditFields: Codable, Equatable {
         item.lengthIn = Self.number(lengthText)
         item.widthIn = Self.number(widthText)
         item.heightIn = Self.number(heightText)
+        // nil = an older pending edit that never showed these fields: leave the draft's.
+        if brand != nil { item.aiSuggestedBrand = trimmedBrand }
+        if category != nil { item.aiSuggestedCategory = trimmedCategory }
     }
 }
 

@@ -383,6 +383,8 @@ class ProductRepository: ObservableObject {
         data["condition"] = webCondition(for: listing.condition)
         if let category = listing.category { data["category"] = category }
         if let brand = listing.brand { data["brand"] = brand }
+        if let tags = listing.tags { data["tags"] = tags }
+        if let note = listing.personalNote { data["personalNote"] = note }
         // `listing.photoPaths` is mixed: bare Storage keys and full URLs. The functions
         // read `products.images` as fetchable URLs (eBay downloads them).
         data["images"] = listing.photoPaths.map { $0.hasPrefix("http") ? $0 : publicURL($0) }
@@ -410,9 +412,11 @@ class ProductRepository: ObservableObject {
     /// doc is gone. Marketplace failures don't throw: they are in the response
     /// (`ProductOps.summarize`).
     @discardableResult
-    func pushListingEdits(listingId: String) async throws -> ProductUpdateResponse? {
+    /// `extra`: product-only fields the listing doc doesn't hold (Edit's Paid = `sourcePrice`).
+    func pushListingEdits(listingId: String, extra: [String: Any] = [:]) async throws -> ProductUpdateResponse? {
         guard let listing = try await ListingRepository.shared.fetchListing(id: listingId) else { return nil }
-        let patch = Self.editPatch(from: listing) { StorageService.shared.publicURL(forPath: $0) }
+        var patch = Self.editPatch(from: listing) { StorageService.shared.publicURL(forPath: $0) }
+        patch.merge(extra) { _, new in new }
         return try await ProductOps.update(productId: listingId, fields: patch)
     }
 

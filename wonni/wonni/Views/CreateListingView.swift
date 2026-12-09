@@ -486,7 +486,12 @@ struct DraftEditSheet: View {
 
     private var content: some View {
         Group {
-            Form {
+            ListingEditForm(
+                fields: $fields,
+                kind: .draft,
+                accountHandlingTimeDays: settingsRepo.settings?.handlingTimeDays ?? 1,
+                onApplyTemplate: { showTemplatePicker = true },
+                photos: {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -557,210 +562,23 @@ struct DraftEditSheet: View {
                         }
                     }
                 }
-
-                Section("Title & Price") {
-                    TextField("Title", text: $fields.title)
-                        .font(.body.weight(.medium))
-                        .onChange(of: fields.title) { _, newTitle in
-                            if newTitle.count > 140 { fields.title = String(newTitle.prefix(140)) }
-                        }
-                    TitleCharCountView(count: fields.title.count, showPlatformMessage: false)
-                    HStack {
-                        Text("$")
-                        TextField("0.00", text: $fields.priceText)
-                            .keyboardType(.decimalPad)
-                    }
-                    // What the seller paid (cost). Filled by a pasted product link; shown
-                    // for every draft so it can be typed too. Never part of the asking price.
-                    HStack {
-                        Text("Paid")
-                        Spacer()
-                        Text("$").foregroundStyle(.secondary)
-                        TextField("0.00", text: $fields.paidText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 110)
-                            .accessibilityIdentifier("draftEditPaidField")
-                    }
-                    // Typed AND stepped: 100 units is a number to type, not 99 taps.
-                    HStack {
-                        Text("Quantity")
-                        TextField("1", text: $fields.quantityText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier("draftEditQuantityField")
-                        Stepper("", value: Binding(
-                            get: { max(1, Int(fields.quantityText.filter(\.isNumber)) ?? 1) },
-                            set: { fields.quantityText = String($0) }
-                        ), in: 1...9999)
-                        .labelsHidden()
-                        .accessibilityIdentifier("draftEditQuantityStepper")
-                    }
-                }
-
-                Section("Description") {
-                    TextEditor(text: $fields.description)
-                        .frame(minHeight: 80)
-                }
-
-                // Variant editing (Style/Size dimensions, per-variant price/SKU/
-                // quantity) writes through ProductRepository against the shared
-                // `products/{id}` doc — it needs a real backend id, which a draft
-                // only has once `firestoreListingId` is set (see UploadManager's
-                // `syncProductDataAwaiting`/`adoptProduct`). A brand-new, not-yet-
-                // synced draft has nowhere to persist variants yet, so the entry
-                // point is hidden rather than opening onto an id that doesn't
-                // exist server-side.
-                if let productId = item.firestoreListingId {
-                    Section {
+                },
+                variations: {
+                    // Variations write to products/{id}, which a draft only has once it has
+                    // synced (`firestoreListingId`); until then the row is hidden.
+                    if item.firestoreListingId != nil {
                         Button {
                             showVariantsEditor = true
                         } label: {
                             Label("Manage Variations", systemImage: "square.stack.3d.up")
                         }
                     }
-                    .sheet(isPresented: $showVariantsEditor) {
-                        VariantsEditorView(productId: productId, listingPrice: item.userEditedPrice ?? item.aiSuggestedPrice)
-                    }
-                }
-
-                Section("Condition") {
-                    ConditionChips(selection: $fields.condition)
-                }
-
-                Section {
-                    TextField("e.g. photocard, kpop, sealed", text: $fields.tagsText)
-                    if !fields.visibleSuggestedTags.isEmpty {
-                        SuggestedTagsRow(
-                            tags: fields.visibleSuggestedTags,
-                            onKeep: { fields.keepSuggestedTag($0) },
-                            onDrop: { fields.dropSuggestedTag($0) }
-                        )
-                    }
-                } header: {
-                    Text("Tags")
-                }
-
-                Section("Note (hidden from buyer)") {
-                    TextField("e.g. stored in basement", text: $fields.personalNote)
-                }
-
-                Section {
-                    Picker("Offer shipping", selection: $fields.facebookOfferShipping) {
-                        Text("Default").tag(Bool?.none)
-                        Text("On").tag(Bool?.some(true))
-                        Text("Off").tag(Bool?.some(false))
-                    }
-                    Picker("Hide from friends", selection: $fields.facebookHideFromFriends) {
-                        Text("Default").tag(Bool?.none)
-                        Text("On").tag(Bool?.some(true))
-                        Text("Off").tag(Bool?.some(false))
-                    }
-                } header: {
-                    Text("Facebook Marketplace")
-                } footer: {
-                    Text("\"Default\" uses your account setting (Settings → Facebook Marketplace).")
-                }
-
-                Section {
-                    Toggle("Smart Pricing", isOn: Binding(
-                        get: { fields.mercariSmartPricing ?? accountSmartPricing },
-                        set: { fields.mercariSmartPricing = $0 }
-                    ))
-                    .accessibilityIdentifier("draftEditSmartPricingToggle")
-                } header: {
-                    Text("Mercari")
-                } footer: {
-                    Text(fields.mercariSmartPricing == nil
-                         ? "Follows the Post menu's Smart Pricing toggle. Listings under $10 are always off."
-                         : "Set here, this draft keeps its own value when you publish, whatever the Post menu's toggle says. Listings under $10 are always off.")
-                }
-
-                Section("Shipping & Dimensions") {
-                    Toggle("Buyer pays shipping", isOn: $fields.buyerPaysShipping)
-                    if !fields.buyerPaysShipping {
-                        HStack {
-                            Text("Handling fee")
-                            Spacer()
-                            Text("$")
-                            TextField("0.00", text: $fields.handlingFee)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 80)
-                        }
-                    }
-                    HStack {
-                        Text("Est. shipping days")
-                        Spacer()
-                        TextField("3", text: $fields.estimatedDays)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 60)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Picker("Handling Time", selection: $fields.handlingTimeDays) {
-                            Text("Default (\(HandlingTimeOptions.label(for: settingsRepo.settings?.handlingTimeDays ?? 1)))").tag(Int?.none)
-                            ForEach(HandlingTimeOptions.days, id: \.self) { days in
-                                Text(HandlingTimeOptions.label(for: days)).tag(Int?.some(days))
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        if fields.handlingTimeDays == nil {
-                            Text("Uses your default shipping time — change it in Settings.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-
-                    HStack {
-                        Text("Weight (lbs)")
-                        Spacer()
-                        TextField("lbs", text: $fields.weightText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Dimensions (inches)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        
-                        HStack(spacing: 12) {
-                            HStack {
-                                Text("L:")
-                                TextField("Length", text: $fields.lengthText)
-                                    .keyboardType(.decimalPad)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.center)
-                            }
-                            HStack {
-                                Text("W:")
-                                TextField("Width", text: $fields.widthText)
-                                    .keyboardType(.decimalPad)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.center)
-                            }
-                            HStack {
-                                Text("H:")
-                                TextField("Height", text: $fields.heightText)
-                                    .keyboardType(.decimalPad)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.center)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-
-                Section {
-                    Button {
-                        showTemplatePicker = true
-                    } label: {
-                        Label("Apply a Template…", systemImage: "doc.on.doc")
-                    }
-                    .accessibilityIdentifier("draftEditTemplatesButton")
+                },
+                trailing: { EmptyView() }
+            )
+            .sheet(isPresented: $showVariantsEditor) {
+                if let productId = item.firestoreListingId {
+                    VariantsEditorView(productId: productId, listingPrice: item.userEditedPrice ?? item.aiSuggestedPrice)
                 }
             }
             .navigationTitle("Edit")

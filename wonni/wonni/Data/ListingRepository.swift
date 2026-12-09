@@ -191,7 +191,11 @@ class ListingRepository: ObservableObject {
         handlingTimeDays: Int? = nil,
         resetHandlingTimeDays: Bool = false,
         photoPaths: [String]? = nil,
-        coverPhotoPath: String? = nil
+        coverPhotoPath: String? = nil,
+        tags: [String]? = nil,
+        personalNote: String? = nil,
+        handlingFee: Double? = nil,
+        estimatedShippingDays: Int? = nil
     ) async throws {
         var data: [String: Any] = ["updatedAt": Timestamp(date: Date())]
         if let title { data["customTitle"] = title }
@@ -203,8 +207,12 @@ class ListingRepository: ObservableObject {
         if let quantity { data["quantity"] = quantity }
         if let photoPaths { data["photoPaths"] = photoPaths }
         if let coverPhotoPath { data["coverPhotoPath"] = coverPhotoPath }
+        if let tags { data["tags"] = tags }
+        // "" clears the note.
+        if let personalNote { data["personalNote"] = personalNote.isEmpty ? FieldValue.delete() : personalNote }
 
-        if buyerPaysShipping != nil || weightLbs != nil || packageDimensions != nil || handlingTimeDays != nil || resetHandlingTimeDays {
+        if buyerPaysShipping != nil || weightLbs != nil || packageDimensions != nil || handlingTimeDays != nil || resetHandlingTimeDays
+            || handlingFee != nil || estimatedShippingDays != nil {
             let doc = try await db.collection(listingsCollection).document(id).getDocument()
             let listing = try? doc.data(as: UserListing.self)
             var shipping = listing?.shippingInfo ?? ShippingInfo(buyerPaysShipping: true, handlingFee: 0, estimatedShippingDays: 3, weightLbs: nil, packageDimensions: nil)
@@ -212,6 +220,8 @@ class ListingRepository: ObservableObject {
             if let bp = buyerPaysShipping { shipping.buyerPaysShipping = bp }
             if let w = weightLbs { shipping.weightLbs = w }
             if let pd = packageDimensions { shipping.packageDimensions = pd }
+            if let fee = handlingFee { shipping.handlingFee = fee }
+            if let days = estimatedShippingDays { shipping.estimatedShippingDays = days }
             if resetHandlingTimeDays {
                 // Clears the per-listing override so it goes back to inheriting the
                 // account default. Firestore's encoder omits nil optionals, and this
