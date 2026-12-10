@@ -33,7 +33,7 @@ test("toListingFields: maps product fields to the UserListing (marketplace) shap
   assert.equal(f.customTitle, "Photocard Set");
   assert.equal(f.price, 18);
   assert.equal(f.coverPhotoPath, "a.jpg");
-  assert.equal(f.condition, "likenew");
+  assert.equal(f.condition, "likeNew", "the app's spelling, or the listing can't be decoded");
   assert.equal(f.currency, "USD");
   assert.deepEqual(f.options, [{ name: "Member", values: ["RM", "Jin"] }], "options preserved verbatim");
   assert.equal(f.variations[0].sku, "PC-RM");

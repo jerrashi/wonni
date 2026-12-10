@@ -24,6 +24,7 @@ const admin = require("firebase-admin");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { validated } = require("./contracts");
 const { livePlatforms } = require("./cascade_delete")._internal;
+const { listingMirrorPatch } = require("./listing_shape");
 
 const BUCKET = "wonni-app.firebasestorage.app";
 
@@ -123,6 +124,25 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
   if (changed.length) await ref.update({ ...patch, updatedAt: now });
 
   const product = { ...stored, ...patch };
+
+  // The app's copy of a posted item (listings/{id}, Home / Search / Profile read it).
+  // Written here, before the marketplace pushes, so it is current as soon as the save
+  // is; the app stopped writing it on Save (One Edit screen step 3, 2026-12-10).
+  // Every key the save SENT is copied, not only the ones that differ from the product:
+  // the two docs can already disagree (old app saves wrote only the listing).
+  // A failure here never fails the save: products/{id} is the record.
+  {
+    try {
+      const listingRef = db.collection("listings").doc(productId);
+      const listingSnap = await listingRef.get();
+      if (listingSnap.exists) {
+        const mirror = listingMirrorPatch(Object.keys(patch), product, listingSnap.data());
+        if (Object.keys(mirror).length) await listingRef.update({ ...mirror, updatedAt: now });
+      }
+    } catch (err) {
+      console.error(`[productUpdate] listings/${productId} not updated: ${err.message}`);
+    }
+  }
   const { api, manual } = livePlatforms(product);
   const needsPush = changed.some((k) => MARKETPLACE_FIELDS.has(k));
   const platforms = {};

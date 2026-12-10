@@ -771,6 +771,33 @@ struct DraftEditFields: Codable, Equatable {
         category = listing.category ?? ""
     }
 
+    /// The listing as it reads after Save, for the Profile list until the server's copy
+    /// arrives (step 3: the app no longer writes listings/{id}; productUpdate does).
+    func applied(to listing: UserListing, photoPaths: [String]) -> UserListing {
+        var out = listing
+        out.customTitle = title.trimmingCharacters(in: .whitespaces)
+        out.customDescription = description.trimmingCharacters(in: .whitespaces)
+        out.price = price.flatMap { $0 > 0 ? $0 : nil } ?? listing.price
+        out.quantity = quantity
+        if let condition { out.condition = condition }
+        out.brand = trimmedBrand
+        out.category = trimmedCategory
+        out.tags = tags
+        let note = personalNote.trimmingCharacters(in: .whitespaces)
+        out.personalNote = note.isEmpty ? nil : note
+        out.photoPaths = photoPaths
+        out.coverPhotoPath = photoPaths.first
+        out.shippingInfo = ShippingInfo(
+            buyerPaysShipping: buyerPaysShipping,
+            handlingFee: buyerPaysShipping ? 0 : (Self.money(handlingFee) ?? 0),
+            estimatedShippingDays: Int(estimatedDays) ?? 3,
+            weightLbs: weightLbs,
+            packageDimensions: packageDimensions,
+            handlingTimeDays: handlingTimeDays
+        )
+        return out
+    }
+
     // Parsed values, shared by both save paths.
     var price: Double? { Self.number(priceText) }
     var paid: Double? { Self.number(paidText) }

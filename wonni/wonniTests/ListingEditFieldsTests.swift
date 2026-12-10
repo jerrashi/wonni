@@ -136,4 +136,64 @@ final class ListingEditFieldsTests: XCTestCase {
         XCTAssertEqual(DraftSaveFailure(fn(.deadlineExceeded)), .retryLater)
         XCTAssertEqual(DraftSaveFailure(NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)), .retryLater)
     }
+
+    // MARK: Edit Listing save → productUpdate only (step 3)
+
+    private func postedListing() -> UserListing {
+        UserListing(
+            id: "L1", userId: "u1", catalogItemId: "c1",
+            customTitle: "Old", customDescription: "d", price: 10, quantity: 1, condition: .good,
+            photoPaths: ["users/u1/L1/0.jpg", "https://example.com/b.jpg"],
+            shippingInfo: ShippingInfo(buyerPaysShipping: true, handlingFee: 0, estimatedShippingDays: 3,
+                                       weightLbs: 1, packageDimensions: nil, handlingTimeDays: nil)
+        )
+    }
+
+    func testEditListingSendsTheProductFieldsWithPhotosAsURLs() {
+        var f = DraftEditFields(listing: postedListing(), paid: nil)
+        f.title = "  Brawl CIB "
+        f.condition = .likeNew
+        f.buyerPaysShipping = false
+        f.handlingFee = "1.5"
+        f.weightText = ""
+        let patch = ProductRepository.listingEditPatch(
+            from: f, photoPaths: ["users/u1/L1/0.jpg", "https://example.com/b.jpg"], sendPaid: false
+        ) { "https://cdn/\($0)" }
+        XCTAssertEqual(patch["title"] as? String, "Brawl CIB")
+        XCTAssertEqual(patch["condition"] as? String, "likenew")
+        XCTAssertEqual(patch["images"] as? [String], ["https://cdn/users/u1/L1/0.jpg", "https://example.com/b.jpg"])
+        XCTAssertEqual(patch["handlingFee"] as? Double, 1.5)
+        XCTAssertTrue(patch["weightLbs"] is NSNull, "a cleared weight clears")
+        XCTAssertNil(patch["sourcePrice"], "Paid only when it changed")
+        XCTAssertNil(patch["isDraft"])
+        XCTAssertNil(patch["crossPostStatus"], "the server owns marketplace state")
+    }
+
+    func testEditListingSendsPaidWhenChangedAndNullWhenCleared() {
+        var f = DraftEditFields(listing: postedListing(), paid: 4)
+        f.paidText = ""
+        let patch = ProductRepository.listingEditPatch(from: f, photoPaths: [], sendPaid: true) { $0 }
+        XCTAssertTrue(patch["sourcePrice"] is NSNull)
+    }
+
+    func testTheProfileListShowsTheEditBeforeTheServerCopyArrives() {
+        var f = DraftEditFields(listing: postedListing(), paid: nil)
+        f.title = "New title"
+        f.priceText = ""
+        f.lengthText = "7"; f.widthText = "5"; f.heightText = "1"
+        let shown = f.applied(to: postedListing(), photoPaths: ["x"])
+        XCTAssertEqual(shown.customTitle, "New title")
+        XCTAssertEqual(shown.price, 10, "a blank price doesn't blank the list (the server keeps it too)")
+        XCTAssertEqual(shown.coverPhotoPath, "x")
+        XCTAssertEqual(shown.shippingInfo?.packageDimensions?.heightIn, 1)
+        XCTAssertEqual(shown.id, "L1")
+    }
+
+    func testAListingStoredWithTheCanonicalConditionStillDecodes() throws {
+        let decode = { (raw: String) in try JSONDecoder().decode([ItemCondition].self, from: Data("[\"\(raw)\"]".utf8))[0] }
+        XCTAssertEqual(try decode("likenew"), .likeNew)
+        XCTAssertEqual(try decode("forparts"), .forParts)
+        XCTAssertEqual(try decode("likeNew"), .likeNew)
+        XCTAssertEqual(try decode("something-else"), .good, "never fail the whole listing")
+    }
 }

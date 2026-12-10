@@ -138,11 +138,20 @@ struct ProfileView: View {
         profileNavCore
             .sheet(item: $listingToEdit) { listing in
                 EditListingSheet(listing: listing) { jobs in
-                    Task { await loadListings() }
+                    // No reload here: the edit is already shown (.listingEdited) and the
+                    // server's copy is only current once the save lands (.listingSaved).
                     if !jobs.isEmpty {
                         enqueueWebJobs(jobs)
                     }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .listingEdited)) { note in
+                guard let edited = note.object as? UserListing,
+                      let index = listings.firstIndex(where: { $0.id == edited.id }) else { return }
+                listings[index] = edited
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .listingSaved)) { _ in
+                Task { await loadListings() }
             }
             .fullScreenCover(item: $sellSimilarDraftItem) { item in
                 DraftEditSheet(item: item)
@@ -1777,50 +1786,32 @@ struct EditListingSheet: View {
                 }
             }
             
-            try await ListingRepository.shared.updateFields(
-                id: id,
-                title: title.trimmingCharacters(in: .whitespaces),
-                price: price,
-                description: description.trimmingCharacters(in: .whitespaces),
-                condition: condition,
-                brand: fields.trimmedBrand,
-                category: fields.trimmedCategory,
-                quantity: quantity,
-                weightLbs: fields.weightLbs,
-                packageDimensions: fields.packageDimensions,
-                buyerPaysShipping: fields.buyerPaysShipping,
-                handlingTimeDays: fields.handlingTimeDays,
-                resetHandlingTimeDays: fields.handlingTimeDays == nil && listing.shippingInfo?.handlingTimeDays != nil,
-                photoPaths: finalPhotoPaths,
-                coverPhotoPath: finalPhotoPaths.first,
-                tags: fields.tags,
-                personalNote: fields.personalNote.trimmingCharacters(in: .whitespaces),
-                handlingFee: fields.buyerPaysShipping ? 0 : (DraftEditFields.money(fields.handlingFee) ?? 0),
-                estimatedShippingDays: Int(fields.estimatedDays) ?? 3
-            )
-            // Paid is products-only: sent with the save when it changed ("" clears it).
-            var extra: [String: Any] = [:]
-            if fields.paidText != original.paidText { extra["sourcePrice"] = fields.paid ?? NSNull() }
-            
+            // Save = productUpdate only (One Edit screen step 3, 2026-12-10): the server
+            // saves products/{id}, updates listings/{id} from it, then pushes the edit to
+            // every marketplace the listing is live on. The app no longer writes
+            // listings/{id} here. Paid is sent only when it changed (it loads after open).
+            let patch = ProductRepository.listingEditPatch(
+                from: fields, photoPaths: finalPhotoPaths, sendPaid: fields.paidText != original.paidText
+            ) { StorageService.shared.publicURL(forPath: $0) }
+            // The Profile list shows the edit at once; it reloads when the save lands.
+            NotificationCenter.default.post(name: .listingEdited, object: fields.applied(to: listing, photoPaths: finalPhotoPaths))
+
             // Taking a listing off a platform is the trash can (PlatformRemovalRunner),
             // never Save, so a toggle can no longer delete a live listing.
             let added = selectedPlatforms.subtracting(listedPlatforms)
             let alreadyPosted = listedPlatforms
 
             var newWebJobs: [CrossPostJob] = []
+            let apiPlatformsToPost = added.filter { $0 == "ebay" || $0 == "etsy" }
 
-            // Save goes through productUpdate (same as the web): it writes products/{id}
-            // and updates every marketplace the listing is live on. The result shows in
-            // the task row (mock: "Saved · eBay, Etsy updated"), since this screen closes.
+            // The result shows in the task row (mock: "Saved · eBay, Etsy updated"),
+            // since this screen closes.
             let taskId = UUID()
             let taskTitle = title.trimmingCharacters(in: .whitespaces)
             AppTaskQueue.shared.begin(id: taskId, label: "Saving", detail: taskTitle)
             Task {
                 do {
-                    guard let result = try await ProductRepository.shared.pushListingEdits(listingId: id, extra: extra) else {
-                        await MainActor.run { AppTaskQueue.shared.complete(id: taskId) }
-                        return
-                    }
+                    let result = try await ProductOps.update(productId: id, fields: patch)
                     // A listing eBay/Etsy no longer has: mark it gone here, as before.
                     for (platform, outcome) in result.platforms
                     where outcome.state == .failed && (outcome.message ?? "").localizedLowercase.contains("not found") {
@@ -1835,40 +1826,46 @@ struct EditListingSheet: View {
                                                    isError: summary.isError,
                                                    onTap: summary.isError ? { AppTaskQueue.shared.dismiss(id: taskId) } : nil)
                         AppTaskQueue.shared.complete(id: taskId)
+                        NotificationCenter.default.post(name: .listingSaved, object: id)
                     }
                 } catch {
                     let msg = extractCrossPostErrorMessage(error)
                     await MainActor.run {
                         AppTaskQueue.shared.update(id: taskId, label: "Couldn't save", detail: msg, isError: true,
                                                    onTap: { AppTaskQueue.shared.dismiss(id: taskId) })
+                        // Back to what the server has: the shown edit didn't save.
+                        NotificationCenter.default.post(name: .listingSaved, object: id)
                     }
+                    return
+                }
+                // New eBay / Etsy posts read products/{id}, so they start after the save
+                // landed (they used to race it and could post the old title or price).
+                for platform in apiPlatformsToPost {
+                    let fn = platform == "ebay" ? "ebayCreateListing" : "etsyCreateListing"
+                    do {
+                        let _ = try await Functions.functions().httpsCallable(fn).call(["productId": id])
+                    } catch {
+                        let msg = extractCrossPostErrorMessage(error)
+                        await MainActor.run { crossPostErrorMessage = msg; showCrossPostError = true }
+                    }
+                }
+                if !apiPlatformsToPost.isEmpty {
+                    await MainActor.run { NotificationCenter.default.post(name: .listingSaved, object: id) }
                 }
             }
 
-            for platform in added {
-                if platform == "ebay" || platform == "etsy" {
-                    let fn = platform == "ebay" ? "ebayCreateListing" : "etsyCreateListing"
-                    Task {
-                        do {
-                            let _ = try await Functions.functions().httpsCallable(fn).call(["productId": id])
-                        } catch {
-                            let msg = extractCrossPostErrorMessage(error)
-                            await MainActor.run { crossPostErrorMessage = msg; showCrossPostError = true }
-                        }
-                    }
-                } else if platform == "mercari" || platform == "facebook" {
-                    newWebJobs.append(CrossPostJob(
-                        platform: platform,
-                        title: title.trimmingCharacters(in: .whitespaces),
-                        description: description.trimmingCharacters(in: .whitespaces),
-                        price: price ?? 0.0,
-                        listingId: id,
-                        photoFirebasePaths: listing.photoPaths,
-                        buyerPaysShipping: !isFreeShipping,
-                        condition: (condition ?? listing.condition).rawValue,
-                        facebookLocation: platform == "facebook" ? CrossPostJob.facebookLocationFromSettings() : nil
-                    ))
-                }
+            for platform in added where platform == "mercari" || platform == "facebook" {
+                newWebJobs.append(CrossPostJob(
+                    platform: platform,
+                    title: title.trimmingCharacters(in: .whitespaces),
+                    description: description.trimmingCharacters(in: .whitespaces),
+                    price: price ?? 0.0,
+                    listingId: id,
+                    photoFirebasePaths: finalPhotoPaths,
+                    buyerPaysShipping: !isFreeShipping,
+                    condition: (condition ?? listing.condition).rawValue,
+                    facebookLocation: platform == "facebook" ? CrossPostJob.facebookLocationFromSettings() : nil
+                ))
             }
 
             // Shipping profile alert: if buyer-pays-shipping changed on a live API listing
@@ -1896,8 +1893,6 @@ struct EditListingSheet: View {
                 onSave(newWebJobs)
                 dismiss()
             }
-        } catch {
-            print("Failed to save listing: \(error)")
         }
     }
     
@@ -3289,3 +3284,9 @@ struct RestockSheet: View {
     }
 }
 
+extension Notification.Name {
+    /// Edit Listing's Save, before the server has it: object = the edited `UserListing`.
+    static let listingEdited = Notification.Name("wonni.listingEdited")
+    /// Edit Listing's save landed or failed (listings/{id} is current): object = listing id.
+    static let listingSaved = Notification.Name("wonni.listingSaved")
+}

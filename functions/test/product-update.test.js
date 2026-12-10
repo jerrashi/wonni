@@ -137,3 +137,60 @@ test("objectPathFor reads both URL styles of our bucket", () => {
 test("mergeVariantPointers never overwrites a pointer the app sent", () => {
   assert.deepEqual(mergeVariantPointers([{ id: "a", ebayOfferId: "new" }], [{ id: "a", ebayOfferId: "old" }]), [{ id: "a", ebayOfferId: "new" }]);
 });
+
+// ── listings/{id} kept in step (One Edit screen step 3, 2026-12-10) ─────────
+const { listingMirrorPatch, toAppCondition } = require("../listing_shape");
+
+function seedWithListing(product, listing) {
+  return new FakeFirestore({
+    products: { p1: { userId: "u1", title: "Old", listingPrice: 10, ...product } },
+    listings: { p1: { userId: "u1", customTitle: "Old", price: 10, status: "active", ...listing } },
+  });
+}
+const readListing = async (db) => (await db.collection("listings").doc("p1").get()).data();
+
+test("a save updates the app's listing copy too, in the app's spelling", async () => {
+  const db = seedWithListing({}, { condition: "good", brand: "Sony" });
+  const { deps: d } = deps();
+  await run(db, { title: "New", listingPrice: 12, condition: "likenew", brand: null, tags: ["wii"], quantity: 2 }, d);
+  const l = await readListing(db);
+  assert.equal(l.customTitle, "New");
+  assert.equal(l.price, 12);
+  assert.equal(l.condition, "likeNew", "the app can't decode 'likenew'");
+  assert.equal(l.brand, null);
+  assert.deepEqual(l.tags, ["wii"]);
+  assert.equal(l.quantity, 2);
+  assert.equal(l.status, "active", "status is not the save's to change");
+});
+
+test("a draft (no listings doc) saves without creating one", async () => {
+  const db = seed({ isDraft: true });
+  const { deps: d } = deps();
+  await run(db, { title: "Draft" }, d);
+  assert.equal((await db.collection("listings").doc("p1").get()).exists, false);
+});
+
+test("a field the listing doesn't show leaves the listing alone", async () => {
+  const db = seedWithListing({}, {});
+  const { deps: d } = deps();
+  await run(db, { sourcePrice: 3 }, d);
+  assert.equal((await readListing(db)).sourcePrice, undefined);
+});
+
+test("mirror: a shipping change keeps the listing's own values the product never had", () => {
+  const listing = { shippingInfo: { buyerPaysShipping: false, handlingFee: 2, estimatedShippingDays: 5, weightLbs: 1, packageDimensions: { lengthIn: 7, widthIn: 5, heightIn: 1 }, handlingTimeDays: 2 } };
+  const m = listingMirrorPatch(["weightLbs"], { weightLbs: 0.5 }, listing);
+  assert.deepEqual(m.shippingInfo, { ...listing.shippingInfo, weightLbs: 0.5 });
+  const cleared = listingMirrorPatch(["lengthIn"], { lengthIn: null }, listing);
+  assert.equal(cleared.shippingInfo.packageDimensions, null, "a box needs all three sides");
+});
+
+test("mirror: photos become photoPaths + cover; untouched keys aren't written", () => {
+  const m = listingMirrorPatch(["images"], { images: ["a", "b"], title: "T" }, {});
+  assert.deepEqual(m, { photoPaths: ["a", "b"], coverPhotoPath: "a" });
+});
+
+test("app condition spelling covers every canonical value", () => {
+  assert.deepEqual(["new", "likenew", "good", "fair", "forparts"].map(toAppCondition), ["new", "likeNew", "good", "fair", "forParts"]);
+  assert.equal(toAppCondition(null), null);
+});

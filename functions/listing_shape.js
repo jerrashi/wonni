@@ -148,7 +148,8 @@ function toListingFields({
     // UploadManager.syncProductData) — dropship's own imports never set
     // this today, so "new" stays the right fallback for that pipeline
     // specifically (dropshipped imports are always new stock).
-    condition: condition ?? "new",
+    // In the app's spelling (likeNew, forParts): see toAppCondition.
+    condition: toAppCondition(condition) ?? "new",
     ...(category ? { category } : {}),
     ...(brand ? { brand } : {}),
     ...(tags?.length ? { tags } : {}),
@@ -282,7 +283,68 @@ function listingDocToProduct(listing, id, { bucketName = null } = {}) {
   };
 }
 
+// ── products/{id} edit → listings/{id} (the app's copy of a posted item) ──────
+// One Edit screen step 3 (2026-12-10): the app no longer writes listings/{id} when
+// it saves an edit; productUpdate keeps it in step with this. Only the keys this save
+// changed are copied, so an older listing's own values (a shipping field the product
+// never had, variations the app manages itself) are left alone. Pure; unit-tested.
+
+// Canonical condition → the app's ItemCondition raw value. App builds before
+// 2026-12-10 can't decode "likenew" / "forparts" on a listing (the whole listing then
+// drops out of the feed), so the listing always gets the app's spelling.
+const APP_CONDITION = { new: "new", likenew: "likeNew", good: "good", fair: "fair", forparts: "forParts", poor: "poor" };
+function toAppCondition(condition) {
+  if (condition == null) return null;
+  return APP_CONDITION[normalizeCondition(condition)] ?? "good";
+}
+
+const SHIPPING_KEYS = ["buyerPaysShipping", "handlingFee", "estimatedShippingDays", "handlingTimeDays", "weightLbs", "lengthIn", "widthIn", "heightIn"];
+
+/**
+ * @param {string[]} changed  product keys this save sent
+ * @param {object} product    the product after the save
+ * @param {object} listing    the stored listings/{id} doc
+ * @param {(url: string) => string} [toPath]  public URL → the listing's photo path (identity by default)
+ * @returns {object} the listings/{id} update ({} when nothing it shows changed)
+ */
+function listingMirrorPatch(changed, product, listing, toPath = (u) => u) {
+  const has = (k) => changed.includes(k);
+  const patch = {};
+  if (has("title") && product.title) patch.customTitle = product.title;
+  if (has("description")) patch.customDescription = product.description ?? null;
+  if (has("listingPrice")) patch.price = typeof product.listingPrice === "number" ? product.listingPrice : null;
+  if (has("quantity") && Number.isInteger(product.quantity)) patch.quantity = product.quantity;
+  if (has("condition") && product.condition != null) patch.condition = toAppCondition(product.condition);
+  for (const k of ["brand", "category", "personalNote"]) if (has(k)) patch[k] = product[k] || null;
+  if (has("tags")) patch.tags = Array.isArray(product.tags) ? product.tags : [];
+  if (has("images") && Array.isArray(product.images)) {
+    patch.photoPaths = product.images.map(toPath);
+    patch.coverPhotoPath = patch.photoPaths[0] ?? null;
+  }
+  if (SHIPPING_KEYS.some(has)) {
+    // Start from the listing's own shipping so a key the product never had keeps its value.
+    const stored = listing?.shippingInfo ?? {};
+    const pick = (k) => (product[k] !== undefined ? product[k] : undefined);
+    const dims = stored.packageDimensions ?? {};
+    const L = pick("lengthIn") !== undefined ? pick("lengthIn") : dims.lengthIn;
+    const W = pick("widthIn") !== undefined ? pick("widthIn") : dims.widthIn;
+    const H = pick("heightIn") !== undefined ? pick("heightIn") : dims.heightIn;
+    const val = (k, fallback) => (pick(k) !== undefined ? pick(k) : (stored[k] !== undefined ? stored[k] : fallback));
+    patch.shippingInfo = {
+      buyerPaysShipping: val("buyerPaysShipping", true) ?? true,
+      handlingFee: val("handlingFee", 0) ?? 0,
+      estimatedShippingDays: val("estimatedShippingDays", 3) ?? 3,
+      weightLbs: val("weightLbs", null),
+      packageDimensions: L != null && W != null && H != null ? { lengthIn: L, widthIn: W, heightIn: H } : null,
+      handlingTimeDays: val("handlingTimeDays", null),
+    };
+  }
+  return patch;
+}
+
 module.exports = {
+  listingMirrorPatch,
+  toAppCondition,
   optionValuesToAttributes,
   attributesToOptionValues,
   variantToVariation,

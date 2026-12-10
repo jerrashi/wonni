@@ -444,6 +444,41 @@ class ProductRepository: ObservableObject {
         return data
     }
 
+    /// Edit Listing's Save, as `productUpdate` takes it (One Edit screen step 3,
+    /// 2026-12-10). The app no longer writes listings/{id} here: the server saves
+    /// products/{id}, updates listings/{id} from it, then pushes to every live marketplace.
+    /// Cleared fields go as null. `sendPaid`: only when Paid changed, since the form
+    /// loads it from products/{id} after opening. Pure; unit-tested (ListingEditFieldsTests).
+    static func listingEditPatch(from fields: DraftEditFields, photoPaths: [String], sendPaid: Bool,
+                                 publicURL: (String) -> String) -> [String: Any] {
+        func orNull(_ value: Any?) -> Any { value ?? NSNull() }
+        var data: [String: Any] = [:]
+        let title = fields.title.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty { data["title"] = title }
+        data["description"] = fields.description.trimmingCharacters(in: .whitespaces)
+        data["listingPrice"] = orNull(fields.price.flatMap { $0 > 0 ? $0 : nil })
+        if sendPaid { data["sourcePrice"] = orNull(fields.paid) }
+        data["quantity"] = fields.quantity
+        if let condition = fields.condition { data["condition"] = webCondition(for: condition) }
+        data["brand"] = orNull(fields.trimmedBrand)
+        data["category"] = orNull(fields.trimmedCategory)
+        data["tags"] = fields.tags
+        let note = fields.personalNote.trimmingCharacters(in: .whitespaces)
+        data["personalNote"] = note.isEmpty ? NSNull() : note
+        // `photoPaths` mixes bare Storage keys and full URLs; products.images are URLs.
+        data["images"] = photoPaths.map { $0.hasPrefix("http") ? $0 : publicURL($0) }
+        data["weightLbs"] = orNull(fields.weightLbs)
+        let box = fields.packageDimensions
+        data["lengthIn"] = orNull(box?.lengthIn)
+        data["widthIn"] = orNull(box?.widthIn)
+        data["heightIn"] = orNull(box?.heightIn)
+        data["buyerPaysShipping"] = fields.buyerPaysShipping
+        data["handlingFee"] = fields.buyerPaysShipping ? 0 : (DraftEditFields.money(fields.handlingFee) ?? 0)
+        data["estimatedShippingDays"] = Int(fields.estimatedDays) ?? 3
+        data["handlingTimeDays"] = orNull(fields.handlingTimeDays)
+        return data
+    }
+
     /// Saves an edited listing through `productUpdate` (the same call the web's Save
     /// makes): the server writes `products/{id}` and pushes the edit to every
     /// marketplace the product is live on (eBay, Etsy, TikTok; Mercari comes back as

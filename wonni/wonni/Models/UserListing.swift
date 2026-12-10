@@ -41,6 +41,22 @@ enum ItemCondition: String, Codable, CaseIterable {
     /// stored drafts and listings still decode; `merged` reads them as their twin.
     static let choices: [ItemCondition] = [.new, .likeNew, .good, .fair, .forParts]
 
+    /// Reads the app's spelling AND the canonical one products/{id} uses ("likenew",
+    /// "forparts", functions/conditions.js). A value this can't read used to fail the
+    /// whole listing's decode, which drops it from the feed with no error.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if let exact = ItemCondition(rawValue: raw) { self = exact; return }
+        switch raw.lowercased().filter(\.isLetter) {
+        case "new":                             self = .new
+        case "likenew", "newwithouttags", "mint": self = .likeNew
+        case "good":                            self = .good
+        case "fair", "poor":                    self = .fair
+        case "forparts", "forpartsornotworking": self = .forParts
+        default:                                self = .good
+        }
+    }
+
     var merged: ItemCondition {
         switch self {
         case .newWithoutTags: return .likeNew
