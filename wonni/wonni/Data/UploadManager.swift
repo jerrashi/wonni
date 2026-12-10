@@ -580,13 +580,13 @@ class UploadManager: ObservableObject {
         // Perform background cleanups if uploaded. deleteListing itself deletes Storage
         // photos first, then the Firestore document — so a failed Storage cleanup leaves
         // the document in place as a retry marker instead of orphaning the photos for good.
-        if let listingId = listingId {
+        if let listingId = listingId, let userId {
             Task { [weak self] in
                 print("[UploadManager] Cleaning up Cloud files for discarded draft \(listingId)")
                 do {
                     // Storage only: an unpublished draft has no listings/{id}, and its
                     // products/{id} is kept on purpose (see removeLocalCopy).
-                    try await StorageService.shared.deleteListingImages(userId: userId!, listingId: listingId)
+                    try await StorageService.shared.deleteListingImages(userId: userId, listingId: listingId)
                 } catch {
                     // Verbose on purpose (2026-09-29): TestFlight reported a "Delete
                     // Failed" alert with no way to see which step actually threw or why —
@@ -1686,7 +1686,7 @@ class UploadManager: ObservableObject {
                                    "aiTracking": [
                                        "visionTitle": draft.visionTitle ?? NSNull(),
                                        "visionTitleAccepted": draft.visionTitleAccepted,
-                                       "undoCount": draft.aiUndoCount,
+                                       "undoCount": draft.aiUndoCount
                                    ] as [String: Any]])
                         docID = draft.firestoreListingId
                         firestoreError = nil

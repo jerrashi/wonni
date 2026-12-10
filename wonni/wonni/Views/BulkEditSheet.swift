@@ -532,7 +532,10 @@ struct BulkEditSheet: View {
             var pushes: [Task<Void, Never>] = []
             do {
                 if hasFieldChanges {
-                    let dims: (Double, Double, Double)? = hasDimensions ? (lengthIn!, widthIn!, heightIn!) : nil
+                    var dims: PackageDimensions?
+                    if hasDimensions, let lengthIn, let widthIn, let heightIn {
+                        dims = PackageDimensions(lengthIn: lengthIn, widthIn: widthIn, heightIn: heightIn)
+                    }
                     let edit = BulkListingEdit(
                         priceAdjustment: adjustment,
                         isPercentage: isPercentage,

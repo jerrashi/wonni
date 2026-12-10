@@ -805,8 +805,9 @@ struct DraftEditFields: Codable, Equatable {
     var tags: [String] { Self.splitTags(tagsText) }
     var weightLbs: Double? { Self.number(weightText) }
     var packageDimensions: PackageDimensions? {
-        guard let l = Self.number(lengthText), let w = Self.number(widthText), let h = Self.number(heightText) else { return nil }
-        return PackageDimensions(lengthIn: l, widthIn: w, heightIn: h)
+        guard let length = Self.number(lengthText), let width = Self.number(widthText),
+              let height = Self.number(heightText) else { return nil }
+        return PackageDimensions(lengthIn: length, widthIn: width, heightIn: height)
     }
     var trimmedBrand: String? { Self.nonEmpty(brand) }
     var trimmedCategory: String? { Self.nonEmpty(category) }
@@ -815,8 +816,8 @@ struct DraftEditFields: Codable, Equatable {
     static func money(_ text: String) -> Double? { number(text) }
 
     private static func nonEmpty(_ text: String?) -> String? {
-        let t = (text ?? "").trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? nil : t
+        let trimmed = (text ?? "").trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// The form as it reads when opened on `item` with nothing typed yet.

@@ -92,8 +92,7 @@ class ListingRepository: ObservableObject {
             try? document.data(as: UserListing.self)
         }
     }
-    
-    
+
     // MARK: - Feed Pagination
 
     /// A single page of feed results with a cursor for the next page.
@@ -241,7 +240,7 @@ class ListingRepository: ObservableObject {
         }
         if !kept.isEmpty {
             throw NSError(domain: "ListingRepository", code: 500, userInfo: [
-                NSLocalizedDescriptionKey: "\(kept.count) of \(listingIds.count) listings were kept: \(kept.first!)"
+                NSLocalizedDescriptionKey: "\(kept.count) of \(listingIds.count) listings were kept: \(kept.first ?? "")"
             ])
         }
     }
@@ -275,20 +274,20 @@ class ListingRepository: ObservableObject {
 /// in productUpdate's field names (2026-12-11: the app no longer writes listings/{id}
 /// here; the server copies the saved fields onto it).
 struct BulkListingEdit {
-    var priceAdjustment: Double? = nil
+    var priceAdjustment: Double?
     var isPercentage = false
     var isPriceSet = false
     var minimumPrice: Double = 0.01
-    var maximumPrice: Double? = nil
-    var titlePrepend: String? = nil
-    var titleAppend: String? = nil
-    var descriptionPrepend: String? = nil
-    var descriptionAppend: String? = nil
-    var condition: ItemCondition? = nil
-    var buyerPaysShipping: Bool? = nil
-    var setWeightLbs: Double? = nil
-    var setPackageDimensions: (Double, Double, Double)? = nil
-    var setHandlingTimeDays: Int? = nil
+    var maximumPrice: Double?
+    var titlePrepend: String?
+    var titleAppend: String?
+    var descriptionPrepend: String?
+    var descriptionAppend: String?
+    var condition: ItemCondition?
+    var buyerPaysShipping: Bool?
+    var setWeightLbs: Double?
+    var setPackageDimensions: PackageDimensions?
+    var setHandlingTimeDays: Int?
     var resetHandlingTimeDays = false
 
     func productPatch(for listing: UserListing) -> [String: Any] {
@@ -296,9 +295,13 @@ struct BulkListingEdit {
 
         if let adj = priceAdjustment {
             var newPrice = listing.price ?? minimumPrice
-            if isPriceSet { newPrice = adj }
-            else if isPercentage { newPrice *= 1.0 + adj / 100.0 }
-            else { newPrice += adj }
+            if isPriceSet {
+                newPrice = adj
+            } else if isPercentage {
+                newPrice *= 1.0 + adj / 100.0
+            } else {
+                newPrice += adj
+            }
             newPrice = max(newPrice, minimumPrice)
             if let maxP = maximumPrice { newPrice = min(newPrice, maxP) }
             if abs(newPrice - (listing.price ?? -1)) >= 0.005 { patch["listingPrice"] = newPrice }
@@ -316,15 +319,18 @@ struct BulkListingEdit {
         if let app = descriptionAppend, !app.isEmpty { newDesc = "\(newDesc)\n\n\(app)".trimmingCharacters(in: .whitespaces) }
         if newDesc != currentDesc { patch["description"] = newDesc }
 
-        if let c = condition { patch["condition"] = ProductRepository.webCondition(for: c) }
+        if let condition { patch["condition"] = ProductRepository.webCondition(for: condition) }
 
-        if let b = buyerPaysShipping { patch["buyerPaysShipping"] = b }
-        if let w = setWeightLbs { patch["weightLbs"] = w }
-        if let (l, w, h) = setPackageDimensions {
-            patch["lengthIn"] = l; patch["widthIn"] = w; patch["heightIn"] = h
+        if let buyerPaysShipping { patch["buyerPaysShipping"] = buyerPaysShipping }
+        if let setWeightLbs { patch["weightLbs"] = setWeightLbs }
+        if let box = setPackageDimensions {
+            patch["lengthIn"] = box.lengthIn; patch["widthIn"] = box.widthIn; patch["heightIn"] = box.heightIn
         }
-        if resetHandlingTimeDays { patch["handlingTimeDays"] = NSNull() }
-        else if let h = setHandlingTimeDays { patch["handlingTimeDays"] = h }
+        if resetHandlingTimeDays {
+            patch["handlingTimeDays"] = NSNull()
+        } else if let setHandlingTimeDays {
+            patch["handlingTimeDays"] = setHandlingTimeDays
+        }
         return patch
     }
 }

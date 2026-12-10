@@ -713,9 +713,9 @@ class ProductRepository: ObservableObject {
     /// fields being taken (an empty title is never sent; the contract takes none).
     static func mercariComparePatch(price: Double?, title: String?, description: String?) -> [String: Any] {
         var patch: [String: Any] = [:]
-        if let p = price, p > 0 { patch["listingPrice"] = p }
-        if let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { patch["title"] = t }
-        if let d = description { patch["description"] = d }
+        if let price, price > 0 { patch["listingPrice"] = price }
+        if let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { patch["title"] = title }
+        if let description { patch["description"] = description }
         return patch
     }
 
@@ -740,8 +740,8 @@ enum DraftSaveFailure: Equatable {
     case retryLater
 
     init(_ error: Error) {
-        let ns = error as NSError
-        guard ns.domain == FunctionsErrorDomain, let code = FunctionsErrorCode(rawValue: ns.code) else {
+        let nsError = error as NSError
+        guard nsError.domain == FunctionsErrorDomain, let code = FunctionsErrorCode(rawValue: nsError.code) else {
             self = .retryLater   // NSURLErrorDomain and anything else from the transport
             return
         }

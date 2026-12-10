@@ -492,7 +492,11 @@ struct PhotoToolsView: View {
         Binding(
             get: {
                 guard mode == .split else { return .one }
-                switch splitKind { case .grid: return .grid; case .rows: return .rows; case .boxes: return .boxes }
+                switch splitKind {
+                case .grid: return .grid
+                case .rows: return .rows
+                case .boxes: return .boxes
+                }
             },
             set: { kind in
                 switch kind {
@@ -869,8 +873,11 @@ enum BackgroundRemover {
                 for assetId in targets {
                     guard let index = draft.sourceAssetIdentifiers.firstIndex(of: assetId) else { continue }
                     let source: UIImage?
-                    if let local = draft.image(for: assetId) { source = local.uprighted() }
-                    else { source = await PhotoAsset(identifier: assetId).fullResolutionImage()?.uprighted() }
+                    if let local = draft.image(for: assetId) {
+                        source = local.uprighted()
+                    } else {
+                        source = await PhotoAsset(identifier: assetId).fullResolutionImage()?.uprighted()
+                    }
                     guard let source, let jpeg = try? await whiteBackground(source) else { failed += 1; continue }
                     let removed = draft.removePhoto(assetId: assetId)
                     if let path = removed.firebasePhotoPath { oldPaths.append(path) }

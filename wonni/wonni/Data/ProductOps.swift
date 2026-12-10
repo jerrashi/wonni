@@ -25,7 +25,7 @@ enum ProductOps {
         }
         func ids(_ state: PlatformOutcomeState) -> [String] { platforms.filter { $0.value.state == state }.map(\.key) }
         func names(_ ids: [String]) -> String { ids.map { PlatformBrand.shortName($0) }.joined(separator: ", ") }
-        let detail = (platforms.compactMap { p in p.value.message.map { "\(PlatformBrand.shortName(p.key)): \($0)" } }
+        let detail = (platforms.compactMap { entry in entry.value.message.map { "\(PlatformBrand.shortName(entry.key)): \($0)" } }
             + result.warnings).joined(separator: "\n")
 
         if let warning = result.warnings.first {

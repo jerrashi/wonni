@@ -195,7 +195,7 @@ final class ListingEditFieldsTests: XCTestCase {
         edit.priceAdjustment = 10; edit.isPercentage = true
         edit.titleAppend = "CIB"
         edit.condition = .likeNew
-        edit.setPackageDimensions = (7, 5, 1)
+        edit.setPackageDimensions = PackageDimensions(lengthIn: 7, widthIn: 5, heightIn: 1)
         edit.resetHandlingTimeDays = true
         let patch = edit.productPatch(for: postedListing())
         XCTAssertEqual(patch["listingPrice"] as? Double ?? 0, 11, accuracy: 0.001)

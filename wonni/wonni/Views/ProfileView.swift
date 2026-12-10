@@ -1709,10 +1709,10 @@ struct EditListingSheet: View {
     }
 
     private func applyTemplate(_ template: ListingTemplate) {
-        if let t = template.title, !t.isEmpty { fields.title = t }
-        if let d = template.customDescription, !d.isEmpty { fields.description = d }
-        if let c = template.condition, let cond = ItemCondition(rawValue: c) { fields.condition = cond }
-        if let b = template.brand, !b.isEmpty { fields.brand = b }
+        if let title = template.title, !title.isEmpty { fields.title = title }
+        if let desc = template.customDescription, !desc.isEmpty { fields.description = desc }
+        if let raw = template.condition, let cond = ItemCondition(rawValue: raw) { fields.condition = cond }
+        if let brand = template.brand, !brand.isEmpty { fields.brand = brand }
         if let cat = template.category, !cat.isEmpty { fields.category = cat }
         if let free = template.isFreeShipping { fields.buyerPaysShipping = !free }
         if let w = template.weightLbs { fields.weightText = String(format: "%.2f", w) }
