@@ -584,7 +584,9 @@ class UploadManager: ObservableObject {
             Task { [weak self] in
                 print("[UploadManager] Cleaning up Cloud files for discarded draft \(listingId)")
                 do {
-                    try await ListingRepository.shared.deleteListing(id: listingId)
+                    // Storage only: an unpublished draft has no listings/{id}, and its
+                    // products/{id} is kept on purpose (see removeLocalCopy).
+                    try await StorageService.shared.deleteListingImages(userId: userId!, listingId: listingId)
                 } catch {
                     // Verbose on purpose (2026-09-29): TestFlight reported a "Delete
                     // Failed" alert with no way to see which step actually threw or why —
@@ -731,7 +733,8 @@ class UploadManager: ObservableObject {
     private func deleteProductAndPhotos(productId: String, title: String, onFailure: (() -> Void)?) {
         Task { [weak self] in
             do {
-                try await ProductRepository.shared.deleteProduct(productId: productId)
+                // The server deletes products/{id} and any legacy listings/{id} together.
+                try await callCloudFunction("deleteProductEverywhere", ["productId": productId])
             } catch {
                 print("[UploadManager] Deleting draft \(productId) from the cloud failed: \(error)")
                 onFailure?()
@@ -739,11 +742,7 @@ class UploadManager: ObservableObject {
                 self?.cleanupError = "Couldn't delete \(name) from the cloud. Check your connection and try again."
                 return
             }
-            do {
-                try await ListingRepository.shared.deleteListing(id: productId)
-            } catch {
-                print("[UploadManager] Draft \(productId) deleted; photo cleanup failed: \(error)")
-            }
+            await ListingRepository.shared.deleteListingPhotos(id: productId)
         }
     }
 

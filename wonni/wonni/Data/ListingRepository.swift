@@ -8,6 +8,7 @@
 import Foundation
 import FirebaseFirestore
 import FirebaseAuth
+import FirebaseFunctions
 
 class ListingRepository: ObservableObject {
     static let shared = ListingRepository()
@@ -204,30 +205,46 @@ class ListingRepository: ObservableObject {
         return try? doc.data(as: UserListing.self)
     }
 
-    /// Deletes a listing's photos from Storage, then the Firestore document. Storage runs
-    /// first and is allowed to throw — if it fails, the document is left in place instead
-    /// of being deleted anyway, so a failed cleanup has a retry marker instead of turning
-    /// into a permanently orphaned set of files.
-    func deleteListing(id: String) async throws {
-        if let uid = Auth.auth().currentUser?.uid {
-            do {
-                try await StorageService.shared.deleteListingImages(userId: uid, listingId: id)
-            } catch {
-                print("[ListingRepository] deleteListing(\(id)): Storage cleanup failed, leaving Firestore doc in place — \(error)")
-                throw error
+    /// What `deleteProductEverywhere` reported for one listing.
+    struct DeleteOutcome: Equatable {
+        var deleted: Bool
+        /// "eBay: <reason>" per marketplace that refused; the listing was kept.
+        var failed: [String]
+        /// Marketplaces with no API (Mercari): the seller removes it there.
+        var manualRemoval: [String]
+
+        static func from(_ data: Any?) -> DeleteOutcome {
+            let raw = data as? [String: Any] ?? [:]
+            let failed = (raw["failed"] as? [[String: Any]] ?? []).map { row in
+                "\(PlatformBrand.shortName(row["platform"] as? String ?? "")): \(row["error"] as? String ?? "failed")"
             }
-        } else {
-            print("[ListingRepository] deleteListing(\(id)): no authenticated user — skipping Storage cleanup")
-        }
-        do {
-            try await db.collection(listingsCollection).document(id).delete()
-        } catch {
-            print("[ListingRepository] deleteListing(\(id)): Firestore doc delete failed — \(error)")
-            throw error
+            return DeleteOutcome(deleted: raw["deleted"] as? Bool ?? false, failed: failed,
+                                 manualRemoval: raw["manualRemoval"] as? [String] ?? [])
         }
     }
-    
-    
+
+    /// Deletes a listing everywhere through the server (2026-12-11): every live eBay / Etsy /
+    /// TikTok listing, then products/{id} and the app's listings/{id}. A marketplace refusing
+    /// keeps both docs. Before this the app deleted only listings/{id}, so the item stayed on
+    /// the web and on the marketplaces. Photos are cleaned up after a delete (best effort).
+    func deleteEverywhere(id: String) async throws -> DeleteOutcome {
+        let result = try await Functions.functions().httpsCallable("deleteProductEverywhere").call(["productId": id])
+        let outcome = DeleteOutcome.from(result.data)
+        if outcome.deleted { await deleteListingPhotos(id: id) }
+        return outcome
+    }
+
+    /// The photos this app uploaded under users/{uid}/{id} (skips any a sale or a
+    /// conversation still shows). Storage only: the documents are the server's to delete.
+    func deleteListingPhotos(id: String) async {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        do {
+            try await StorageService.shared.deleteListingImages(userId: uid, listingId: id)
+        } catch {
+            print("[ListingRepository] deleteListingPhotos(\(id)): Storage cleanup failed — \(error)")
+        }
+    }
+
     /// Listens for real-time updates to draft listings.
     func draftsPublisher(completion: @escaping (Result<[UserListing], Error>) -> Void) -> ListenerRegistration? {
         guard let userId = Auth.auth().currentUser?.uid else {
@@ -256,41 +273,24 @@ class ListingRepository: ObservableObject {
 
     // MARK: - Bulk Operations
     
-    /// Bulk deletes multiple listings. Deletes each listing's Storage photos first; only
-    /// listings whose Storage cleanup succeeds get their Firestore document deleted, so a
-    /// failure leaves that one document in place as a retry marker instead of silently
-    /// orphaning its photos.
+    /// Bulk delete: `deleteEverywhere` for each. Throws a summary when any was kept.
     func bulkDelete(listingIds: [String]) async throws {
-        guard let userId = Auth.auth().currentUser?.uid else {
-            throw NSError(domain: "ListingRepository", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
-        }
-
-        var succeededIds: [String] = []
-        var failures: [String: Error] = [:]
+        var kept: [String] = []
         for id in listingIds {
             do {
-                try await StorageService.shared.deleteListingImages(userId: userId, listingId: id)
-                succeededIds.append(id)
+                let outcome = try await deleteEverywhere(id: id)
+                if !outcome.deleted { kept.append(outcome.failed.first ?? "a marketplace refused") }
             } catch {
-                failures[id] = error
+                kept.append(error.localizedDescription)
             }
         }
-
-        if !succeededIds.isEmpty {
-            let batch = db.batch()
-            for id in succeededIds {
-                batch.deleteDocument(db.collection(listingsCollection).document(id))
-            }
-            try await batch.commit()
-        }
-
-        if !failures.isEmpty {
+        if !kept.isEmpty {
             throw NSError(domain: "ListingRepository", code: 500, userInfo: [
-                NSLocalizedDescriptionKey: "\(failures.count) of \(listingIds.count) listings' photos couldn't be fully deleted; those were left in place for retry."
+                NSLocalizedDescriptionKey: "\(kept.count) of \(listingIds.count) listings were kept: \(kept.first!)"
             ])
         }
     }
-    
+
     /// Bulk edit's products/{id} patches, one per listing that changes (read-only: the
     /// caller saves each through productUpdate, which also updates listings/{id}).
     func bulkEditPatches(listingIds: [String], edit: BulkListingEdit) async throws -> [String: [String: Any]] {

@@ -84,3 +84,33 @@ test("missing product is not-found", async () => {
   const { deleters } = recorder();
   await assert.rejects(deleteProductEverywhereCore({ db, uid: "u1", productId: "nope", deleters }), { code: "not-found" });
 });
+
+// 2026-12-11: the app's listings/{id} goes with the product (the app stopped deleting it).
+const listingExists = (db) => db.peek("listings", "p1") !== undefined;
+
+test("deleting the product deletes the caller's listing too", async () => {
+  const db = new FakeFirestore({ products: { p1: { userId: "u1" } }, listings: { p1: { userId: "u1" } } });
+  const r = await deleteProductEverywhereCore({ db, uid: "u1", productId: "p1", deleters: recorder().deleters });
+  assert.equal(r.deleted, true);
+  assert.equal(listingExists(db), false);
+});
+
+test("a failed platform keeps the listing as well as the product", async () => {
+  const db = new FakeFirestore({ products: { p1: { userId: "u1", crossPostStatus: { ebay: "active" } } }, listings: { p1: { userId: "u1" } } });
+  await deleteProductEverywhereCore({ db, uid: "u1", productId: "p1", deleters: recorder({ ebay: "down" }).deleters });
+  assert.equal(listingExists(db), true);
+});
+
+test("someone else's listing at the id is never deleted", async () => {
+  const db = new FakeFirestore({ products: { p1: { userId: "u1" } }, listings: { p1: { userId: "u2" } } });
+  await deleteProductEverywhereCore({ db, uid: "u1", productId: "p1", deleters: recorder().deleters });
+  assert.equal(listingExists(db), true);
+});
+
+test("an old app listing with no product doc is deleted on its own", async () => {
+  const db = new FakeFirestore({ listings: { p1: { userId: "u1" } } });
+  const r = await deleteProductEverywhereCore({ db, uid: "u1", productId: "p1", deleters: recorder().deleters });
+  assert.equal(r.deleted, true);
+  assert.equal(listingExists(db), false);
+  await assert.rejects(deleteProductEverywhereCore({ db: new FakeFirestore({ listings: { p1: { userId: "u2" } } }), uid: "u1", productId: "p1", deleters: recorder().deleters }), { code: "not-found" });
+});

@@ -58,6 +58,17 @@ final class PostToPlanTests: XCTestCase {
         XCTAssertEqual(ProductRepository.MercariStateAction.pendingTimedOut.rawValue, "pendingTimedOut", "the contract's word")
     }
 
+    func testDeleteOutcomeReadsTheServersAnswer() {
+        let kept = ListingRepository.DeleteOutcome.from([
+            "deleted": false, "removedFrom": ["etsy"],
+            "failed": [["platform": "ebay", "error": "eBay is down"]], "manualRemoval": ["mercari"],
+        ])
+        XCTAssertFalse(kept.deleted)
+        XCTAssertEqual(kept.failed, ["eBay: eBay is down"])
+        XCTAssertEqual(kept.manualRemoval, ["mercari"])
+        XCTAssertFalse(ListingRepository.DeleteOutcome.from(nil).deleted, "no answer is not a delete")
+    }
+
     func testParseMercariItemId() {
         XCTAssertEqual(PostToPlan.parseMercariItemId("https://www.mercari.com/us/item/m23826311488/?ref=x"), "m23826311488")
         XCTAssertEqual(PostToPlan.parseMercariItemId("  m62941505446 "), "m62941505446")

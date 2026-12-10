@@ -55,7 +55,18 @@ function livePlatforms(product) {
 async function deleteProductEverywhereCore({ db, uid, productId, deleters }) {
   const ref = db.collection("products").doc(productId);
   const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError("not-found", "Product not found.");
+  // The app's copy (listings/{id}) goes with the product (2026-12-11: the app used to
+  // delete only this one, so a deleted item stayed on the web). Only the caller's own:
+  // product ids can be client-chosen.
+  const listingRef = db.collection("listings").doc(productId);
+  const listingSnap = await listingRef.get();
+  const ownListing = listingSnap.exists && listingSnap.data().userId === uid;
+  if (!snap.exists) {
+    // Old app listings with no product doc: nothing is on a marketplace through Wonni.
+    if (!ownListing) throw new HttpsError("not-found", "Product not found.");
+    await listingRef.delete();
+    return { deleted: true, removedFrom: [], failed: [], manualRemoval: [] };
+  }
   const product = snap.data();
   if (product.userId !== uid) throw new HttpsError("permission-denied", "Not your product.");
 
@@ -75,6 +86,7 @@ async function deleteProductEverywhereCore({ db, uid, productId, deleters }) {
 
   if (failed.length) return { deleted: false, removedFrom, failed, manualRemoval: manual };
   await ref.delete();
+  if (ownListing) await listingRef.delete();
   return { deleted: true, removedFrom, failed: [], manualRemoval: manual };
 }
 

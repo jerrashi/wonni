@@ -698,20 +698,19 @@ struct ProfileView: View {
     
     private func deleteListing(_ listing: UserListing) async {
         guard let id = listing.id else { return }
-        // Delete from API-based platforms first (eBay, Etsy). Best-effort — never blocks Wonni delete.
-        // Mercari/Facebook are web-only and cannot be deleted programmatically.
-        let postedPlatforms = listing.crossPostStatus?
-            .filter { $0.value == "posted" }
-            .map { $0.key } ?? []
-        if !postedPlatforms.isEmpty {
-            await IntegrationRepository.shared.triggerCrossDelete(listingId: id, platforms: postedPlatforms)
-        }
+        // One server call, same as the web: off eBay / Etsy / TikTok first, then both docs.
+        // A marketplace refusing keeps the listing (it would still be for sale there).
         do {
-            try await ListingRepository.shared.deleteListing(id: id)
-            listings.removeAll { $0.id == id }
+            let outcome = try await ListingRepository.shared.deleteEverywhere(id: id)
+            if outcome.deleted {
+                listings.removeAll { $0.id == id }
+            } else {
+                deleteErrorMessage = "Kept, because it couldn't be removed from \(outcome.failed.joined(separator: "; ")). Try again."
+                showDeleteError = true
+            }
         } catch {
             print("[ProfileView] Failed to delete listing: \(error)")
-            deleteErrorMessage = "Couldn't fully delete this listing's photos, so it was kept — please try again."
+            deleteErrorMessage = "Couldn't delete this listing. Check your connection and try again."
             showDeleteError = true
         }
     }
