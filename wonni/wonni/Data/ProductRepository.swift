@@ -369,40 +369,6 @@ class ProductRepository: ObservableObject {
 
     // MARK: Edits → API platforms
 
-    /// The fields of `products/{id}` an edit to a `UserListing` can change, mapped the
-    /// way the Cloud Functions read them. Deliberately NOT the cross-post status / ids
-    /// (the eBay and Etsy functions own those on the product doc, with their own
-    /// vocabulary — "active", not the app's "posted"), nor `isDraft` / `userId`.
-    /// Pure, so the mapping is unit-tested (ListingEditProductPatchTests).
-    static func editPatch(from listing: UserListing, publicURL: (String) -> String) -> [String: Any] {
-        var data: [String: Any] = [:]
-        // Only what the listing actually has: an absent value must not null out the
-        // product's own (a missing price would unpublish-proof the product).
-        if let title = listing.customTitle, !title.isEmpty { data["title"] = title }
-        if let description = listing.customDescription { data["description"] = description }
-        if let price = listing.price, price > 0 { data["listingPrice"] = price }
-        data["condition"] = webCondition(for: listing.condition)
-        if let category = listing.category { data["category"] = category }
-        if let brand = listing.brand { data["brand"] = brand }
-        if let tags = listing.tags { data["tags"] = tags }
-        if let note = listing.personalNote { data["personalNote"] = note }
-        // `listing.photoPaths` is mixed: bare Storage keys and full URLs. The functions
-        // read `products.images` as fetchable URLs (eBay downloads them).
-        data["images"] = listing.photoPaths.map { $0.hasPrefix("http") ? $0 : publicURL($0) }
-        if let quantity = listing.quantity { data["quantity"] = quantity }
-        if let shipping = listing.shippingInfo {
-            data["buyerPaysShipping"] = shipping.buyerPaysShipping
-            if let handling = shipping.handlingTimeDays { data["handlingTimeDays"] = handling }
-            if let weight = shipping.weightLbs { data["weightLbs"] = weight }
-            if let dims = shipping.packageDimensions {
-                data["lengthIn"] = dims.lengthIn
-                data["widthIn"] = dims.widthIn
-                data["heightIn"] = dims.heightIn
-            }
-        }
-        return data
-    }
-
     /// The fields a draft's Edit screen changes, as `productUpdate` takes them (One Edit
     /// screen step 2, 2026-12-10: drafts and live listings are the same products/{id}
     /// doc and save through the same call). A cleared field is sent as null so it clears
@@ -477,24 +443,6 @@ class ProductRepository: ObservableObject {
         data["estimatedShippingDays"] = Int(fields.estimatedDays) ?? 3
         data["handlingTimeDays"] = orNull(fields.handlingTimeDays)
         return data
-    }
-
-    /// Saves an edited listing through `productUpdate` (the same call the web's Save
-    /// makes): the server writes `products/{id}` and pushes the edit to every
-    /// marketplace the product is live on (eBay, Etsy, TikTok; Mercari comes back as
-    /// `needsClient`).
-    ///
-    /// The app still edits `listings/{id}`, which the functions don't read, so EVERY
-    /// "save edits" call site must come through here. Returns nil when the listing
-    /// doc is gone. Marketplace failures don't throw: they are in the response
-    /// (`ProductOps.summarize`).
-    @discardableResult
-    /// `extra`: product-only fields the listing doc doesn't hold (Edit's Paid = `sourcePrice`).
-    func pushListingEdits(listingId: String, extra: [String: Any] = [:]) async throws -> ProductUpdateResponse? {
-        guard let listing = try await ListingRepository.shared.fetchListing(id: listingId) else { return nil }
-        var patch = Self.editPatch(from: listing) { StorageService.shared.publicURL(forPath: $0) }
-        patch.merge(extra) { _, new in new }
-        return try await ProductOps.update(productId: listingId, fields: patch)
     }
 
     /// `products/{listing.id}` twin for a `UserListing` written straight into `listings`
@@ -752,6 +700,16 @@ class ProductRepository: ObservableObject {
 
     /// `ItemCondition` raw value → the canonical `product.condition` both apps and every
     /// function read (`new|likenew|good|fair|forparts`, functions/conditions.js).
+    /// Mercari compare's "use Mercari's version": products/{id} field names, only the
+    /// fields being taken (an empty title is never sent; the contract takes none).
+    static func mercariComparePatch(price: Double?, title: String?, description: String?) -> [String: Any] {
+        var patch: [String: Any] = [:]
+        if let p = price, p > 0 { patch["listingPrice"] = p }
+        if let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { patch["title"] = t }
+        if let d = description { patch["description"] = d }
+        return patch
+    }
+
     static func webCondition(for condition: ItemCondition) -> String {
         switch condition.merged {
         case .new: return "new"

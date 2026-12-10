@@ -2930,17 +2930,15 @@ struct MercariSyncSheet: View {
         guard let listingId = listing.id else { return }
         isApplying = true
         applyError = nil
-        var update: [String: Any] = ["updatedAt": Timestamp(date: Date())]
-        if priceDiffers && applyPrice, let m = loader.priceDollars { update["price"] = m }
-        if titleDiffers && applyTitle, let t = loader.name { update["customTitle"] = t }
-        if descriptionDiffers && applyDescription, let d = loader.descriptionText { update["customDescription"] = d }
+        let patch = ProductRepository.mercariComparePatch(
+            price: priceDiffers && applyPrice ? loader.priceDollars : nil,
+            title: titleDiffers && applyTitle ? loader.name : nil,
+            description: descriptionDiffers && applyDescription ? loader.descriptionText : nil)
         do {
-            try await Firestore.firestore().collection("listings").document(listingId).updateData(update)
-            // Cascade any field changes to eBay in one call
-            let anyFieldChanged = priceDiffers || titleDiffers || descriptionDiffers
-            if anyFieldChanged && listing.crossPostStatus?["ebay"] == "posted" {
-                Task { try? await ProductRepository.shared.pushListingEdits(listingId: listingId) }
-            }
+            // products/{id} first; the server copies it onto listings/{id} and every
+            // live eBay / Etsy / TikTok listing (it used to reach products/{id} only
+            // when the item was on eBay).
+            if !patch.isEmpty { _ = try await ProductOps.update(productId: listingId, fields: patch) }
             if soldDiffers {
                 // Enrich before recording so the sale is written complete on the common path
                 // (github issue #24) — this is a direct user action (tapping Apply), not a
@@ -4886,17 +4884,12 @@ class MercariSyncManager: ObservableObject {
             let titleDiff = result.title != nil && result.title != listing.customTitle
             let descDiff = result.description != nil && result.description != listing.customDescription
 
-            var update: [String: Any] = ["updatedAt": FieldValue.serverTimestamp()]
-            if applyPrice && priceDiff, let p = result.price { update["price"] = p }
-            if applyTitle && titleDiff, let t = result.title { update["customTitle"] = t }
-            if applyDescription && descDiff, let d = result.description { update["customDescription"] = d }
-
-            if !update.keys.filter({ $0 != "updatedAt" }).isEmpty {
-                try? await Firestore.firestore().collection("listings").document(listingId).updateData(update)
-            }
-
-            if applyPrice && priceDiff && ebayIsPosted {
-                try? await ProductRepository.shared.pushListingEdits(listingId: listingId)
+            let patch = ProductRepository.mercariComparePatch(
+                price: applyPrice && priceDiff ? result.price : nil,
+                title: applyTitle && titleDiff ? result.title : nil,
+                description: applyDescription && descDiff ? result.description : nil)
+            if !patch.isEmpty {
+                _ = try? await ProductOps.update(productId: listingId, fields: patch)
             }
 
             if applyStatus && mercariIsSold {

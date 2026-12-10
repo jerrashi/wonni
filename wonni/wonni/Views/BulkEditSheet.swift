@@ -533,8 +533,7 @@ struct BulkEditSheet: View {
             do {
                 if hasFieldChanges {
                     let dims: (Double, Double, Double)? = hasDimensions ? (lengthIn!, widthIn!, heightIn!) : nil
-                    let changedIds = try await ListingRepository.shared.bulkUpdate(
-                        listingIds: Array(selectedListingIds),
+                    let edit = BulkListingEdit(
                         priceAdjustment: adjustment,
                         isPercentage: isPercentage,
                         isPriceSet: isPriceSet,
@@ -551,16 +550,12 @@ struct BulkEditSheet: View {
                         setHandlingTimeDays: handlingTimeDaysValue > 0 ? handlingTimeDaysValue : nil,
                         resetHandlingTimeDays: resetHandlingTimeToDefault
                     )
-
-                    // productUpdate saves each edit to products/{id} and updates every
-                    // live eBay / Etsy / TikTok listing (server decides where it is
-                    // live). Skipped when going out of stock: markSoldOutAndCascade
-                    // ends/hides those listings anyway.
-                    if !markOutOfStock {
-                        pushes = changedIds.map { id in
-                            Task { _ = try? await ProductRepository.shared.pushListingEdits(listingId: id) }
-                        }
-                    }
+                    let patches = try await ListingRepository.shared.bulkEditPatches(
+                        listingIds: Array(selectedListingIds), edit: edit)
+                    // productUpdate saves each edit to products/{id}, copies it onto
+                    // listings/{id} and updates every live eBay / Etsy / TikTok listing.
+                    // It runs even when going out of stock: it is the save itself now.
+                    pushes = Self.saveEdits(patches)
                 }
 
                 if backgroundScope != .off {
@@ -599,6 +594,44 @@ struct BulkEditSheet: View {
                 }
             }
         }
+    }
+
+    /// A task-row job: one productUpdate per edited listing. Profile reloads when the
+    /// last one lands (`.listingSaved`). Returns the saves so later jobs can wait.
+    static func saveEdits(_ patches: [String: [String: Any]]) -> [Task<Void, Never>] {
+        guard !patches.isEmpty else { return [] }
+        let taskId = UUID()
+        let total = patches.count
+        let counter = SaveCounter()
+        Task { @MainActor in
+            AppTaskQueue.shared.begin(id: taskId, label: "Saving \(total) listing\(total == 1 ? "" : "s")", progress: 0)
+        }
+        let saves: [Task<Void, Never>] = patches.map { id, patch in
+            Task {
+                let ok = (try? await ProductOps.update(productId: id, fields: patch)) != nil
+                let (done, failed) = await counter.record(ok: ok)
+                await MainActor.run {
+                    AppTaskQueue.shared.update(id: taskId, detail: "\(done) of \(total)",
+                                               progress: Double(done) / Double(total))
+                    guard done == total else { return }
+                    if failed > 0 {
+                        AppTaskQueue.shared.update(id: taskId, label: "Couldn't save \(failed) of \(total)",
+                                                   detail: "Try the edit again", isError: true,
+                                                   onTap: { AppTaskQueue.shared.dismiss(id: taskId) })
+                    } else {
+                        AppTaskQueue.shared.update(id: taskId, label: "Saved \(total) listing\(total == 1 ? "" : "s")")
+                        AppTaskQueue.shared.complete(id: taskId)
+                    }
+                    NotificationCenter.default.post(name: .listingSaved, object: nil)
+                }
+            }
+        }
+        return saves
+    }
+
+    private actor SaveCounter {
+        var done = 0, failed = 0
+        func record(ok: Bool) -> (Int, Int) { done += 1; if !ok { failed += 1 }; return (done, failed) }
     }
 
     /// A task-row job: one `removeProductBackgrounds` call per listing (listing id =

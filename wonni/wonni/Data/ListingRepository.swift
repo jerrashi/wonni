@@ -403,101 +403,17 @@ class ListingRepository: ObservableObject {
         }
     }
     
-    /// Bulk updates listings with relative/appended values.
-    func bulkUpdate(
-        listingIds: [String],
-        priceAdjustment: Double? = nil,
-        isPercentage: Bool = false,
-        isPriceSet: Bool = false,
-        minimumPrice: Double = 0.01,
-        maximumPrice: Double? = nil,
-        titlePrepend: String? = nil,
-        titleAppend: String? = nil,
-        descriptionPrepend: String? = nil,
-        descriptionAppend: String? = nil,
-        condition: ItemCondition? = nil,
-        buyerPaysShipping: Bool? = nil,
-        setWeightLbs: Double? = nil,
-        setPackageDimensions: (Double, Double, Double)? = nil,
-        setHandlingTimeDays: Int? = nil,
-        resetHandlingTimeDays: Bool = false
-    ) async throws -> [String] {
-        // Returns the ids that changed; the caller pushes those to products/{id}
-        // and every live platform (pushProductEdits, 2026-11-24).
-        var updates: [String: [String: Any]] = [:]
-
-        // Fetch current states to compute new values
+    /// Bulk edit's products/{id} patches, one per listing that changes (read-only: the
+    /// caller saves each through productUpdate, which also updates listings/{id}).
+    func bulkEditPatches(listingIds: [String], edit: BulkListingEdit) async throws -> [String: [String: Any]] {
+        var patches: [String: [String: Any]] = [:]
         for id in listingIds {
             let doc = try await db.collection(listingsCollection).document(id).getDocument()
             guard let listing = try? doc.data(as: UserListing.self) else { continue }
-
-            var data: [String: Any] = [:]
-            
-            if let adj = priceAdjustment {
-                var newPrice = listing.price ?? minimumPrice
-                
-                if isPriceSet {
-                    newPrice = adj
-                } else if isPercentage {
-                    newPrice = newPrice * (1.0 + (adj / 100.0))
-                } else {
-                    newPrice = newPrice + adj
-                }
-                
-                newPrice = max(newPrice, minimumPrice)
-                if let maxP = maximumPrice {
-                    newPrice = min(newPrice, maxP)
-                }
-                data["price"] = newPrice
-            }
-            
-            let currentTitle = listing.customTitle ?? ""
-            var newTitle = currentTitle
-            if let pre = titlePrepend, !pre.isEmpty { newTitle = "\(pre) \(newTitle)".trimmingCharacters(in: .whitespaces) }
-            if let app = titleAppend, !app.isEmpty { newTitle = "\(newTitle) \(app)".trimmingCharacters(in: .whitespaces) }
-            if newTitle != currentTitle { data["customTitle"] = newTitle }
-            
-            let currentDesc = listing.customDescription ?? ""
-            var newDesc = currentDesc
-            if let pre = descriptionPrepend, !pre.isEmpty { newDesc = "\(pre)\n\n\(newDesc)".trimmingCharacters(in: .whitespaces) }
-            if let app = descriptionAppend, !app.isEmpty { newDesc = "\(newDesc)\n\n\(app)".trimmingCharacters(in: .whitespaces) }
-            if newDesc != currentDesc { data["customDescription"] = newDesc }
-            
-            if let newCondition = condition {
-                data["condition"] = newCondition.rawValue
-            }
-            
-            if buyerPaysShipping != nil || setWeightLbs != nil || setPackageDimensions != nil || setHandlingTimeDays != nil || resetHandlingTimeDays {
-                var info = listing.shippingInfo ?? ShippingInfo(buyerPaysShipping: true, handlingFee: 0, estimatedShippingDays: 3)
-                if let buyerPays = buyerPaysShipping { info.buyerPaysShipping = buyerPays }
-                if let w = setWeightLbs { info.weightLbs = w }
-                if let (l, w, h) = setPackageDimensions {
-                    info.packageDimensions = PackageDimensions(lengthIn: l, widthIn: w, heightIn: h)
-                }
-                if resetHandlingTimeDays {
-                    info.handlingTimeDays = nil
-                } else if let h = setHandlingTimeDays {
-                    info.handlingTimeDays = h
-                }
-                data["shippingInfo"] = try? Firestore.Encoder().encode(info)
-            }
-            
-            if !data.isEmpty {
-                data["updatedAt"] = FieldValue.serverTimestamp()
-                updates[id] = data
-            }
+            let patch = edit.productPatch(for: listing)
+            if !patch.isEmpty { patches[id] = patch }
         }
-        
-        guard !updates.isEmpty else { return [] }
-        
-        // Apply computed updates in a batch
-        let batch = db.batch()
-        for (id, data) in updates {
-            let ref = db.collection(listingsCollection).document(id)
-            batch.updateData(data, forDocument: ref)
-        }
-        try await batch.commit()
-        return Array(updates.keys)
+        return patches
     }
 
     func findListingByMercariId(_ mercariId: String) async -> (listingId: String, coverPhotoPath: String?)? {
@@ -509,5 +425,63 @@ class ListingRepository: ObservableObject {
               let listing = try? doc.data(as: UserListing.self),
               let id = listing.id else { return nil }
         return (listingId: id, coverPhotoPath: listing.coverPhotoPath)
+    }
+}
+
+/// One Bulk edit, applied to each selected listing. The result is a products/{id} patch
+/// in productUpdate's field names (2026-12-11: the app no longer writes listings/{id}
+/// here; the server copies the saved fields onto it).
+struct BulkListingEdit {
+    var priceAdjustment: Double? = nil
+    var isPercentage = false
+    var isPriceSet = false
+    var minimumPrice: Double = 0.01
+    var maximumPrice: Double? = nil
+    var titlePrepend: String? = nil
+    var titleAppend: String? = nil
+    var descriptionPrepend: String? = nil
+    var descriptionAppend: String? = nil
+    var condition: ItemCondition? = nil
+    var buyerPaysShipping: Bool? = nil
+    var setWeightLbs: Double? = nil
+    var setPackageDimensions: (Double, Double, Double)? = nil
+    var setHandlingTimeDays: Int? = nil
+    var resetHandlingTimeDays = false
+
+    func productPatch(for listing: UserListing) -> [String: Any] {
+        var patch: [String: Any] = [:]
+
+        if let adj = priceAdjustment {
+            var newPrice = listing.price ?? minimumPrice
+            if isPriceSet { newPrice = adj }
+            else if isPercentage { newPrice *= 1.0 + adj / 100.0 }
+            else { newPrice += adj }
+            newPrice = max(newPrice, minimumPrice)
+            if let maxP = maximumPrice { newPrice = min(newPrice, maxP) }
+            if abs(newPrice - (listing.price ?? -1)) >= 0.005 { patch["listingPrice"] = newPrice }
+        }
+
+        let currentTitle = listing.customTitle ?? ""
+        var newTitle = currentTitle
+        if let pre = titlePrepend, !pre.isEmpty { newTitle = "\(pre) \(newTitle)".trimmingCharacters(in: .whitespaces) }
+        if let app = titleAppend, !app.isEmpty { newTitle = "\(newTitle) \(app)".trimmingCharacters(in: .whitespaces) }
+        if newTitle != currentTitle, !newTitle.isEmpty { patch["title"] = newTitle }
+
+        let currentDesc = listing.customDescription ?? ""
+        var newDesc = currentDesc
+        if let pre = descriptionPrepend, !pre.isEmpty { newDesc = "\(pre)\n\n\(newDesc)".trimmingCharacters(in: .whitespaces) }
+        if let app = descriptionAppend, !app.isEmpty { newDesc = "\(newDesc)\n\n\(app)".trimmingCharacters(in: .whitespaces) }
+        if newDesc != currentDesc { patch["description"] = newDesc }
+
+        if let c = condition { patch["condition"] = ProductRepository.webCondition(for: c) }
+
+        if let b = buyerPaysShipping { patch["buyerPaysShipping"] = b }
+        if let w = setWeightLbs { patch["weightLbs"] = w }
+        if let (l, w, h) = setPackageDimensions {
+            patch["lengthIn"] = l; patch["widthIn"] = w; patch["heightIn"] = h
+        }
+        if resetHandlingTimeDays { patch["handlingTimeDays"] = NSNull() }
+        else if let h = setHandlingTimeDays { patch["handlingTimeDays"] = h }
+        return patch
     }
 }

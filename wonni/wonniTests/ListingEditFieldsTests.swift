@@ -79,15 +79,6 @@ final class ListingEditFieldsTests: XCTestCase {
         XCTAssertEqual(item.aiSuggestedBrand, "Sony", "nil means the old screen never showed it")
     }
 
-    func testEditPatchCarriesTagsAndNote() {
-        var listing = UserListing(id: "L1", userId: "u1", catalogItemId: "c1")
-        listing.tags = ["kpop"]
-        listing.personalNote = "Binder 2"
-        let patch = ProductRepository.editPatch(from: listing) { $0 }
-        XCTAssertEqual(patch["tags"] as? [String], ["kpop"])
-        XCTAssertEqual(patch["personalNote"] as? String, "Binder 2")
-    }
-
     // MARK: Draft save → productUpdate (step 2)
 
     func testADraftSavesTheFormsFieldsWithClearedOnesAsNull() {
@@ -195,5 +186,37 @@ final class ListingEditFieldsTests: XCTestCase {
         XCTAssertEqual(try decode("forparts"), .forParts)
         XCTAssertEqual(try decode("likeNew"), .likeNew)
         XCTAssertEqual(try decode("something-else"), .good, "never fail the whole listing")
+    }
+
+    // MARK: Bulk edit + Mercari compare → productUpdate (2026-12-11)
+
+    func testBulkEditBuildsAProductPatchNotAListingOne() {
+        var edit = BulkListingEdit()
+        edit.priceAdjustment = 10; edit.isPercentage = true
+        edit.titleAppend = "CIB"
+        edit.condition = .likeNew
+        edit.setPackageDimensions = (7, 5, 1)
+        edit.resetHandlingTimeDays = true
+        let patch = edit.productPatch(for: postedListing())
+        XCTAssertEqual(patch["listingPrice"] as? Double ?? 0, 11, accuracy: 0.001)
+        XCTAssertEqual(patch["title"] as? String, "Old CIB")
+        XCTAssertEqual(patch["condition"] as? String, "likenew")
+        XCTAssertEqual(patch["heightIn"] as? Double, 1)
+        XCTAssertTrue(patch["handlingTimeDays"] is NSNull)
+        for key in ["price", "customTitle", "shippingInfo", "updatedAt"] {
+            XCTAssertNil(patch[key], "\(key) is a listings/{id} name")
+        }
+    }
+
+    func testBulkEditWithNothingForThisListingSendsNothing() {
+        var edit = BulkListingEdit()
+        edit.priceAdjustment = 10; edit.isPriceSet = true   // already $10
+        XCTAssertTrue(edit.productPatch(for: postedListing()).isEmpty)
+    }
+
+    func testMercariCompareSendsOnlyTheTakenFields() {
+        let patch = ProductRepository.mercariComparePatch(price: 12, title: "  ", description: nil)
+        XCTAssertEqual(patch as NSDictionary, ["listingPrice": 12.0] as NSDictionary)
+        XCTAssertTrue(ProductRepository.mercariComparePatch(price: 0, title: nil, description: nil).isEmpty)
     }
 }
