@@ -472,6 +472,22 @@ class ProductRepository: ObservableObject {
     /// existing call site compiles unchanged) purely so this is the ONE place a
     /// future caller needs to touch to start carrying variants through this path,
     /// instead of this method silently dropping them the way it does today.
+    /// "Import a listing by link" (ImportListingSheet, BulkImportManager): writes
+    /// products/{id}, then publishes it with postToWonni, which creates the app's
+    /// listings/{id} (2026-12-11: the importers used to write listings/{id} themselves).
+    /// No price: it stays a draft (postToWonni refuses to publish without one). Returns
+    /// whether it was published.
+    @discardableResult
+    func importAsListing(_ listing: UserListing) async throws -> Bool {
+        var listing = listing
+        let publish = (listing.price ?? 0) > 0
+        if !publish { listing.status = .draft }
+        try await syncProductFromListing(listing)
+        guard publish, let id = listing.id else { return false }
+        try await callCloudFunction("postToWonni", ["productId": id])
+        return true
+    }
+
     func syncProductFromListing(
         _ listing: UserListing,
         options: [Option]? = nil,

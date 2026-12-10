@@ -176,11 +176,8 @@ struct ImportListingSheet: View {
                 crossPostStatus: crossPostStatus,
                 crossPostListingIds: crossPostIds
             )
-            _ = try await ListingRepository.shared.saveDraft(listing)
-            // See ProductRepository.syncProductFromListing — this listing was
-            // written straight into `listings`, so it needs its `products/{id}`
-            // twin created here too.
-            try? await ProductRepository.shared.syncProductFromListing(listing)
+            // products/{id} first, then postToWonni creates the app's listings/{id}.
+            try await ProductRepository.shared.importAsListing(listing)
 
             dismiss()
         } catch {
