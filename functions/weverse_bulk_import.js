@@ -186,7 +186,7 @@ exports.weverseBulkImportProducts = onCall(
             );
 
             // iOS passes each item's own UUID (client_product_id.js).
-            const { ref: docRef, madeOn } = await newProductRef(db, item.productId);
+            const { ref: docRef, madeOn } = await newProductRef(db, item.productId, uid);
             const newProduct = buildNewProductDoc({
               userId: uid,
               source: "weverse",

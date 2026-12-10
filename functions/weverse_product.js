@@ -362,7 +362,7 @@ exports.weverseImportProduct = onCall(
     // AI enrichment is opt-in now (see "AI autofill" / post-time gap-fill).
 
     // iOS passes its own UUID so a phone import is a phone draft (client_product_id.js).
-    const { ref: docRef, madeOn } = await newProductRef(db, request.data?.productId);
+    const { ref: docRef, madeOn } = await newProductRef(db, request.data?.productId, uid);
 
     // Build new schema product
     const newProduct = buildNewProductDoc({

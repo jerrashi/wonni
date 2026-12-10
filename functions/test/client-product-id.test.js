@@ -32,3 +32,19 @@ test("regression: a UUID already in use is never overwritten", async () => {
   assert.notEqual(ref.id, UUID);
   assert.equal(madeOn, null);
 });
+
+test("regression: the id of someone else's listing is never used (it would point at their listing)", async () => {
+  const db = new FakeFirestore();
+  await db.collection("listings").doc(UUID).set({ userId: "someone-else", customTitle: "theirs" });
+  const { ref, madeOn } = await newProductRef(db, UUID, "me");
+  assert.notEqual(ref.id, UUID);
+  assert.equal(madeOn, null);
+});
+
+test("the caller's own listing at that id doesn't block it", async () => {
+  const db = new FakeFirestore();
+  await db.collection("listings").doc(UUID).set({ userId: "me" });
+  const { ref, madeOn } = await newProductRef(db, UUID, "me");
+  assert.equal(ref.id, UUID);
+  assert.equal(madeOn, "phone");
+});

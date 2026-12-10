@@ -300,7 +300,7 @@ exports.aliexpressImportProduct = onCall(
 
     // Create Firestore product document
     // iOS passes its own UUID so a phone import is a phone draft (client_product_id.js).
-    const { ref: docRef, madeOn } = await newProductRef(db, request.data?.productId);
+    const { ref: docRef, madeOn } = await newProductRef(db, request.data?.productId, uid);
     const { options, variants } = dropSingleChoice(mapAliexpressVariants(product.variants, docRef.id));
     const finalImages = storedImages.length ? storedImages : product.images.slice(0, MAX_IMAGES);
     const sourceImages = product.images.slice(0, MAX_IMAGES); // Original AliExpress CDN URLs

@@ -45,8 +45,12 @@ service cloud.firestore {
       // as PERMISSION_DENIED, tripping the "Delete Failed" alert for nothing (W8).
       allow delete: if request.auth != null
                     && (resource == null || request.auth.uid == resource.data.userId);
+      // A listing shares its product's id. Not at the id of someone else's product
+      // (postToWonni would then see "already posted" for them, 2026-12-11).
       allow create: if request.auth != null
-                    && request.auth.uid == request.resource.data.userId;
+                    && request.auth.uid == request.resource.data.userId
+                    && (!exists(/databases/$(database)/documents/products/$(listingId))
+                        || get(/databases/$(database)/documents/products/$(listingId)).data.userId == request.auth.uid);
     }
 
     // ── AliExpress restock orders (functions/purchase_orders.js) ──────────────
@@ -91,7 +95,12 @@ service cloud.firestore {
     // action (see wonni_dropship's postToWonni function), never automatically.
     match /products/{productId} {
       allow read, write: if request.auth != null && request.auth.uid == resource.data.userId;
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      // Not at the id of someone else's listing: productUpdate / postToWonni key the
+      // listing off the product id (2026-12-11, security review; the functions'
+      // client_product_id.js refuses the same ids for imports).
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId
+                    && (!exists(/databases/$(database)/documents/listings/$(productId))
+                        || get(/databases/$(database)/documents/listings/$(productId)).data.userId == request.auth.uid);
     }
 
     // ── Background posting jobs (post_jobs.js) ───────────────────────────────────
