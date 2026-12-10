@@ -26,7 +26,7 @@ service cloud.firestore {
 
     // ── Listings ──────────────────────────────────────────────────────────────
     // Readable by all authenticated users (buyers need to browse).
-    // Only the listing owner can write.
+    // Only the server writes (see below).
     match /listings/{listingId} {
       // Readable by all if not a draft and the seller isn't mid-account-deletion,
       // or if the user is the owner (owner keeps read access even while
@@ -35,22 +35,12 @@ service cloud.firestore {
                     (resource.data.status != "draft" && resource.data.sellerDeletionPending != true)
                     || request.auth.uid == resource.data.userId
                   );
-      allow update: if request.auth != null
-                    && request.auth.uid == resource.data.userId
-                    && request.resource.data.userId == resource.data.userId;
-      // resource == null: deleting a non-existent doc must be a no-op, not a deny.
-      // Drafts live only in SwiftData until publish, so every draft-discard cleanup
-      // ends with a delete against a doc that was never created — with the plain
-      // owner check, rules evaluate resource.data on null, error out, and surface
-      // as PERMISSION_DENIED, tripping the "Delete Failed" alert for nothing (W8).
-      allow delete: if request.auth != null
-                    && (resource == null || request.auth.uid == resource.data.userId);
-      // A listing shares its product's id. Not at the id of someone else's product
-      // (postToWonni would then see "already posted" for them, 2026-12-11).
-      allow create: if request.auth != null
-                    && request.auth.uid == request.resource.data.userId
-                    && (!exists(/databases/$(database)/documents/products/$(listingId))
-                        || get(/databases/$(database)/documents/products/$(listingId)).data.userId == request.auth.uid);
+      // Server-only since 2026-12-11 (One Edit step 3): the functions (Admin SDK, which
+      // skips these rules) write the app's copy of a product — postToWonni creates it,
+      // productUpdate / the stock calls / mercariListingState / facebookListingState keep it
+      // in step, deleteProductEverywhere deletes it. App builds from before 2026-12-11
+      // still wrote it directly; those writes are now refused.
+      allow write: if false;
     }
 
     // ── AliExpress restock orders (functions/purchase_orders.js) ──────────────
