@@ -135,7 +135,9 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
     try {
       const listingRef = db.collection("listings").doc(productId);
       const listingSnap = await listingRef.get();
-      if (listingSnap.exists) {
+      // Only the caller's own listing: product ids can be chosen by the client, so a
+      // product could share its id with someone else's listing.
+      if (listingSnap.exists && listingSnap.data().userId === uid) {
         const mirror = listingMirrorPatch(Object.keys(patch), product, listingSnap.data());
         if (Object.keys(mirror).length) await listingRef.update({ ...mirror, updatedAt: now });
       }

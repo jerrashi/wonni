@@ -194,3 +194,11 @@ test("app condition spelling covers every canonical value", () => {
   assert.deepEqual(["new", "likenew", "good", "fair", "forparts"].map(toAppCondition), ["new", "likeNew", "good", "fair", "forParts"]);
   assert.equal(toAppCondition(null), null);
 });
+
+test("security: someone else's listing at the same id is never written", async () => {
+  const db = seedWithListing({}, { userId: "someone-else", customTitle: "Theirs" });
+  const { deps: d } = deps();
+  await run(db, { title: "Mine" }, d);
+  assert.equal((await readListing(db)).customTitle, "Theirs");
+  assert.equal((await read(db)).title, "Mine", "the caller's own product still saves");
+});
