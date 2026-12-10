@@ -123,7 +123,14 @@ module.exports = {
     {
       name: "postToWonni",
       summary: "Publish a products/{id} to the Wonni marketplace feed (listings/{id}, status:active). Skips a re-write when a live listing already exists.",
-      request: ProductRefRequestSchema,
+      request: ProductRefRequestSchema.extend({
+        /** The phone's own AI tracking (on-device Vision title, Undo AI taps): no product field holds them. */
+        aiTracking: z.object({
+          visionTitle: z.string().nullish(),
+          visionTitleAccepted: z.boolean().optional(),
+          undoCount: z.number().int().nonnegative().optional(),
+        }).optional(),
+      }),
       response: z.object({
         listingId: z.string(),
         alreadyPosted: z.boolean(),

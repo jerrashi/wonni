@@ -1680,8 +1680,15 @@ class UploadManager: ObservableObject {
                 var docID: String? = nil
                 for attempt in 1...2 {
                     do {
+                        // The phone's own AI tracking rides along; postToWonni writes it on
+                        // listings/{id} (the app no longer writes that doc).
                         _ = try await Functions.functions().httpsCallable("postToWonni")
-                            .call(["productId": draft.firestoreListingId as Any])
+                            .call(["productId": draft.firestoreListingId as Any,
+                                   "aiTracking": [
+                                       "visionTitle": draft.visionTitle ?? NSNull(),
+                                       "visionTitleAccepted": draft.visionTitleAccepted,
+                                       "undoCount": draft.aiUndoCount,
+                                   ] as [String: Any]])
                         docID = draft.firestoreListingId
                         firestoreError = nil
                         break
@@ -1701,24 +1708,6 @@ class UploadManager: ObservableObject {
                     failedCount += 1
                     // pendingPublish stays true — item is recoverable on next launch
                     continue
-                }
-
-                // postToWonni now builds shippingInfo/tags/personalNote/aiTracking's
-                // aiSuggested*/titleEdited-etc. fields server-side directly from the
-                // shared products/{id} doc (see functions/listing_shape.js in the wonni
-                // repo) — syncProductDataAwaiting above already pushed all of those. Only
-                // these three remain genuinely iOS-only, with no dropship equivalent to
-                // source them from: on-device Vision-framework output, the "Undo AI edit"
-                // button's tap count, and eBay's server-resolved category (never
-                // client-set, on either platform).
-                let supplementalData: [String: Any] = [
-                    "aiTracking.visionTitle": draft.visionTitle ?? NSNull(),
-                    "aiTracking.visionTitleAccepted": draft.visionTitleAccepted,
-                    "aiTracking.undoCount": draft.aiUndoCount,
-                    "ebayCategory": NSNull(),
-                ]
-                if let docID {
-                    try? await ListingRepository.shared.updateListingData(listingId: docID, data: supplementalData)
                 }
 
                 print("[UploadManager] Published listing \(docID ?? "nil")")

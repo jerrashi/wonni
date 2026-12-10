@@ -279,23 +279,29 @@ class ProductRepository: ObservableObject {
         return out
     }
 
-    /// Manage variations › select photos › Delete: takes them off the listing on both docs
-    /// (product photo fields + the listing's `photoPaths`). Returns the urls removed.
+    /// Manage variations › select photos › Delete: takes them off the listing. Saved through
+    /// productUpdate, which also updates the app's listings/{id} photos and pushes the
+    /// change to live marketplaces. Returns the urls removed.
     func deleteVariationPhotos(productId: String, ids: Set<String>) async throws -> [String] {
         var removed: [String] = []
-        try await updateProductFields(productId: productId) { product in
+        try await saveProductFields(productId: productId) { product in
             let result = VariationsEditor(product: product).deletingPhotos(ids: ids)
             removed = result.urls
             return result.patch
         }
-        guard !removed.isEmpty else { return [] }
-        // `listing.photoPaths` mixes bare Storage keys and URLs: remove both forms.
-        let paths = removed.compactMap { StorageService.shared.path(fromPublicURL: $0) }
-        try? await db.collection("listings").document(productId).updateData([
-            "photoPaths": FieldValue.arrayRemove(removed + paths),
-            "updatedAt": Timestamp(date: Date())
-        ])
         return removed
+    }
+
+    /// Read products/{id}, build a patch from it, save the patch through productUpdate (the
+    /// server mirrors it onto listings/{id} and pushes it). Returns false when the doc is
+    /// missing or the change returned nil.
+    @discardableResult
+    func saveProductFields(productId: String, _ change: ([String: Any]) -> [String: Any]?) async throws -> Bool {
+        guard let product = try await db.collection(productsCollection).document(productId).getDocument().data(),
+              let patch = change(product) else { return false }
+        if patch.isEmpty { return true }
+        _ = try await ProductOps.update(productId: productId, fields: patch)
+        return true
     }
 
     /// Read-modify-write helper for touching ONE variant: fetches the product, applies
@@ -631,13 +637,9 @@ class ProductRepository: ObservableObject {
         }
         guard !paths.isEmpty else { return [] }
         let urls = paths.map { StorageService.shared.publicURL(forPath: $0) }
-        try await updateProductFields(productId: productId) { product in
+        try await saveProductFields(productId: productId) { product in
             VariationPhotos(product: product).addingPhotos(urls: urls, tags: tags)
         }
-        try await db.collection("listings").document(productId).updateData([
-            "photoPaths": FieldValue.arrayUnion(paths),
-            "updatedAt": Timestamp(date: Date())
-        ])
         return paths
     }
 

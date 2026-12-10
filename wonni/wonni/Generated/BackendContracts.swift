@@ -66,6 +66,8 @@ struct BackendContracts: Codable, Sendable {
     let etsyPullSyncResponse: EtsyPullSyncResponse?
     let etsyUpdateListingRequest: EtsyUpdateListingRequest?
     let etsyUpdateListingResponse: EtsyUpdateListingResponse?
+    let facebookListingStateRequest: FacebookListingStateRequest?
+    let facebookListingStateResponse: FacebookListingStateResponse?
     let generateListingPhotoRequest: GenerateListingPhotoRequest?
     let generateListingPhotoResponse: GenerateListingPhotoResponse?
     let getEtsyCategoriesRequest: GetEtsyCategoriesRequest?
@@ -216,6 +218,8 @@ struct BackendContracts: Codable, Sendable {
         case etsyPullSyncResponse = "EtsyPullSyncResponse"
         case etsyUpdateListingRequest = "EtsyUpdateListingRequest"
         case etsyUpdateListingResponse = "EtsyUpdateListingResponse"
+        case facebookListingStateRequest = "FacebookListingStateRequest"
+        case facebookListingStateResponse = "FacebookListingStateResponse"
         case generateListingPhotoRequest = "GenerateListingPhotoRequest"
         case generateListingPhotoResponse = "GenerateListingPhotoResponse"
         case getEtsyCategoriesRequest = "GetEtsyCategoriesRequest"
@@ -386,6 +390,8 @@ extension BackendContracts {
         etsyPullSyncResponse: EtsyPullSyncResponse?? = nil,
         etsyUpdateListingRequest: EtsyUpdateListingRequest?? = nil,
         etsyUpdateListingResponse: EtsyUpdateListingResponse?? = nil,
+        facebookListingStateRequest: FacebookListingStateRequest?? = nil,
+        facebookListingStateResponse: FacebookListingStateResponse?? = nil,
         generateListingPhotoRequest: GenerateListingPhotoRequest?? = nil,
         generateListingPhotoResponse: GenerateListingPhotoResponse?? = nil,
         getEtsyCategoriesRequest: GetEtsyCategoriesRequest?? = nil,
@@ -536,6 +542,8 @@ extension BackendContracts {
             etsyPullSyncResponse: etsyPullSyncResponse ?? self.etsyPullSyncResponse,
             etsyUpdateListingRequest: etsyUpdateListingRequest ?? self.etsyUpdateListingRequest,
             etsyUpdateListingResponse: etsyUpdateListingResponse ?? self.etsyUpdateListingResponse,
+            facebookListingStateRequest: facebookListingStateRequest ?? self.facebookListingStateRequest,
+            facebookListingStateResponse: facebookListingStateResponse ?? self.facebookListingStateResponse,
             generateListingPhotoRequest: generateListingPhotoRequest ?? self.generateListingPhotoRequest,
             generateListingPhotoResponse: generateListingPhotoResponse ?? self.generateListingPhotoResponse,
             getEtsyCategoriesRequest: getEtsyCategoriesRequest ?? self.getEtsyCategoriesRequest,
@@ -5659,6 +5667,123 @@ extension EtsyUpdateListingResponse {
 // for types that require the use of JSONAny, nor will the implementation of Hashable be
 // synthesized for types that have collections (such as arrays or dictionaries).
 
+// MARK: - FacebookListingStateRequest
+struct FacebookListingStateRequest: Codable, Equatable, Sendable {
+    let action: FacebookListingStateRequestAction
+    let facebookId: String?
+    let productId: String
+
+    enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case facebookId = "facebookId"
+        case productId = "productId"
+    }
+}
+
+// MARK: FacebookListingStateRequest convenience initializers and mutators
+
+extension FacebookListingStateRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(FacebookListingStateRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        action: FacebookListingStateRequestAction? = nil,
+        facebookId: String?? = nil,
+        productId: String? = nil
+    ) -> FacebookListingStateRequest {
+        return FacebookListingStateRequest(
+            action: action ?? self.action,
+            facebookId: facebookId ?? self.facebookId,
+            productId: productId ?? self.productId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+enum FacebookListingStateRequestAction: String, Codable, Equatable, Sendable {
+    case posted = "posted"
+    case unlink = "unlink"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - FacebookListingStateResponse
+struct FacebookListingStateResponse: Codable, Equatable, Sendable {
+    let productId: String
+    let status: String?
+
+    enum CodingKeys: String, CodingKey {
+        case productId = "productId"
+        case status = "status"
+    }
+}
+
+// MARK: FacebookListingStateResponse convenience initializers and mutators
+
+extension FacebookListingStateResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(FacebookListingStateResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        productId: String? = nil,
+        status: String?? = nil
+    ) -> FacebookListingStateResponse {
+        return FacebookListingStateResponse(
+            productId: productId ?? self.productId,
+            status: status ?? self.status
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
 // MARK: - GenerateListingPhotoRequest
 struct GenerateListingPhotoRequest: Codable, Equatable, Sendable {
     let bundleItems: [String]?
@@ -7894,7 +8019,7 @@ extension MercariBatchRow {
 
 // MARK: - MercariListingStateRequest
 struct MercariListingStateRequest: Codable, Equatable, Sendable {
-    let action: Action
+    let action: MercariListingStateRequestAction
     let flags: [Flag]?
     let includeSizes: Bool?
     let mercariId: String?
@@ -7932,7 +8057,7 @@ extension MercariListingStateRequest {
     }
 
     func with(
-        action: Action? = nil,
+        action: MercariListingStateRequestAction? = nil,
         flags: [Flag]?? = nil,
         includeSizes: Bool?? = nil,
         mercariId: String?? = nil,
@@ -7960,7 +8085,7 @@ extension MercariListingStateRequest {
     }
 }
 
-enum Action: String, Codable, Equatable, Sendable {
+enum MercariListingStateRequestAction: String, Codable, Equatable, Sendable {
     case handled = "handled"
     case pending = "pending"
     case pendingTimedOut = "pendingTimedOut"
@@ -8394,9 +8519,11 @@ enum PlatformOutcomeState: String, Codable, Equatable, Sendable {
 
 // MARK: - PostToWonniRequest
 struct PostToWonniRequest: Codable, Equatable, Sendable {
+    let aiTracking: AITracking?
     let productId: String
 
     enum CodingKeys: String, CodingKey {
+        case aiTracking = "aiTracking"
         case productId = "productId"
     }
 }
@@ -8420,10 +8547,70 @@ extension PostToWonniRequest {
     }
 
     func with(
+        aiTracking: AITracking?? = nil,
         productId: String? = nil
     ) -> PostToWonniRequest {
         return PostToWonniRequest(
+            aiTracking: aiTracking ?? self.aiTracking,
             productId: productId ?? self.productId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - AITracking
+struct AITracking: Codable, Equatable, Sendable {
+    let undoCount: Int?
+    let visionTitle: String?
+    let visionTitleAccepted: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case undoCount = "undoCount"
+        case visionTitle = "visionTitle"
+        case visionTitleAccepted = "visionTitleAccepted"
+    }
+}
+
+// MARK: AITracking convenience initializers and mutators
+
+extension AITracking {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(AITracking.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        undoCount: Int?? = nil,
+        visionTitle: String?? = nil,
+        visionTitleAccepted: Bool?? = nil
+    ) -> AITracking {
+        return AITracking(
+            undoCount: undoCount ?? self.undoCount,
+            visionTitle: visionTitle ?? self.visionTitle,
+            visionTitleAccepted: visionTitleAccepted ?? self.visionTitleAccepted
         )
     }
 

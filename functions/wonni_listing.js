@@ -66,7 +66,16 @@ exports.postToWonni = onCall(
     // Guard: a live marketplace listing already exists — don't re-map / clobber
     // it (it may carry marketplace-side edits). Just make sure the product's
     // published flags are set, and return.
+    // The phone's own AI tracking, merged over what the listing has (2026-12-11: the app
+    // used to write it on listings/{id} itself after this call).
+    const phoneTracking = data.aiTracking
+      ? Object.fromEntries(Object.entries(data.aiTracking).filter(([, v]) => v !== undefined))
+      : null;
+
     if (listingSnap.exists && listingSnap.data().status === "active") {
+      if (phoneTracking) {
+        await listingRef.update({ aiTracking: { ...(listingSnap.data().aiTracking ?? {}), ...phoneTracking } });
+      }
       await productRef.set(wonniPublishedProductPatch(data.productId), { merge: true });
       return { listingId: data.productId, alreadyPosted: true, skipped: true };
     }
@@ -116,6 +125,7 @@ exports.postToWonni = onCall(
         : {}),
     };
 
+    if (phoneTracking) listingFields.aiTracking = { ...(listingFields.aiTracking ?? {}), ...phoneTracking };
     await listingRef.set(listingFields, { merge: true });
     await productRef.set(wonniPublishedProductPatch(data.productId), { merge: true });
 

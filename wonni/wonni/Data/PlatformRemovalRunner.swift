@@ -77,7 +77,7 @@ final class PlatformRemovalRunner: ObservableObject {
             case "mercari":
                 message = await self.runMercari(key: key, listingId: listingId, targets: mercariTargets, taskId: taskId)
             case "facebook":
-                await self.unlinkListingDoc(listingId: listingId, platform: platform)
+                _ = try? await callCloudFunction("facebookListingState", ["productId": listingId, "action": "unlink"] as [String: Any])
                 message = "Unlinked from Facebook."
             default:
                 do {
@@ -151,16 +151,6 @@ final class PlatformRemovalRunner: ObservableObject {
     /// Drops every Mercari pointer: the listing doc, the product doc and every size.
     private func unlinkMercari(listingId: String) async {
         try? await ProductRepository.shared.setMercariState(productId: listingId, .unlink, includeSizes: true)
-    }
-
-    /// Facebook only: its state still lives on listings/{id} alone (moves with the
-    /// Facebook poster).
-    private func unlinkListingDoc(listingId: String, platform: String) async {
-        try? await Firestore.firestore().collection("listings").document(listingId).updateData([
-            "crossPostStatus.\(platform)": FieldValue.delete(),
-            "crossPostListingIds.\(platform)": FieldValue.delete(),
-            "updatedAt": Timestamp(date: Date())
-        ])
     }
 
     // MARK: Bookkeeping

@@ -57,30 +57,8 @@ class ListingRepository: ObservableObject {
         }
     }
     
-    /// Partial update for photo paths.
-    func updateListingPaths(listingId: String, paths: [String]) async throws {
-        print("[ListingRepository] Updating photoPaths for \(listingId) with \(paths.count) paths")
-        try await db.collection(listingsCollection).document(listingId).updateData([
-            "photoPaths": paths,
-            "coverPhotoPath": paths.first as Any,
-            "updatedAt": Timestamp(date: Date())
-        ])
-    }
     
-    /// Updates the status of a listing (e.g. to .active).
-    func updateListingStatus(listingId: String, status: ListingStatus) async throws {
-        print("[ListingRepository] Updating status for \(listingId) to \(status.rawValue)")
-        try await updateListingData(listingId: listingId, data: [
-            "status": status.rawValue,
-            "publishedAt": status == .active ? Timestamp(date: Date()) : FieldValue.delete(),
-            "updatedAt": Timestamp(date: Date())
-        ])
-    }
     
-    /// Generic update for listing fields.
-    func updateListingData(listingId: String, data: [String: Any]) async throws {
-        try await db.collection(listingsCollection).document(listingId).updateData(data)
-    }
     
     /// Fetches all active listings for the current user, sorted by most recently updated.
     func fetchActiveListings() async throws -> [UserListing] {
@@ -159,79 +137,7 @@ class ListingRepository: ObservableObject {
         }
     }
     
-    /// Publishes a draft listing by setting its status to active.
-    func publishListing(id: String) async throws {
-        try await db.collection(listingsCollection).document(id).updateData([
-            "status": ListingStatus.active.rawValue,
-            "publishedAt": Timestamp(date: Date()),
-            "updatedAt": Timestamp(date: Date())
-        ])
-    }
     
-    func updateFields(
-        id: String,
-        title: String?,
-        price: Double?,
-        description: String? = nil,
-        condition: ItemCondition? = nil,
-        brand: String? = nil,
-        category: String? = nil,
-        quantity: Int? = nil,
-        weightLbs: Double? = nil,
-        packageDimensions: PackageDimensions? = nil,
-        buyerPaysShipping: Bool? = nil,
-        handlingTimeDays: Int? = nil,
-        resetHandlingTimeDays: Bool = false,
-        photoPaths: [String]? = nil,
-        coverPhotoPath: String? = nil,
-        tags: [String]? = nil,
-        personalNote: String? = nil,
-        handlingFee: Double? = nil,
-        estimatedShippingDays: Int? = nil
-    ) async throws {
-        var data: [String: Any] = ["updatedAt": Timestamp(date: Date())]
-        if let title { data["customTitle"] = title }
-        if let price { data["price"] = price }
-        if let description { data["customDescription"] = description }
-        if let condition { data["condition"] = condition.rawValue }
-        if let brand { data["brand"] = brand }
-        if let category { data["category"] = category }
-        if let quantity { data["quantity"] = quantity }
-        if let photoPaths { data["photoPaths"] = photoPaths }
-        if let coverPhotoPath { data["coverPhotoPath"] = coverPhotoPath }
-        if let tags { data["tags"] = tags }
-        // "" clears the note.
-        if let personalNote { data["personalNote"] = personalNote.isEmpty ? FieldValue.delete() : personalNote }
-
-        if buyerPaysShipping != nil || weightLbs != nil || packageDimensions != nil || handlingTimeDays != nil || resetHandlingTimeDays
-            || handlingFee != nil || estimatedShippingDays != nil {
-            let doc = try await db.collection(listingsCollection).document(id).getDocument()
-            let listing = try? doc.data(as: UserListing.self)
-            var shipping = listing?.shippingInfo ?? ShippingInfo(buyerPaysShipping: true, handlingFee: 0, estimatedShippingDays: 3, weightLbs: nil, packageDimensions: nil)
-
-            if let bp = buyerPaysShipping { shipping.buyerPaysShipping = bp }
-            if let w = weightLbs { shipping.weightLbs = w }
-            if let pd = packageDimensions { shipping.packageDimensions = pd }
-            if let fee = handlingFee { shipping.handlingFee = fee }
-            if let days = estimatedShippingDays { shipping.estimatedShippingDays = days }
-            if resetHandlingTimeDays {
-                // Clears the per-listing override so it goes back to inheriting the
-                // account default. Firestore's encoder omits nil optionals, and this
-                // whole shippingInfo map replaces the stored one wholesale below, so
-                // this is enough to drop the field rather than leaving a stale value.
-                shipping.handlingTimeDays = nil
-            } else if let h = handlingTimeDays {
-                shipping.handlingTimeDays = h
-            }
-
-            if let encoded = try? Firestore.Encoder().encode(shipping) {
-                data["shippingInfo"] = encoded
-            }
-        }
-
-        try await db.collection(listingsCollection).document(id).updateData(data)
-    }
-
     // MARK: - Feed Pagination
 
     /// A single page of feed results with a cursor for the next page.
@@ -321,16 +227,6 @@ class ListingRepository: ObservableObject {
         }
     }
     
-    /// Updates a listing with data received from Gemini identification.
-    func updateListingWithGeminiData(id: String, data: GeminiIdentificationResponse) async throws {
-        try await db.collection(listingsCollection).document(id).updateData([
-            "customTitle": data.name as Any,
-            "customDescription": data.description as Any,
-            "price": data.suggestedPrice as Any,
-            "geminiIdentificationConfirmed": true,
-            "updatedAt": Timestamp(date: Date())
-        ])
-    }
     
     /// Listens for real-time updates to draft listings.
     func draftsPublisher(completion: @escaping (Result<[UserListing], Error>) -> Void) -> ListenerRegistration? {

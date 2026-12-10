@@ -317,6 +317,17 @@ module.exports = {
       response: z.object({ ok: z.literal(true) }),
     },
     {
+      name: "facebookListingState",
+      summary: "The app reports a Facebook Marketplace post or unlink; products/{id} and the app's listings/{id} both follow.",
+      request: z.object({
+        productId: ProductIdSchema,
+        action: z.enum(["posted", "unlink"]),
+        /** Facebook's numeric listing id, when the page showed one. */
+        facebookId: z.string().regex(/^\d+$/).nullish(),
+      }),
+      response: MercariListingStateResponseSchema,
+    },
+    {
       name: "mercariListingState",
       summary: "The app reports a Mercari post / link / unlink / reminder done; products/{id} and the app's listings/{id} both follow.",
       request: MercariListingStateRequestSchema,

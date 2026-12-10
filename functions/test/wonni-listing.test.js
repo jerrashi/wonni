@@ -100,3 +100,9 @@ test("postToWonni contract: {productId} in, {listingId, alreadyPosted, skipped?}
   assert.equal(RequestSchemas.postToWonni.safeParse({ productId: "p1" }).success, true);
   assert.equal(RequestSchemas.postToWonni.safeParse({}).success, false);
 });
+
+test("postToWonni contract takes the phone's AI tracking (2026-12-11)", () => {
+  const ok = RequestSchemas.postToWonni.safeParse({ productId: "p1", aiTracking: { visionTitle: null, visionTitleAccepted: true, undoCount: 2 } });
+  assert.equal(ok.success, true);
+  assert.equal(RequestSchemas.postToWonni.safeParse({ productId: "p1", aiTracking: { undoCount: -1 } }).success, false);
+});

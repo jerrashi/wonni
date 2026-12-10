@@ -443,12 +443,10 @@ struct FacebookAutoPosterView: View {
 
     private func markFacebookPosted(id: String?) async {
         guard let listingId = job.listingId else { return }
-        var update: [String: Any] = [
-            "crossPostStatus.facebook": "posted",
-            "updatedAt": Timestamp(date: Date())
-        ]
-        if let id { update["crossPostListingIds.facebook"] = id }
-        try? await Firestore.firestore().collection("listings").document(listingId).updateData(update)
+        // The server writes both docs (products "active", the app's listing "posted").
+        var body: [String: Any] = ["productId": listingId, "action": "posted"]
+        if let id { body["facebookId"] = id }
+        _ = try? await callCloudFunction("facebookListingState", body)
         fbPostedId = id ?? "manual"
         phase = .posted
         // Detection already worked before this view existed; the sheet just never

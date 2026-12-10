@@ -38,6 +38,7 @@ const {
 } = require("./etsy_listing");
 const { updateMercariListingStatus, ensureMercariListingDetails } = require("./mercari_listing");
 const { mercariListingState } = require("./mercari_state");
+const { facebookListingState } = require("./facebook_state");
 const { syncTiktokOrders, syncTiktokOrdersScheduled, tiktokShippingProviders, tiktokMarkShipped, purgeTiktokBuyerData } = require("./tiktok_orders");
 const { disconnectPlatform, updateSettings, generateOAuthState, updateSaleStages } = require("./user_settings");
 const { onProductDeleted } = require("./product_cleanup");
@@ -142,6 +143,7 @@ module.exports = {
   updateMercariListingStatus,
   ensureMercariListingDetails,
   mercariListingState,
+  facebookListingState,
 
   // User settings
   generateOAuthState,
