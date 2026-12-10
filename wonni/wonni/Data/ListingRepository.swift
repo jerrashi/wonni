@@ -136,20 +136,6 @@ class ListingRepository: ObservableObject {
             .sorted { ($0.soldAt?.dateValue() ?? .distantPast) > ($1.soldAt?.dateValue() ?? .distantPast) }
     }
 
-    /// Restocks a sold-out listing: sets quantity and status back to active.
-    /// Cross-platform quantity update is handled by the restockAndCascade cloud function.
-    func restockListing(id: String, quantity: Int) async throws {
-        var data: [String: Any] = [
-            "quantity": quantity,
-            "status": ListingStatus.active.rawValue,
-            "updatedAt": Timestamp(date: Date())
-        ]
-        data["soldAt"] = FieldValue.delete()
-        data["pendingMercariDeactivation"] = FieldValue.delete()
-        data["pendingMercariRelist"] = FieldValue.delete()
-        try await db.collection(listingsCollection).document(id).updateData(data)
-    }
-
     /// Fetches all draft listings for the current user.
     func fetchDrafts() async throws -> [UserListing] {
         guard let userId = Auth.auth().currentUser?.uid else {

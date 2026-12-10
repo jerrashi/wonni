@@ -242,7 +242,7 @@ const UpdateMercariListingStatusRequestSchema = z.object({
 
 const MercariListingStateRequestSchema = z.object({
   productId: ProductIdSchema,
-  action: z.enum(["pending", "posted", "unlink", "pendingTimedOut", "handled", "smartPricing"]),
+  action: z.enum(["pending", "posted", "unlink", "pendingTimedOut", "handled", "remind", "smartPricing"]),
   /** A size's own Mercari listing (posted / unlink only). */
   variantId: z.string().min(1).nullish(),
   /** Mercari item id, required for posted. */
@@ -251,7 +251,7 @@ const MercariListingStateRequestSchema = z.object({
   smartPricingLeftOn: z.boolean().nullish(),
   /** unlink: also every size's Mercari listing. */
   includeSizes: z.boolean().nullish(),
-  /** handled: which reminders; both when omitted. */
+  /** handled: which reminders (both when omitted). remind: which to set (required). */
   flags: z.array(z.enum(["deactivation", "relist"])).nullish(),
 });
 

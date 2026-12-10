@@ -901,10 +901,7 @@ struct SoldOnMercariHandlerSheet: View {
         guard let id = listing.id else { return }
         isWorking = true
         do {
-            try await Firestore.firestore()
-                .collection("listings").document(id)
-                .updateData(["pendingMercariRelist": true,
-                             "updatedAt": FieldValue.serverTimestamp()])
+            try await ProductRepository.shared.setMercariState(productId: id, .remind, flags: ["relist"])
             dismiss(); onDone()
         } catch {
             errorMessage = error.localizedDescription

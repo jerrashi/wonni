@@ -7965,6 +7965,7 @@ enum Action: String, Codable, Equatable, Sendable {
     case pending = "pending"
     case pendingTimedOut = "pendingTimedOut"
     case posted = "posted"
+    case remind = "remind"
     case smartPricing = "smartPricing"
     case unlink = "unlink"
 }

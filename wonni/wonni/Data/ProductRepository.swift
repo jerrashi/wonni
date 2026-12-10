@@ -573,7 +573,7 @@ class ProductRepository: ObservableObject {
     /// server writes products/{id} ("active") and the app's listings/{id} ("posted") in
     /// one transaction; the app no longer writes Mercari state itself (2026-12-11).
     enum MercariStateAction: String {
-        case pending, posted, unlink, pendingTimedOut, handled, smartPricing
+        case pending, posted, unlink, pendingTimedOut, handled, remind, smartPricing
     }
 
     /// The request body. nil values are left out (the contract takes them as absent).

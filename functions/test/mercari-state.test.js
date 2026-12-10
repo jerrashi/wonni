@@ -146,3 +146,12 @@ test("productUpdate copies the listing's Smart Pricing choice onto listings/{id}
   assert.deepEqual(listingMirrorPatch(["mercariSmartPricing"], { mercariSmartPricing: true }, {}), { mercariSmartPricing: true });
   assert.deepEqual(listingMirrorPatch(["mercariSmartPricing"], { mercariSmartPricing: null }, {}), { mercariSmartPricing: null });
 });
+
+test("remind sets the named reminder on both docs; it needs flags", async () => {
+  const db = seed();
+  await run(db, { action: "remind", flags: ["relist"] });
+  assert.equal(P(db).pendingMercariRelist, true);
+  assert.equal(L(db).pendingMercariRelist, true);
+  assert.equal(P(db).pendingMercariDeactivation, undefined);
+  await assert.rejects(run(db, { action: "remind" }), /flags/);
+});

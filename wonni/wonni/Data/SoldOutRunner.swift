@@ -455,23 +455,19 @@ final class SoldOutRunner: ObservableObject {
             productId: listingId, removed ? .unlink : .handled, flags: removed ? nil : ["deactivation"])
     }
 
-    /// Puts the listing back in stock on Wonni and every API platform. Returns false
-    /// when either write failed, so the failure text can say the state is uncertain.
+    /// Puts the listing back in stock on Wonni and every API platform (the server also
+    /// moves listings/{id} out of Sold Out). Returns false when the call failed, so the
+    /// failure text can say the state is uncertain. `adjustQuantityAndCascade`, not
+    /// restockAndCascade: that one needs a size and failed for items with sizes.
     private func restoreStock(listingId: String, quantity: Int) async -> Bool {
-        var restored = true
         do {
-            try await ListingRepository.shared.restockListing(id: listingId, quantity: quantity)
+            _ = try await callCloudFunction("adjustQuantityAndCascade",
+                                            ["productId": listingId, "mode": "set", "amount": quantity] as [String: Any])
+            return true
         } catch {
-            print("[SoldOutRunner] restockListing failed for \(listingId): \(error)")
-            restored = false
+            print("[SoldOutRunner] adjustQuantityAndCascade failed for \(listingId): \(error)")
+            return false
         }
-        do {
-            _ = try await callCloudFunction("restockAndCascade", ["productId": listingId, "quantity": quantity])
-        } catch {
-            print("[SoldOutRunner] restockAndCascade failed for \(listingId): \(error)")
-            restored = false
-        }
-        return restored
     }
 
     // MARK: Bookkeeping

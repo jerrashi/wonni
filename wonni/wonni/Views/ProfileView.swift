@@ -189,9 +189,9 @@ struct ProfileView: View {
                 RestockSheet(listing: listing) { restockedQty in
                     Task {
                         guard let id = listing.id else { return }
-                        try? await ListingRepository.shared.restockListing(id: id, quantity: restockedQty)
                         // Same stock call as web Restock: sets the one shared number or every
-                        // size, then re-lists everywhere (restockAndCascade needs a size).
+                        // size, then re-lists everywhere (restockAndCascade needs a size). The
+                        // server moves listings/{id} out of Sold Out and clears the reminders.
                         _ = try? await callCloudFunction("adjustQuantityAndCascade", ["productId": id, "mode": "set", "amount": restockedQty] as [String: Any])
                         soldOutListings.removeAll { $0.id == id }
                         await loadListings()

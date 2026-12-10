@@ -16,6 +16,7 @@
  *   unlink           the Mercari pointers go (includeSizes: every size's too).
  *   pendingTimedOut  a "pending" that never became "posted" is dropped.
  *   handled          the "go deactivate / re-list on Mercari" reminders are done.
+ *   remind           the seller asks for one of those reminders (flags, e.g. relist).
  *   smartPricing     the edit flow reports whether Smart Pricing stayed on.
  * With variantId, posted / unlink change that size's own listing (whole variants
  * array, never a dotted path) and the listing's marker follows "any size on Mercari".
@@ -125,6 +126,15 @@ function planMercariState({ product, listing, action, variantId, mercariId, smar
         if (!doc) continue;
         if (which.includes("deactivation")) patch.pendingMercariDeactivation = del;
         if (which.includes("relist")) patch.pendingMercariRelist = del;
+      }
+      break;
+    }
+    case "remind": {
+      if (!flags?.length) throw new HttpsError("invalid-argument", "remind needs flags.");
+      for (const [patch, doc] of [[p, product], [l, listing]]) {
+        if (!doc) continue;
+        if (flags.includes("deactivation")) patch.pendingMercariDeactivation = true;
+        if (flags.includes("relist")) patch.pendingMercariRelist = true;
       }
       break;
     }

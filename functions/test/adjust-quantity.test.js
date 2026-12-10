@@ -85,3 +85,40 @@ test("adjust: someone else's product is refused", async () => {
   const db = new FakeFirestore({ products: { p1: plain(3, { userId: "other" }) } });
   await assert.rejects(adjustQuantityCore(db, UID, { productId: "p1", mode: "set", amount: 1 }), /Not your product/);
 });
+
+// 2026-12-11: the app stopped writing listings/{id} on sold out / restock; the server
+// keeps its copy whole, Mercari reminder included (the app's "Action needed" reads it there).
+const onMercari = (q, extra = {}) => plain(q, { crossPostStatus: { mercari: "active" }, crossPostListingIds: { mercari: "m1" }, ...extra });
+const appListing = (extra = {}) => ({ userId: UID, status: "active", quantity: 4, ...extra });
+
+test("sold out: the app's listing goes to Sold Out with the Mercari reminder", async () => {
+  const db = new FakeFirestore({ products: { p1: onMercari(4) }, listings: { p1: appListing() } });
+  await adjustQuantityCore(db, UID, { productId: "p1", mode: "set", amount: 0 });
+  assert.equal(db.peek("products", "p1").pendingMercariDeactivation, true);
+  const listing = db.peek("listings", "p1");
+  assert.equal(listing.status, "sold");
+  assert.equal(listing.quantity, 0);
+  assert.ok(listing.soldAt);
+  assert.equal(listing.pendingMercariDeactivation, true);
+});
+
+test("restock: the app's listing is back in stock and the reminder is gone", async () => {
+  const db = new FakeFirestore({
+    products: { p1: onMercari(0, { saleStatus: "sold", pendingMercariDeactivation: true }) },
+    listings: { p1: appListing({ status: "sold", quantity: 0, soldAt: new Date(), pendingMercariDeactivation: true, pendingMercariRelist: true }) },
+  });
+  await adjustQuantityCore(db, UID, { productId: "p1", mode: "set", amount: 3 });
+  const listing = db.peek("listings", "p1");
+  assert.equal(listing.status, "active");
+  assert.equal(listing.quantity, 3);
+  assert.equal(listing.soldAt, undefined);
+  assert.equal(listing.pendingMercariDeactivation, undefined);
+  assert.equal(listing.pendingMercariRelist, undefined);
+});
+
+test("someone else's listing at the same id never gets the reminder", async () => {
+  const db = new FakeFirestore({ products: { p1: onMercari(4) }, listings: { p1: appListing({ userId: "other" }) } });
+  await adjustQuantityCore(db, UID, { productId: "p1", mode: "set", amount: 0 });
+  assert.equal(db.peek("listings", "p1").pendingMercariDeactivation, undefined);
+  assert.equal(db.peek("listings", "p1").status, "active");
+});

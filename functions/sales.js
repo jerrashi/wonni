@@ -86,6 +86,26 @@ function listingStockPatch(listing, uid, remaining) {
   return patch;
 }
 
+const MERCARI_FLAGS = ["pendingMercariDeactivation", "pendingMercariRelist"];
+
+/**
+ * The listing-level Mercari reminders, copied onto the app's listings/{id} (its
+ * "Action needed" list reads them there). Only the caller's own listing; a missing
+ * listing is fine. `patch` holds the flags as set on products/{id} (true or delete()).
+ */
+async function mirrorMercariFlagsToListing(db, uid, productId, patch) {
+  const flags = {};
+  for (const k of MERCARI_FLAGS) if (k in patch) flags[k] = patch[k];
+  if (!Object.keys(flags).length) return;
+  try {
+    const ref = db.collection("listings").doc(productId);
+    const snap = await ref.get();
+    if (snap.exists && snap.data().userId === uid) await ref.update(flags);
+  } catch (err) {
+    console.error(`[sales] listings/${productId} Mercari reminder not copied: ${err.message}`);
+  }
+}
+
 /**
  * Apply a signed delta to the right stock bucket, read-modify-write the whole
  * `variants` array (NEVER a dotted `variants.0.x` path — that clobbers the
@@ -505,6 +525,9 @@ async function cascade(db, uid, product, productId, { variantSku, newQuantity, s
   if (Object.keys(productUpdate).length) {
     productUpdate.updatedAt = admin.firestore.FieldValue.serverTimestamp();
     await db.collection("products").doc(productId).set(productUpdate, { merge: true });
+    // Before 2026-12-11 only products/{id} got the reminder, so the app (which reads
+    // listings/{id}) never showed it for an item without sizes.
+    await mirrorMercariFlagsToListing(db, uid, productId, productUpdate);
   }
 
   return {
@@ -810,6 +833,7 @@ async function restockCore(db, uid, { productId, variantSku = null, quantity, de
     }
   }
   await db.collection("products").doc(data.productId).set(clear, { merge: true });
+  await mirrorMercariFlagsToListing(db, uid, data.productId, clear);
   return { newQuantity: applied.newQuantity, previousQuantity: applied.previousQuantity, ebay };
 }
 
