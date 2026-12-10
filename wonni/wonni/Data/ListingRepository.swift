@@ -104,7 +104,8 @@ class ListingRepository: ObservableObject {
             .sorted { ($0.updatedAt?.dateValue() ?? .distantPast) > ($1.updatedAt?.dateValue() ?? .distantPast) }
     }
 
-    /// Product-doc state wins for the API platforms; everything the listing doc already
+    /// Product-doc state is the only state for the API platforms (eBay, Etsy, TikTok);
+    /// a listing whose product says nothing about one is not on it. Everything the listing doc already
     /// says about the web platforms (Mercari/Facebook, written by iOS) is kept. The
     /// product doc's Mercari state (extension / web posts) fills in only where the
     /// listing doc is silent — a listing's own "posted" / "pending" is never overridden.
@@ -113,6 +114,11 @@ class ListingRepository: ObservableObject {
         var merged = listing
         var status = merged.crossPostStatus ?? [:]
         var ids = merged.crossPostListingIds ?? [:]
+        // The product doc owns these: the listing's copy is dropped, not just overridden.
+        for platform in ProductRepository.apiPlatforms {
+            status.removeValue(forKey: platform)
+            ids.removeValue(forKey: platform)
+        }
         for (platform, value) in api.status { status[platform] = value }
         for (platform, id) in api.listingIds { ids[platform] = id }
         for (platform, value) in api.fallbackStatus where status[platform] == nil { status[platform] = value }

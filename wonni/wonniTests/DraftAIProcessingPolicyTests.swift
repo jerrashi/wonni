@@ -294,6 +294,17 @@ final class APIPlatformStatusOverlayTests: XCTestCase {
         XCTAssertTrue(ProductRepository.apiPlatformStatus(fromProductData: ["crossPostStatus": ["wonni": "active"]]).isEmpty)
     }
 
+    func testARemovedListingIsGoneEvenThoughTheListingDocStillSaysPosted() {
+        // ebayDeleteListing clears products/{id}; the app no longer clears listings/{id}.
+        var listing = UserListing(userId: "u", catalogItemId: "")
+        listing.crossPostStatus = ["ebay": "posted", "etsy": "posted", "mercari": "posted"]
+        listing.crossPostListingIds = ["ebay": "147", "mercari": "m1"]
+        let api = ProductRepository.apiPlatformStatus(fromProductData: ["crossPostStatus": ["etsy": "deleted"]])
+        let merged = ListingRepository.applyingAPIPlatformStatus(api, to: listing)
+        XCTAssertEqual(merged.crossPostStatus, ["etsy": "deleted", "mercari": "posted"])
+        XCTAssertEqual(merged.crossPostListingIds, ["mercari": "m1"])
+    }
+
     func testNoProductDataLeavesListingUntouched() {
         var listing = UserListing(userId: "u", catalogItemId: "")
         listing.crossPostStatus = ["mercari": "pending"]

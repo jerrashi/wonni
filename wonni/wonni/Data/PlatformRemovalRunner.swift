@@ -81,8 +81,9 @@ final class PlatformRemovalRunner: ObservableObject {
                 message = "Unlinked from Facebook."
             default:
                 do {
+                    // The delete function clears products/{id}, which is all the app reads
+                    // for eBay / Etsy / TikTok (ProductRepository.apiPlatforms).
                     _ = try await callCloudFunction("\(platform)DeleteListing", ["productId": listingId])
-                    await self.unlinkListingDoc(listingId: listingId, platform: platform)
                     message = "Removed from \(PostToPlan.displayName(platform))."
                 } catch {
                     failed = true
@@ -152,6 +153,8 @@ final class PlatformRemovalRunner: ObservableObject {
         try? await ProductRepository.shared.setMercariState(productId: listingId, .unlink, includeSizes: true)
     }
 
+    /// Facebook only: its state still lives on listings/{id} alone (moves with the
+    /// Facebook poster).
     private func unlinkListingDoc(listingId: String, platform: String) async {
         try? await Firestore.firestore().collection("listings").document(listingId).updateData([
             "crossPostStatus.\(platform)": FieldValue.delete(),

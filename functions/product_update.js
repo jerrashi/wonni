@@ -172,7 +172,32 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
     await ref.update({ platformSync });
   }
 
+  // A marketplace that no longer has the listing (ended or deleted outside Wonni): mark
+  // it "deleted" so both apps stop showing it as live and the Post to row offers a
+  // re-post. The app used to write this on listings/{id} after Save; it is server-owned now.
+  const gone = Object.entries(platforms)
+    .filter(([, o]) => o.state === "failed" && /not found/i.test(o.message ?? ""))
+    .map(([p]) => p);
+  if (gone.length) await markListingsGone(db, uid, ref, productId, gone, now);
+
   return { productId, changed, platforms, warnings };
+}
+
+/** crossPostStatus.<p> = "deleted" on products/{id} and the caller's listings/{id}.
+ *  Whole maps, read fresh (the handlers may have written them during the push). */
+async function markListingsGone(db, uid, ref, productId, gone, now) {
+  try {
+    const mark = (map) => ({ ...(map ?? {}), ...Object.fromEntries(gone.map((p) => [p, "deleted"])) });
+    const fresh = (await ref.get()).data() ?? {};
+    await ref.update({ crossPostStatus: mark(fresh.crossPostStatus) });
+    const listingRef = db.collection("listings").doc(productId);
+    const listing = await listingRef.get();
+    if (listing.exists && listing.data().userId === uid) {
+      await listingRef.update({ crossPostStatus: mark(listing.data().crossPostStatus), updatedAt: now });
+    }
+  } catch (err) {
+    console.error(`[productUpdate] couldn't mark ${gone.join(", ")} gone on ${productId}: ${err.message}`);
+  }
 }
 
 // Required lazily: these modules register their own onCall functions at load.

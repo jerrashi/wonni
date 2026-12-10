@@ -202,3 +202,25 @@ test("security: someone else's listing at the same id is never written", async (
   assert.equal((await readListing(db)).customTitle, "Theirs");
   assert.equal((await read(db)).title, "Mine", "the caller's own product still saves");
 });
+
+test("a marketplace that no longer has the listing is marked deleted on both docs", async () => {
+  const db = new FakeFirestore({
+    products: { p1: { userId: "u1", title: "Old", crossPostStatus: { ebay: "active", etsy: "active", mercari: "active" } } },
+    listings: { p1: { userId: "u1", crossPostStatus: { ebay: "posted", mercari: "posted" } } },
+  });
+  const { deps: d } = deps({ fail: { ebay: "eBay listing not found", etsy: "rate limited" } });
+  const r = await run(db, { title: "New" }, d);
+  assert.equal(r.platforms.ebay.state, "failed");
+  assert.deepEqual((await read(db)).crossPostStatus, { ebay: "deleted", etsy: "active", mercari: "active" });
+  assert.deepEqual(db.peek("listings", "p1").crossPostStatus, { ebay: "deleted", mercari: "posted" });
+});
+
+test("someone else's listing at the id is never marked", async () => {
+  const db = new FakeFirestore({
+    products: { p1: { userId: "u1", title: "Old", crossPostStatus: { ebay: "active" } } },
+    listings: { p1: { userId: "u2", crossPostStatus: { ebay: "posted" } } },
+  });
+  const { deps: d } = deps({ fail: { ebay: "Not found" } });
+  await run(db, { title: "New" }, d);
+  assert.equal(db.peek("listings", "p1").crossPostStatus.ebay, "posted");
+});

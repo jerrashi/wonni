@@ -1790,14 +1790,8 @@ struct EditListingSheet: View {
             AppTaskQueue.shared.begin(id: taskId, label: "Saving", detail: taskTitle)
             Task {
                 do {
+                    // A listing eBay/Etsy no longer has is marked "deleted" by the server.
                     let result = try await ProductOps.update(productId: id, fields: patch)
-                    // A listing eBay/Etsy no longer has: mark it gone here, as before.
-                    for (platform, outcome) in result.platforms
-                    where outcome.state == .failed && (outcome.message ?? "").localizedLowercase.contains("not found") {
-                        try? await Firestore.firestore().collection("listings").document(id).updateData([
-                            "crossPostStatus.\(platform)": "deleted"
-                        ])
-                    }
                     let summary = ProductOps.summarize(result)
                     await MainActor.run {
                         AppTaskQueue.shared.update(id: taskId, label: summary.text,

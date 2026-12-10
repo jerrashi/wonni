@@ -552,9 +552,14 @@ class ProductRepository: ObservableObject {
         value == "active" ? "posted" : value
     }
 
+    /// Platforms whose state only the server writes, on products/{id}. When a product doc
+    /// exists, the app shows its word for these, even when it says nothing (a removed
+    /// listing): the listing doc's copy can be stale, and the app no longer writes it.
+    static let apiPlatforms = ["ebay", "etsy", "tiktok"]
+
     static func apiPlatformStatus(fromProductData raw: [String: Any]) -> APIPlatformStatus {
         var out = APIPlatformStatus()
-        let platforms = ["ebay", "etsy"]
+        let platforms = apiPlatforms
         let status = raw["crossPostStatus"] as? [String: Any] ?? [:]
         let ids = raw["crossPostListingIds"] as? [String: Any] ?? [:]
         for platform in platforms {
@@ -642,8 +647,8 @@ class ProductRepository: ObservableObject {
             .getDocuments()
         var out: [String: APIPlatformStatus] = [:]
         for doc in snap.documents {
-            let status = Self.apiPlatformStatus(fromProductData: doc.data())
-            if !status.isEmpty { out[doc.documentID] = status }
+            // Every product, even one with no marketplace state: its silence is an answer.
+            out[doc.documentID] = Self.apiPlatformStatus(fromProductData: doc.data())
         }
         return out
     }
