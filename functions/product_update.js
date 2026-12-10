@@ -27,9 +27,11 @@ const { livePlatforms } = require("./cascade_delete")._internal;
 
 const BUCKET = "wonni-app.firebasestorage.app";
 
-/** Top-level fields the server owns. Marketplace handlers write these. */
+/** Top-level fields the server owns. Marketplace handlers write these. `isDraft`
+ *  (2026-12-10, user): a draft and a live listing are the same products/{id} doc and
+ *  both save through here; only publishing turns a draft into a listing. */
 const SERVER_OWNED = new Set([
-  "userId", "createdAt", "updatedAt", "importedAt", "platformSync",
+  "userId", "createdAt", "updatedAt", "importedAt", "platformSync", "isDraft",
   "crossPostStatus", "crossPostListingIds", "crossPostErrors",
   "ebayOfferId", "ebayListingId", "ebayListingUrl", "ebayInventoryItemGroupKey", "ebayStatus",
   "ebayEndedWhenSoldOut", "ebayListingGroups",

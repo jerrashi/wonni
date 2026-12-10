@@ -47,6 +47,18 @@ test("a field no marketplace shows saves without pushing", async () => {
   assert.equal((await read(db)).sourcePrice, 4);
 });
 
+test("a draft saves through the same call and pushes nothing (it is live nowhere)", async () => {
+  const db = seed({ isDraft: true });
+  const { calls, deps: d } = deps();
+  const r = await run(db, { title: "Draft title", brand: null, tags: ["kpop"] }, d);
+  const doc = await read(db);
+  assert.equal(doc.title, "Draft title");
+  assert.equal(doc.brand, null, "a cleared field is cleared, not skipped");
+  assert.equal(doc.isDraft, true);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(r.platforms, {});
+});
+
 test("an unchanged save writes and pushes nothing", async () => {
   const db = seed({ crossPostStatus: { ebay: "active" } });
   const { calls, deps: d } = deps();
@@ -96,6 +108,7 @@ test("server-owned fields and dotted paths are refused", async () => {
   const { deps: d } = deps();
   await assert.rejects(run(db, { crossPostStatus: { ebay: "active" } }, d), /can't be edited directly: crossPostStatus/);
   await assert.rejects(run(db, { "variants.0.price": 3 }, d), /variants\.0\.price/);
+  await assert.rejects(run(db, { isDraft: false }, d), /can't be edited directly: isDraft/, "only publishing makes a draft a listing");
 });
 
 test("someone else's product is refused", async () => {

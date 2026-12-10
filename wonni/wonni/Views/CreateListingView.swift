@@ -668,7 +668,8 @@ struct DraftEditSheet: View {
         fields.apply(to: item)
         PendingDraftEdit.discard(item.id, in: modelContext)
         try? modelContext.save()
-        UploadManager.shared.syncProductData(item)
+        // products/{id} through productUpdate, the same call as a live listing's Save.
+        UploadManager.shared.saveDraftEdits(item)
     }
 }
 

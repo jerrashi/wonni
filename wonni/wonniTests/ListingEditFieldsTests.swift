@@ -1,4 +1,5 @@
 import XCTest
+import FirebaseFunctions
 @testable import wonni
 
 /// One Edit screen (2026-12-10): drafts and posted items fill the same `DraftEditFields`.
@@ -85,5 +86,54 @@ final class ListingEditFieldsTests: XCTestCase {
         let patch = ProductRepository.editPatch(from: listing) { $0 }
         XCTAssertEqual(patch["tags"] as? [String], ["kpop"])
         XCTAssertEqual(patch["personalNote"] as? String, "Binder 2")
+    }
+
+    // MARK: Draft save → productUpdate (step 2)
+
+    func testADraftSavesTheFormsFieldsWithClearedOnesAsNull() {
+        let item = Item(firestoreListingId: "p1")
+        var f = DraftEditFields(item: item)
+        f.title = "Brawl CIB"
+        f.priceText = "18"
+        f.paidText = "6"
+        f.condition = .likeNew
+        f.tagsText = "wii, nintendo"
+        f.brand = "Nintendo"
+        f.apply(to: item)
+
+        let patch = ProductRepository.draftEditPatch(from: item)
+        XCTAssertEqual(patch["title"] as? String, "Brawl CIB")
+        XCTAssertEqual(patch["listingPrice"] as? Double, 18)
+        XCTAssertEqual(patch["sourcePrice"] as? Double, 6)
+        XCTAssertEqual(patch["condition"] as? String, "likenew", "the doc holds the web's spelling")
+        XCTAssertEqual(patch["tags"] as? [String], ["wii", "nintendo"])
+        XCTAssertEqual(patch["brand"] as? String, "Nintendo")
+        XCTAssertTrue(patch["personalNote"] is NSNull, "a cleared field clears on the doc")
+        XCTAssertTrue(patch["weightLbs"] is NSNull)
+    }
+
+    func testADraftSaveNeverSendsServerOwnedOrPhotoFields() {
+        let patch = ProductRepository.draftEditPatch(from: Item(firestoreListingId: "p1"))
+        for key in ["isDraft", "userId", "updatedAt", "source", "madeOn", "importedAt", "images"] {
+            XCTAssertNil(patch[key], "\(key) is not the Edit screen's to send")
+        }
+        XCTAssertNil(patch["title"], "no title yet: keep the doc's (the contract takes no null title)")
+        XCTAssertTrue(patch["listingPrice"] is NSNull)
+        XCTAssertFalse(patch.keys.contains { $0.contains(".") }, "never a dotted path")
+    }
+
+    func testAZeroPriceIsSentAsNoPrice() {
+        let item = Item(firestoreListingId: "p1")
+        item.userEditedPrice = 0
+        XCTAssertTrue(ProductRepository.draftEditPatch(from: item)["listingPrice"] is NSNull, "the contract refuses 0")
+    }
+
+    func testWhichFailedSavesAreResent() {
+        func fn(_ code: FunctionsErrorCode) -> Error { NSError(domain: FunctionsErrorDomain, code: code.rawValue) }
+        XCTAssertEqual(DraftSaveFailure(fn(.notFound)), .noProductYet)
+        XCTAssertEqual(DraftSaveFailure(fn(.invalidArgument)), .refused)
+        XCTAssertEqual(DraftSaveFailure(fn(.unavailable)), .retryLater)
+        XCTAssertEqual(DraftSaveFailure(fn(.deadlineExceeded)), .retryLater)
+        XCTAssertEqual(DraftSaveFailure(NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)), .retryLater)
     }
 }

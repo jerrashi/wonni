@@ -1205,6 +1205,63 @@ class UploadManager: ObservableObject {
         Task { await syncProductDataAwaiting(draft) }
     }
 
+    // ── Draft Edit save → productUpdate (One Edit screen step 2, 2026-12-10) ──────
+    // A draft is products/{id} with isDraft true, so its Edit screen saves through the
+    // same `productUpdate` call as a live listing (and the web). The local `Item` is
+    // the phone's copy (offline, photos not uploaded yet) and is written first.
+    // A callable has no offline queue (a Firestore write did), so a save that can't
+    // reach the server is kept and resent on the next launch / return to the app.
+
+    private static let pendingDraftSavesKey = "pendingDraftProductSaves"
+
+    /// productId → JSON of the patch. A newer save for the same draft replaces the older.
+    private var pendingDraftSaves: [String: Data] {
+        get { (UserDefaults.standard.dictionary(forKey: Self.pendingDraftSavesKey) as? [String: Data]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.pendingDraftSavesKey) }
+    }
+
+    /// Draft Edit's Save, after the form is applied to `draft`. Fire-and-forget: the
+    /// draft has nothing live to push to, so there is no result to show.
+    func saveDraftEdits(_ draft: Item) {
+        guard let productId = draft.firestoreListingId, !Item.deletedIDs.contains(draft.id) else { return }
+        draft.updatedAt = Date()
+        let patch = ProductRepository.draftEditPatch(from: draft)
+        Task { await sendDraftSave(productId: productId, patch: patch, draft: draft) }
+    }
+
+    /// Resends saves that couldn't reach the server. Called when the app becomes active.
+    func retryPendingDraftSaves() async {
+        for (productId, json) in pendingDraftSaves {
+            guard let patch = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else {
+                pendingDraftSaves[productId] = nil
+                continue
+            }
+            await sendDraftSave(productId: productId, patch: patch, draft: nil)
+        }
+    }
+
+    private func sendDraftSave(productId: String, patch: [String: Any], draft: Item?) async {
+        do {
+            _ = try await ProductOps.update(productId: productId, fields: patch)
+            pendingDraftSaves[productId] = nil
+        } catch {
+            switch DraftSaveFailure(error) {
+            case .noProductYet, .refused:
+                // No products/{id} yet (first sync never landed), or the server refused
+                // the patch: write the whole draft directly as before, so the edit is
+                // never lost. Only possible while the draft is on this phone.
+                pendingDraftSaves[productId] = nil
+                if let draft { await syncProductDataAwaiting(draft) }
+                print("[UploadManager] draft save via productUpdate fell back to a direct write for \(productId): \(error)")
+            case .retryLater:
+                if let json = try? JSONSerialization.data(withJSONObject: patch) {
+                    pendingDraftSaves[productId] = json
+                }
+                print("[UploadManager] draft save for \(productId) queued for retry: \(error)")
+            }
+        }
+    }
+
     /// Core of `syncProductData`, awaitable — `publishDrafts` calls this directly
     /// (rather than the fire-and-forget wrapper) so `postToWonni` is guaranteed to see
     /// fresh data instead of racing an in-flight fire-and-forget write.
@@ -2085,6 +2142,7 @@ class UploadManager: ObservableObject {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.crossPostPausedNotificationID])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.crossPostPausedNotificationID])
         Task { await checkInterruptedCrossPosts() }
+        Task { await retryPendingDraftSaves() }
     }
 
     /// If a stored run has unfinished jobs and nothing in this process is working on it,

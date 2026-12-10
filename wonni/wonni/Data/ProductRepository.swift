@@ -6,6 +6,7 @@
 import Foundation
 import FirebaseFirestore
 import FirebaseAuth
+import FirebaseFunctions
 
 /// One flagged row for the per-variant Mercari action queue — `products/{productId}
 /// .variants[variantId]` carrying a `pendingMercariDeactivation`/`pendingMercariRelist`
@@ -402,6 +403,47 @@ class ProductRepository: ObservableObject {
         return data
     }
 
+    /// The fields a draft's Edit screen changes, as `productUpdate` takes them (One Edit
+    /// screen step 2, 2026-12-10: drafts and live listings are the same products/{id}
+    /// doc and save through the same call). A cleared field is sent as null so it clears
+    /// on the doc too (the full `syncProductData` write leaves nil keys out).
+    /// Not here on purpose: photos (they upload and sync on their own path, and an
+    /// unfinished upload would come back as a "photos missing" warning), `isDraft`
+    /// (server-owned: only publishing changes it), the AI-suggestion fields and the
+    /// origin tags (`source`, `madeOn`, `importedAt`), which an edit never changes.
+    /// Pure, so it is unit-tested (ListingEditFieldsTests).
+    static func draftEditPatch(from item: Item) -> [String: Any] {
+        func orNull(_ value: Any?) -> Any { value ?? NSNull() }
+        var data: [String: Any] = [:]
+        // The contract takes a title as a string only; a draft with none yet keeps the doc's.
+        if let title = item.userEditedTitle ?? item.aiSuggestedTitle { data["title"] = title }
+        data["description"] = orNull(item.userEditedDescription ?? item.aiSuggestedDescription)
+        // listingPrice must be > 0 when set; 0 / blank both mean "no price yet".
+        let price = item.userEditedPrice ?? item.aiSuggestedPrice
+        data["listingPrice"] = orNull(price.flatMap { $0 > 0 ? $0 : nil })
+        data["sourcePrice"] = orNull(item.sourcePrice)
+        data["quantity"] = item.quantity ?? 1
+        data["condition"] = orNull(item.condition.map { raw in
+            ItemCondition(rawValue: raw).map(webCondition(for:)) ?? raw
+        })
+        data["brand"] = orNull(item.aiSuggestedBrand)
+        data["category"] = orNull(item.aiSuggestedCategory)
+        data["tags"] = item.tags
+        data["suggestedTags"] = item.suggestedTags
+        data["personalNote"] = orNull(item.personalNote)
+        data["weightLbs"] = orNull(item.weightLbs)
+        data["lengthIn"] = orNull(item.lengthIn)
+        data["widthIn"] = orNull(item.widthIn)
+        data["heightIn"] = orNull(item.heightIn)
+        data["buyerPaysShipping"] = item.buyerPaysShipping
+        data["handlingFee"] = item.handlingFee
+        data["estimatedShippingDays"] = item.estimatedShippingDays
+        data["handlingTimeDays"] = orNull(item.handlingTimeDays)
+        data["facebookOfferShipping"] = orNull(item.facebookOfferShipping)
+        data["facebookHideFromFriends"] = orNull(item.facebookHideFromFriends)
+        return data
+    }
+
     /// Saves an edited listing through `productUpdate` (the same call the web's Save
     /// makes): the server writes `products/{id}` and pushes the edit to every
     /// marketplace the product is live on (eBay, Etsy, TikTok; Mercari comes back as
@@ -682,6 +724,30 @@ class ProductRepository: ObservableObject {
         case .good: return "good"
         case .forParts: return "forparts"
         default: return "fair"
+        }
+    }
+}
+
+/// What a failed draft save through `productUpdate` means (UploadManager.saveDraftEdits).
+enum DraftSaveFailure: Equatable {
+    /// products/{id} doesn't exist yet: the draft's first sync hasn't landed.
+    case noProductYet
+    /// The server read the request and said no. Resending the same patch won't help.
+    case refused
+    /// Offline, timed out, server busy, or signed out for now: resend later.
+    case retryLater
+
+    init(_ error: Error) {
+        let ns = error as NSError
+        guard ns.domain == FunctionsErrorDomain, let code = FunctionsErrorCode(rawValue: ns.code) else {
+            self = .retryLater   // NSURLErrorDomain and anything else from the transport
+            return
+        }
+        switch code {
+        case .notFound: self = .noProductYet
+        case .invalidArgument, .permissionDenied, .failedPrecondition, .outOfRange, .alreadyExists:
+            self = .refused
+        default: self = .retryLater
         }
     }
 }
