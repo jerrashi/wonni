@@ -98,44 +98,6 @@ enum PostToPlan {
         return out
     }
 
-    // MARK: Writing
-
-    /// `variants` with the Mercari id of each listed variant set (non-empty) or removed
-    /// (nil). Only the Mercari keys change; every other field on every variant stays as
-    /// stored (whole-array write — never a dotted `variants.N.x` path). nil when nothing
-    /// changed.
-    static func variantsSettingMercari(_ variants: [[String: Any]], ids: [String: String?]) -> [[String: Any]]? {
-        var changed = false
-        let out = variants.map { variant -> [String: Any] in
-            guard let id = variant["id"] as? String, let entry = ids[id] else { return variant }
-            var next = variant
-            var listingIds = (variant["crossPostListingIds"] as? [String: Any]) ?? [:]
-            var status = (variant["crossPostStatus"] as? [String: Any]) ?? [:]
-            if let mercariId = entry, !mercariId.isEmpty {
-                listingIds["mercari"] = mercariId
-                status["mercari"] = "posted"
-                next["mercariUrl"] = "https://www.mercari.com/us/item/\(mercariId)/"
-            } else {
-                listingIds.removeValue(forKey: "mercari")
-                status.removeValue(forKey: "mercari")
-                next.removeValue(forKey: "mercariUrl")
-                next.removeValue(forKey: "pendingMercariDeactivation")
-                next.removeValue(forKey: "pendingMercariRelist")
-            }
-            next["crossPostListingIds"] = listingIds
-            next["crossPostStatus"] = status
-            if !NSDictionary(dictionary: next).isEqual(to: variant) { changed = true }
-            return next
-        }
-        return changed ? out : nil
-    }
-
-    /// Every variant's Mercari id removed (the trash can on Mercari removes every size).
-    static func variantsClearingMercari(_ variants: [[String: Any]]) -> [[String: Any]]? {
-        let ids = variants.compactMap { $0["id"] as? String }
-        return variantsSettingMercari(variants, ids: Dictionary(uniqueKeysWithValues: ids.map { ($0, String?.none) }))
-    }
-
     /// A Mercari item id ("m" + digits) from a pasted listing URL or a bare id.
     static func parseMercariItemId(_ input: String) -> String? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)

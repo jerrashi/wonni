@@ -450,21 +450,9 @@ final class SoldOutRunner: ObservableObject {
     /// longer exists there the Mercari pointers go too (a restock re-posts from scratch).
     private func finishMercari(listingId: String, outcome: MercariSoldOutOutcome?) async {
         let removed = outcome?.removedFromMercari == true
-        let listingRef = Firestore.firestore().collection("listings").document(listingId)
-        var listingUpdate: [String: Any] = ["pendingMercariDeactivation": FieldValue.delete()]
-        if removed {
-            listingUpdate["crossPostStatus.mercari"] = FieldValue.delete()
-            listingUpdate["crossPostListingIds.mercari"] = FieldValue.delete()
-            listingUpdate["crossPostUrls.mercari"] = FieldValue.delete()
-            listingUpdate["mercariSmartPricingOn"] = FieldValue.delete()
-        }
-        try? await listingRef.updateData(listingUpdate)
-        if removed {
-            await ProductRepository.shared.clearMercariPosted(productId: listingId)
-        } else {
-            try? await Firestore.firestore().collection("products").document(listingId)
-                .updateData(["pendingMercariDeactivation": FieldValue.delete()])
-        }
+        // unlink also clears the reminder; both docs are written by the server.
+        try? await ProductRepository.shared.setMercariState(
+            productId: listingId, removed ? .unlink : .handled, flags: removed ? nil : ["deactivation"])
     }
 
     /// Puts the listing back in stock on Wonni and every API platform. Returns false

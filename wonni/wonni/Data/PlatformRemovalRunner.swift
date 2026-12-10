@@ -149,16 +149,7 @@ final class PlatformRemovalRunner: ObservableObject {
 
     /// Drops every Mercari pointer: the listing doc, the product doc and every size.
     private func unlinkMercari(listingId: String) async {
-        try? await Firestore.firestore().collection("listings").document(listingId).updateData([
-            "crossPostStatus.mercari": FieldValue.delete(),
-            "crossPostListingIds.mercari": FieldValue.delete(),
-            "crossPostUrls.mercari": FieldValue.delete(),
-            "mercariSmartPricingOn": FieldValue.delete(),
-            "pendingMercariDeactivation": FieldValue.delete(),
-            "updatedAt": Timestamp(date: Date())
-        ])
-        await ProductRepository.shared.clearMercariPosted(productId: listingId)
-        try? await ProductRepository.shared.clearAllVariantMercariIds(productId: listingId)
+        try? await ProductRepository.shared.setMercariState(productId: listingId, .unlink, includeSizes: true)
     }
 
     private func unlinkListingDoc(listingId: String, platform: String) async {

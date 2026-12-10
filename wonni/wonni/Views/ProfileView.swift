@@ -1321,8 +1321,8 @@ struct EditListingSheet: View {
     /// Stores the listing's Smart Pricing choice and flips it on Mercari.
     private func saveSmartPricingChoice(_ value: Bool) async {
         guard let id = listing.id else { return }
-        try? await Firestore.firestore().collection("listings").document(id)
-            .updateData(["mercariSmartPricing": value, "updatedAt": Timestamp(date: Date())])
+        // productUpdate saves it on products/{id} and copies it onto listings/{id}.
+        _ = try? await ProductOps.update(productId: id, fields: ["mercariSmartPricing": value])
         showSmartPricingEdit = true
     }
 
@@ -1493,33 +1493,15 @@ struct EditListingSheet: View {
             }
             guard itemId != nil else { return "Couldn't find a Mercari item ID in that link." }
         }
-        let listingRef = Firestore.firestore().collection("listings").document(listingId)
         do {
-            if let variantId {
-                try await ProductRepository.shared.setVariantMercariId(productId: listingId, variantId: variantId, mercariId: itemId)
+            // The server writes both docs; for a size it also keeps the listing's marker
+            // ("any size on Mercari") so the Profile list shows Mercari for per-size posts.
+            try await ProductRepository.shared.setMercariState(
+                productId: listingId, itemId == nil ? .unlink : .posted, variantId: variantId, mercariId: itemId)
+            if variantId != nil {
                 await reloadSizes()
-                // A listing-level marker so the Profile list shows Mercari for per-size posts.
-                let anyOn = sizes.contains(where: \.isOnMercari)
-                try await listingRef.updateData([
-                    "crossPostStatus.mercari": anyOn ? "posted" : FieldValue.delete(),
-                    "updatedAt": Timestamp(date: Date())
-                ])
-            } else if let itemId {
-                try await listingRef.updateData([
-                    "crossPostListingIds.mercari": itemId,
-                    "crossPostStatus.mercari": "posted",
-                    "updatedAt": Timestamp(date: Date())
-                ])
-                try? await ProductRepository.shared.mirrorMercariPosted(productId: listingId, mercariId: itemId)
-                linkedMercariId = itemId
             } else {
-                try await listingRef.updateData([
-                    "crossPostListingIds.mercari": FieldValue.delete(),
-                    "crossPostStatus.mercari": FieldValue.delete(),
-                    "updatedAt": Timestamp(date: Date())
-                ])
-                await ProductRepository.shared.clearMercariPosted(productId: listingId)
-                linkedMercariId = nil
+                linkedMercariId = itemId
             }
             if itemId != nil { removedHere.remove("mercari") }
             selectedPlatforms.remove("mercari")
@@ -1723,10 +1705,7 @@ struct EditListingSheet: View {
         let age = Date().timeIntervalSince1970 - startTime
         guard age > 90 else { return }
         UserDefaults.standard.removeObject(forKey: "mercariPendingStart_\(listingId)")
-        try? await Firestore.firestore().collection("listings").document(listingId).updateData([
-            "crossPostStatus.mercari": FieldValue.delete(),
-            "updatedAt": Timestamp(date: Date())
-        ])
+        try? await ProductRepository.shared.setMercariState(productId: listingId, .pendingTimedOut)
         print("[EditListingSheet] Cleared stale mercari=pending for listing \(listingId) (age: \(Int(age))s)")
     }
 

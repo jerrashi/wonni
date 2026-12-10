@@ -567,33 +567,37 @@ class ProductRepository: ObservableObject {
         return out
     }
 
-    // MARK: Mercari state → products/{id}
+    // MARK: Mercari state → server (both docs)
 
-    /// Mirrors a Mercari post made from the app onto the shared product doc, in the
-    /// product vocabulary ("active"), so the web dashboard's badge, `isLiveOnMercari`
-    /// and the sales cascade's Mercari flags see it. Before 2026-10-16 the app wrote
-    /// only `listings/{id}`, so every iOS Mercari post was invisible to the web.
-    /// Merge-set: the product may not exist yet, and other platforms' keys must stay.
-    func mirrorMercariPosted(productId: String, mercariId: String) async throws {
-        try await db.collection(productsCollection).document(productId).setData([
-            "crossPostStatus": ["mercari": "active"],
-            "crossPostListingIds": ["mercari": mercariId],
-            "crossPostUrls": ["mercari": "https://www.mercari.com/us/item/\(mercariId)/"],
-            "updatedAt": FieldValue.serverTimestamp()
-        ], merge: true)
+    /// What the app reports to `mercariListingState` (functions/mercari_state.js). The
+    /// server writes products/{id} ("active") and the app's listings/{id} ("posted") in
+    /// one transaction; the app no longer writes Mercari state itself (2026-12-11).
+    enum MercariStateAction: String {
+        case pending, posted, unlink, pendingTimedOut, handled, smartPricing
     }
 
-    /// Links (non-empty id) or unlinks (nil) one size's Mercari listing — the "Post to"
-    /// section's per-size ID rows. Whole-array write via `PostToPlan.variantsSettingMercari`.
-    func setVariantMercariId(productId: String, variantId: String, mercariId: String?) async throws {
-        try await writeVariants(productId: productId) {
-            PostToPlan.variantsSettingMercari($0, ids: [variantId: mercariId])
-        }
+    /// The request body. nil values are left out (the contract takes them as absent).
+    static func mercariStateRequest(
+        productId: String, action: MercariStateAction, variantId: String? = nil, mercariId: String? = nil,
+        smartPricingLeftOn: Bool? = nil, includeSizes: Bool = false, flags: [String]? = nil
+    ) -> [String: Any] {
+        var body: [String: Any] = ["productId": productId, "action": action.rawValue]
+        if let variantId { body["variantId"] = variantId }
+        if let mercariId { body["mercariId"] = mercariId }
+        if let smartPricingLeftOn { body["smartPricingLeftOn"] = smartPricingLeftOn }
+        if includeSizes { body["includeSizes"] = true }
+        if let flags { body["flags"] = flags }
+        return body
     }
 
-    /// Every size's Mercari id removed (the trash can on Mercari).
-    func clearAllVariantMercariIds(productId: String) async throws {
-        try await writeVariants(productId: productId) { PostToPlan.variantsClearingMercari($0) }
+    /// Sends one Mercari state change. Throws when the server refused or was unreachable.
+    func setMercariState(
+        productId: String, _ action: MercariStateAction, variantId: String? = nil, mercariId: String? = nil,
+        smartPricingLeftOn: Bool? = nil, includeSizes: Bool = false, flags: [String]? = nil
+    ) async throws {
+        try await callCloudFunction("mercariListingState", Self.mercariStateRequest(
+            productId: productId, action: action, variantId: variantId, mercariId: mercariId,
+            smartPricingLeftOn: smartPricingLeftOn, includeSizes: includeSizes, flags: flags))
     }
 
     /// Variation photos (VariationPhotos): read the product, build the patch, write each
@@ -630,24 +634,6 @@ class ProductRepository: ObservableObject {
             "updatedAt": Timestamp(date: Date())
         ])
         return paths
-    }
-
-    private func writeVariants(productId: String, _ change: ([[String: Any]]) -> [[String: Any]]?) async throws {
-        let ref = db.collection(productsCollection).document(productId)
-        guard let variants = try await ref.getDocument().data()?["variants"] as? [[String: Any]],
-              let next = change(variants) else { return }
-        try await ref.setData(["variants": next, "updatedAt": Timestamp(date: Date())], merge: true)
-    }
-
-    /// The app unlinked a Mercari listing: drop it from the product doc too. No-op when
-    /// the product doc does not exist.
-    func clearMercariPosted(productId: String) async {
-        try? await db.collection(productsCollection).document(productId).updateData([
-            "crossPostStatus.mercari": FieldValue.delete(),
-            "crossPostListingIds.mercari": FieldValue.delete(),
-            "crossPostUrls.mercari": FieldValue.delete(),
-            "updatedAt": FieldValue.serverTimestamp()
-        ])
     }
 
     func fetchAPIPlatformStatuses(userId: String) async throws -> [String: APIPlatformStatus] {

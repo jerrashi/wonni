@@ -238,6 +238,29 @@ const UpdateMercariListingStatusRequestSchema = z.object({
   syncedImages: z.array(z.string().url()).nullish(),
 });
 
+// ── mercariListingState — the app reports Mercari state; both docs follow ────
+
+const MercariListingStateRequestSchema = z.object({
+  productId: ProductIdSchema,
+  action: z.enum(["pending", "posted", "unlink", "pendingTimedOut", "handled", "smartPricing"]),
+  /** A size's own Mercari listing (posted / unlink only). */
+  variantId: z.string().min(1).nullish(),
+  /** Mercari item id, required for posted. */
+  mercariId: z.string().min(1).max(64).nullish(),
+  /** posted / smartPricing: Smart Pricing stayed on (the orange warning line). */
+  smartPricingLeftOn: z.boolean().nullish(),
+  /** unlink: also every size's Mercari listing. */
+  includeSizes: z.boolean().nullish(),
+  /** handled: which reminders; both when omitted. */
+  flags: z.array(z.enum(["deactivation", "relist"])).nullish(),
+});
+
+const MercariListingStateResponseSchema = z.object({
+  productId: z.string(),
+  /** The listing's Mercari status afterwards, in the app's words ("posted", "pending"), or null. */
+  status: z.string().nullable(),
+});
+
 module.exports = {
   MercariScrapeItemSchema,
   MercariRowLooseSchema,
@@ -292,6 +315,12 @@ module.exports = {
       summary: "Extension reports the outcome of a Mercari post/edit attempt.",
       request: UpdateMercariListingStatusRequestSchema,
       response: z.object({ ok: z.literal(true) }),
+    },
+    {
+      name: "mercariListingState",
+      summary: "The app reports a Mercari post / link / unlink / reminder done; products/{id} and the app's listings/{id} both follow.",
+      request: MercariListingStateRequestSchema,
+      response: MercariListingStateResponseSchema,
     },
   ],
 };

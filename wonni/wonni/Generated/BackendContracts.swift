@@ -91,6 +91,8 @@ struct BackendContracts: Codable, Sendable {
     let markSoldOutAndCascadeResponse: MarkSoldOutAndCascadeResponse?
     let mercariBatchResult: MercariBatchResult?
     let mercariBatchRow: MercariBatchRow?
+    let mercariListingStateRequest: MercariListingStateRequest?
+    let mercariListingStateResponse: MercariListingStateResponse?
     let mercariReviewRow: MercariReviewRow?
     let mercariScrapeItem: MercariScrapeItem?
     let option: Option?
@@ -239,6 +241,8 @@ struct BackendContracts: Codable, Sendable {
         case markSoldOutAndCascadeResponse = "MarkSoldOutAndCascadeResponse"
         case mercariBatchResult = "MercariBatchResult"
         case mercariBatchRow = "MercariBatchRow"
+        case mercariListingStateRequest = "MercariListingStateRequest"
+        case mercariListingStateResponse = "MercariListingStateResponse"
         case mercariReviewRow = "MercariReviewRow"
         case mercariScrapeItem = "MercariScrapeItem"
         case option = "Option"
@@ -407,6 +411,8 @@ extension BackendContracts {
         markSoldOutAndCascadeResponse: MarkSoldOutAndCascadeResponse?? = nil,
         mercariBatchResult: MercariBatchResult?? = nil,
         mercariBatchRow: MercariBatchRow?? = nil,
+        mercariListingStateRequest: MercariListingStateRequest?? = nil,
+        mercariListingStateResponse: MercariListingStateResponse?? = nil,
         mercariReviewRow: MercariReviewRow?? = nil,
         mercariScrapeItem: MercariScrapeItem?? = nil,
         option: Option?? = nil,
@@ -555,6 +561,8 @@ extension BackendContracts {
             markSoldOutAndCascadeResponse: markSoldOutAndCascadeResponse ?? self.markSoldOutAndCascadeResponse,
             mercariBatchResult: mercariBatchResult ?? self.mercariBatchResult,
             mercariBatchRow: mercariBatchRow ?? self.mercariBatchRow,
+            mercariListingStateRequest: mercariListingStateRequest ?? self.mercariListingStateRequest,
+            mercariListingStateResponse: mercariListingStateResponse ?? self.mercariListingStateResponse,
             mercariReviewRow: mercariReviewRow ?? self.mercariReviewRow,
             mercariScrapeItem: mercariScrapeItem ?? self.mercariScrapeItem,
             option: option ?? self.option,
@@ -7866,6 +7874,148 @@ extension MercariBatchRow {
     ) -> MercariBatchRow {
         return MercariBatchRow(
             mercariItemId: mercariItemId ?? self.mercariItemId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - MercariListingStateRequest
+struct MercariListingStateRequest: Codable, Equatable, Sendable {
+    let action: Action
+    let flags: [Flag]?
+    let includeSizes: Bool?
+    let mercariId: String?
+    let productId: String
+    let smartPricingLeftOn: Bool?
+    let variantId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case action = "action"
+        case flags = "flags"
+        case includeSizes = "includeSizes"
+        case mercariId = "mercariId"
+        case productId = "productId"
+        case smartPricingLeftOn = "smartPricingLeftOn"
+        case variantId = "variantId"
+    }
+}
+
+// MARK: MercariListingStateRequest convenience initializers and mutators
+
+extension MercariListingStateRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(MercariListingStateRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        action: Action? = nil,
+        flags: [Flag]?? = nil,
+        includeSizes: Bool?? = nil,
+        mercariId: String?? = nil,
+        productId: String? = nil,
+        smartPricingLeftOn: Bool?? = nil,
+        variantId: String?? = nil
+    ) -> MercariListingStateRequest {
+        return MercariListingStateRequest(
+            action: action ?? self.action,
+            flags: flags ?? self.flags,
+            includeSizes: includeSizes ?? self.includeSizes,
+            mercariId: mercariId ?? self.mercariId,
+            productId: productId ?? self.productId,
+            smartPricingLeftOn: smartPricingLeftOn ?? self.smartPricingLeftOn,
+            variantId: variantId ?? self.variantId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+enum Action: String, Codable, Equatable, Sendable {
+    case handled = "handled"
+    case pending = "pending"
+    case pendingTimedOut = "pendingTimedOut"
+    case posted = "posted"
+    case smartPricing = "smartPricing"
+    case unlink = "unlink"
+}
+
+enum Flag: String, Codable, Equatable, Sendable {
+    case deactivation = "deactivation"
+    case relist = "relist"
+}
+
+//
+// Hashable or Equatable:
+// The compiler will not be able to synthesize the implementation of Hashable or Equatable
+// for types that require the use of JSONAny, nor will the implementation of Hashable be
+// synthesized for types that have collections (such as arrays or dictionaries).
+
+// MARK: - MercariListingStateResponse
+struct MercariListingStateResponse: Codable, Equatable, Sendable {
+    let productId: String
+    let status: String?
+
+    enum CodingKeys: String, CodingKey {
+        case productId = "productId"
+        case status = "status"
+    }
+}
+
+// MARK: MercariListingStateResponse convenience initializers and mutators
+
+extension MercariListingStateResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(MercariListingStateResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        productId: String? = nil,
+        status: String?? = nil
+    ) -> MercariListingStateResponse {
+        return MercariListingStateResponse(
+            productId: productId ?? self.productId,
+            status: status ?? self.status
         )
     }
 

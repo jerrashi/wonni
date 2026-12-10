@@ -317,6 +317,8 @@ function listingMirrorPatch(changed, product, listing, toPath = (u) => u) {
   if (has("condition") && product.condition != null) patch.condition = toAppCondition(product.condition);
   for (const k of ["brand", "category", "personalNote"]) if (has(k)) patch[k] = product[k] || null;
   if (has("tags")) patch.tags = Array.isArray(product.tags) ? product.tags : [];
+  // The listing's own Mercari Smart Pricing choice (Edit Listing's Mercari row); null = account default.
+  if (has("mercariSmartPricing")) patch.mercariSmartPricing = typeof product.mercariSmartPricing === "boolean" ? product.mercariSmartPricing : null;
   if (has("images") && Array.isArray(product.images)) {
     patch.photoPaths = product.images.map(toPath);
     patch.coverPhotoPath = patch.photoPaths[0] ?? null;

@@ -48,27 +48,14 @@ final class PostToPlanTests: XCTestCase {
         XCTAssertEqual(PostToPlan.mercariLiveCount(listingMercariId: "m999999", sizes: []), 1)
     }
 
-    func testVariantsSettingMercariKeepsOtherFields() throws {
-        let variants: [[String: Any]] = [
-            ["id": "a", "ebayOfferId": "off1", "crossPostListingIds": ["ebay": "1"], "crossPostStatus": ["ebay": "active"]],
-            ["id": "b", "sku": "x"],
-        ]
-        let set = try XCTUnwrap(PostToPlan.variantsSettingMercari(variants, ids: ["a": "m5555555"]))
-        XCTAssertEqual(set[0]["ebayOfferId"] as? String, "off1")
-        XCTAssertEqual((set[0]["crossPostListingIds"] as? [String: Any])?["ebay"] as? String, "1")
-        XCTAssertEqual((set[0]["crossPostListingIds"] as? [String: Any])?["mercari"] as? String, "m5555555")
-        XCTAssertEqual((set[0]["crossPostStatus"] as? [String: Any])?["mercari"] as? String, "posted")
-        XCTAssertEqual(set[1]["sku"] as? String, "x")
-
-        let cleared = try XCTUnwrap(PostToPlan.variantsClearingMercari(set))
-        XCTAssertNil((cleared[0]["crossPostListingIds"] as? [String: Any])?["mercari"])
-        XCTAssertEqual((cleared[0]["crossPostStatus"] as? [String: Any])?["ebay"] as? String, "active")
-        XCTAssertNil(cleared[0]["mercariUrl"])
-    }
-
-    func testVariantsClearingMercariNoChangeIsNil() {
-        XCTAssertNil(PostToPlan.variantsSettingMercari([["id": "a", "crossPostListingIds": [String: Any](), "crossPostStatus": [String: Any]()]],
-                                                       ids: ["a": nil]))
+    func testMercariStateRequestCarriesOnlyWhatWasGiven() {
+        let posted = ProductRepository.mercariStateRequest(productId: "p1", action: .posted, mercariId: "m1", smartPricingLeftOn: false)
+        XCTAssertEqual(posted as NSDictionary,
+                       ["productId": "p1", "action": "posted", "mercariId": "m1", "smartPricingLeftOn": false] as NSDictionary)
+        let unlink = ProductRepository.mercariStateRequest(productId: "p1", action: .unlink, includeSizes: true)
+        XCTAssertEqual(unlink as NSDictionary, ["productId": "p1", "action": "unlink", "includeSizes": true] as NSDictionary)
+        XCTAssertEqual(ProductRepository.mercariStateRequest(productId: "p1", action: .handled, flags: ["relist"])["flags"] as? [String], ["relist"])
+        XCTAssertEqual(ProductRepository.MercariStateAction.pendingTimedOut.rawValue, "pendingTimedOut", "the contract's word")
     }
 
     func testParseMercariItemId() {

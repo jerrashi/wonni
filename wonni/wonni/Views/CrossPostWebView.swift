@@ -2575,16 +2575,11 @@ struct MercariAutoPosterView: View {
             return
         }
         guard let listingId = job.listingId else { return }
-        let update: [String: Any] = [
-            "crossPostStatus.mercari": "posted",
-            "crossPostListingIds.mercari": mercariId,
-            // Highlighted on the listing's Mercari row until a later post/edit clears it.
-            "mercariSmartPricingOn": state.smartPricingLeftOn ? true : FieldValue.delete(),
-            "updatedAt": Timestamp(date: Date())
-        ]
-        try? await Firestore.firestore().collection("listings").document(listingId).updateData(update)
-        // The shared product doc (web dashboard, sales cascade) learns about it too.
-        try? await ProductRepository.shared.mirrorMercariPosted(productId: listingId, mercariId: mercariId)
+        // The server writes both docs: products/{id} for the web and the sales cascade,
+        // the app's listings/{id} with the Smart Pricing warning (highlighted on the
+        // listing's Mercari row until a later post/edit clears it).
+        try? await ProductRepository.shared.setMercariState(
+            productId: listingId, .posted, mercariId: mercariId, smartPricingLeftOn: state.smartPricingLeftOn)
         print("[MercariAutoPosterView] Firestore updated for listing \(listingId) with Mercari ID \(mercariId)")
     }
 
@@ -2603,11 +2598,8 @@ struct MercariAutoPosterView: View {
         guard let listingId = job.listingId else { return }
         // Store start time locally so the timeout check (EditListingSheet) needs zero extra reads.
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "mercariPendingStart_\(listingId)")
-        // Don't overwrite a confirmed "posted" status that arrived first.
-        try? await Firestore.firestore().collection("listings").document(listingId).updateData([
-            "crossPostStatus.mercari": "pending",
-            "updatedAt": Timestamp(date: Date())
-        ])
+        // The server never overwrites a confirmed "posted" status that arrived first.
+        try? await ProductRepository.shared.setMercariState(productId: listingId, .pending)
         print("[MercariAutoPosterView] Wrote mercari=pending for listing \(listingId)")
     }
 }
@@ -2901,9 +2893,7 @@ struct MercariSyncSheet: View {
         guard let listingId = listing.id else { return }
         isApplying = true; applyError = nil
         do {
-            try await Firestore.firestore().collection("listings").document(listingId)
-                .updateData(["pendingMercariDeactivation": FieldValue.delete(),
-                             "updatedAt": Timestamp(date: Date())])
+            try await ProductRepository.shared.setMercariState(productId: listingId, .handled, flags: ["deactivation"])
             onApplied()
             dismiss()
         } catch { applyError = "Couldn't update the listing. Try again." }
@@ -2918,8 +2908,7 @@ struct MercariSyncSheet: View {
             _ = try await callCloudFunction("markSoldOutAndCascade", ["productId": listingId])
             // markSoldOutAndCascade re-flags Mercari for deactivation, but Mercari is already
             // inactive here, so clear that flag to avoid a phantom "Action needed" entry.
-            try? await Firestore.firestore().collection("listings").document(listingId)
-                .updateData(["pendingMercariDeactivation": FieldValue.delete()])
+            try? await ProductRepository.shared.setMercariState(productId: listingId, .handled, flags: ["deactivation"])
             onApplied()
             dismiss()
         } catch { applyError = "Couldn't mark sold out. Try again." }
@@ -2987,9 +2976,7 @@ struct MercariSyncSheet: View {
             } else if loader.isSold && listing.pendingMercariDeactivation == true {
                 // Mercari is already sold and there's a stale deactivation flag — the listing sold
                 // ON Mercari (not elsewhere), so clear the flag and cascade eBay if still posted.
-                try? await Firestore.firestore().collection("listings").document(listingId)
-                    .updateData(["pendingMercariDeactivation": FieldValue.delete(),
-                                 "updatedAt": Timestamp(date: Date())])
+                try? await ProductRepository.shared.setMercariState(productId: listingId, .handled, flags: ["deactivation"])
                 if listing.crossPostStatus?["ebay"] == "posted" {
                     _ = try? await callCloudFunction("decrementAndCascade", [
                         "productId": listingId,
@@ -3410,8 +3397,8 @@ struct MercariProfileSyncSheet: View {
 
     private func clearFlag(_ flag: String, for listingId: String) async {
         guard !listingId.isEmpty else { return }
-        try? await Firestore.firestore().collection("listings").document(listingId)
-            .updateData([flag: FieldValue.delete()])
+        let which = flag == "pendingMercariRelist" ? "relist" : "deactivation"
+        try? await ProductRepository.shared.setMercariState(productId: listingId, .handled, flags: [which])
         await reload()
     }
 
@@ -4546,9 +4533,8 @@ struct MercariAutoEditSheet: View {
                 // Keep the listing's Smart Pricing highlight in step with what the edit
                 // actually achieved (set when the toggle stayed on, cleared when it went off).
                 if let listingId = listing.id {
-                    let flag: Any = state.smartPricingLeftOn ? true : FieldValue.delete()
-                    Firestore.firestore().collection("listings").document(listingId)
-                        .updateData(["mercariSmartPricingOn": flag])
+                    let leftOn = state.smartPricingLeftOn
+                    Task { try? await ProductRepository.shared.setMercariState(productId: listingId, .smartPricing, smartPricingLeftOn: leftOn) }
                 }
                 onDone()
                 dismiss()
@@ -4857,9 +4843,7 @@ class MercariSyncManager: ObservableObject {
             // Mercari now confirms it's inactive/sold, so the user already handled it — clear the
             // stale flag here so the "Action needed" list stops nagging about it.
             if listing.pendingMercariDeactivation == true && (result.statusRaw == "inactive" || result.isSold) {
-                try? await Firestore.firestore().collection("listings").document(listingId)
-                    .updateData(["pendingMercariDeactivation": FieldValue.delete(),
-                                 "updatedAt": FieldValue.serverTimestamp()])
+                try? await ProductRepository.shared.setMercariState(productId: listingId, .handled, flags: ["deactivation"])
             }
         }
         self.isFinished = true
@@ -4874,9 +4858,7 @@ class MercariSyncManager: ObservableObject {
 
             let mercariIsInactive = result.statusRaw == "inactive"
             if applyStatus && listing.pendingMercariDeactivation == true && (mercariIsSold || mercariIsInactive) {
-                try? await Firestore.firestore().collection("listings").document(listingId)
-                    .updateData(["pendingMercariDeactivation": FieldValue.delete(),
-                                 "updatedAt": FieldValue.serverTimestamp()])
+                try? await ProductRepository.shared.setMercariState(productId: listingId, .handled, flags: ["deactivation"])
             }
 
             let priceDiff = result.price.map { abs($0 - (listing.price ?? 0)) >= 0.01 } ?? false
