@@ -1104,9 +1104,7 @@ struct EditListingSheet: View {
     @State private var showVariantsEditor = false
     @State private var showConnectMore = false
     @ObservedObject private var removalRunner = PlatformRemovalRunner.shared
-    @State private var showMercariSync = false
     @State private var showTemplatePicker = false
-    @State private var showMercariEdit = false
     @State private var applyEditsToMercari = true
     @State private var showMercariAutoEdit = false
     /// Smart Pricing toggle under the Mercari row: flips it on Mercari through the
@@ -1239,24 +1237,6 @@ struct EditListingSheet: View {
                     }
                 }
             }
-            .sheet(isPresented: $showMercariSync) {
-                if let id = linkedMercariId {
-                    MercariSyncSheet(listing: listing, mercariId: id) {
-                        onSave([])
-                    }
-                }
-            }
-            .sheet(isPresented: $showMercariEdit) {
-                if let id = linkedMercariId,
-                   let url = URL(string: "https://www.mercari.com/us/item/\(id)/") {
-                    MercariListingEditSheet(
-                        url: url,
-                        title: title.trimmingCharacters(in: .whitespaces),
-                        description: description.trimmingCharacters(in: .whitespaces),
-                        price: price ?? 0
-                    )
-                }
-            }
             .sheet(isPresented: $showSmartPricingEdit) {
                 if let id = linkedMercariId {
                     MercariAutoEditSheet(listing: listing, mercariId: id, smartPricing: listingSmartPricing) {}
@@ -1368,23 +1348,21 @@ struct EditListingSheet: View {
                 mercariIds: PostToMercariIds(sizes: sizes, listingId: linkedMercariId) { variantId, input in
                     await saveMercariId(variantId: variantId, input: input)
                 },
+                // Smart Pricing sits under Mercari's rows (user, 2026-12-15). The old
+                // "⋯ Mercari" menu (Edit on / Sync from Mercari) is gone at the user's request.
+                mercariDetail: showsMercariSmartPricing ? AnyView(mercariSmartPricingRow) : nil,
                 onConnectMore: { showConnectMore = true }
             )
-            if listedPlatforms.contains("mercari"), let id = linkedMercariId, !id.isEmpty, sizes.isEmpty {
-                mercariSmartPricingRow
-                Menu {
-                    Button { showMercariEdit = true } label: { Label("Edit on Mercari", systemImage: "square.and.pencil") }
-                    Button { showMercariSync = true } label: { Label("Sync from Mercari", systemImage: "arrow.triangle.2.circlepath") }
-                } label: {
-                    Label("Mercari", systemImage: "ellipsis.circle").font(.subheadline)
-                }
-                .padding(.leading, 16)
-            }
         } header: {
             Text("Post to").textCase(nil)
         } footer: {
             if let removalNote { Text(removalNote) }
         }
+    }
+
+    private var showsMercariSmartPricing: Bool {
+        guard listedPlatforms.contains("mercari"), let id = linkedMercariId else { return false }
+        return !id.isEmpty && sizes.isEmpty
     }
 
     /// Indented Smart Pricing control (decided 2026-11-02). Changing it re-runs the Mercari
@@ -1534,12 +1512,12 @@ struct EditListingSheet: View {
                 }
             }
             if perSizeQuantity {
-                Text("Quantity varies by size").foregroundStyle(.secondary)
+                Text("Quantity varies by variation").foregroundStyle(.secondary)
             }
             Button("Manage variations…") { showVariantsEditor = true }
                 .accessibilityIdentifier("editListingEditSizes")
         } else {
-            Button("Add sizes…") { showVariantsEditor = true }
+            Button("Add variations…") { showVariantsEditor = true }
         }
     }
 

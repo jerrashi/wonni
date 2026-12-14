@@ -45,6 +45,8 @@ struct PostToSection: View {
     var canTurnOn: (String) -> Bool = { _ in true }
     var onRemove: ((String) -> Void)?
     var mercariIds: PostToMercariIds?
+    /// Extra rows shown right under Mercari's id rows (Edit Listing: Smart Pricing).
+    var mercariDetail: AnyView?
     var onConnectMore: (() -> Void)?
 
     @State private var showUnpostedMercariIds = false
@@ -62,6 +64,9 @@ struct PostToSection: View {
             if platform == "mercari", let ids = mercariIds,
                platformsListed.contains("mercari") || showUnpostedMercariIds {
                 mercariIdRows(ids)
+            }
+            if platform == "mercari", let mercariDetail {
+                mercariDetail
             }
         }
         if let onConnectMore {

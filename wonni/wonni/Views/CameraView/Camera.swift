@@ -13,6 +13,8 @@ class Camera: NSObject, @unchecked Sendable {
     private var deviceInput: AVCaptureDeviceInput?
     private var photoOutput: AVCapturePhotoOutput?
     private var videoOutput: AVCaptureVideoDataOutput?
+    /// Angle for a level photo on the current camera, front or back, however the phone is held.
+    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var sessionQueue: DispatchQueue!
     
     private var allCaptureDevices: [AVCaptureDevice] {
@@ -218,18 +220,37 @@ class Camera: NSObject, @unchecked Sendable {
         if let deviceInput = deviceInputFor(device: captureDevice) {
             if !captureSession.inputs.contains(deviceInput), captureSession.canAddInput(deviceInput) {
                 captureSession.addInput(deviceInput)
+                self.deviceInput = deviceInput
             }
         }
         
         updateVideoOutputConnection()
     }
     
+    /// The preview connection stays in the sensor's native landscape, unmirrored: the
+    /// frames are turned upright in `captureOutput` (`previewOrientation`). Setting a
+    /// rotation angle per frame on the connection only suited the back camera, so the
+    /// selfie preview came out sideways. The photo uses `rotationCoordinator`.
     private func updateVideoOutputConnection() {
-        if let videoOutput = videoOutput, let videoOutputConnection = videoOutput.connection(with: .video) {
+        if let videoOutputConnection = videoOutput?.connection(with: .video) {
             if videoOutputConnection.isVideoMirroringSupported {
-                videoOutputConnection.isVideoMirrored = isUsingFrontCaptureDevice
+                videoOutputConnection.automaticallyAdjustsVideoMirroring = false
+                videoOutputConnection.isVideoMirrored = false
+            }
+            if videoOutputConnection.isVideoRotationAngleSupported(0) {
+                videoOutputConnection.videoRotationAngle = 0
             }
         }
+        if let device = deviceInput?.device ?? captureDevice {
+            rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        }
+    }
+
+    /// Upright portrait orientation for a native landscape sensor frame. The app is
+    /// portrait-only, so this never depends on how the phone is held. The front camera
+    /// is shown mirrored, like the system Camera app; its saved photo is not.
+    static func previewOrientation(isFrontCamera: Bool) -> CGImagePropertyOrientation {
+        isFrontCamera ? .leftMirrored : .right
     }
     
     func start() async {
@@ -275,30 +296,11 @@ class Camera: NSObject, @unchecked Sendable {
         }
     }
 
-    private var deviceOrientation: UIDeviceOrientation {
-        var orientation = UIDevice.current.orientation
-        if orientation == UIDeviceOrientation.unknown {
-            orientation = UIScreen.main.orientation
-        }
-        return orientation
-    }
-    
     @objc
     func updateForDeviceOrientation() {
         //TODO: Figure out if we need this for anything.
     }
-    
-    //MARK: Updates video feed orientation to match device orientation
-    private func videoRotationAngleFor(_ deviceOrientation: UIDeviceOrientation) -> CGFloat? {
-        switch deviceOrientation {
-        case .portrait: return 90.0
-        case .portraitUpsideDown: return 270.0
-        case .landscapeLeft: return 180.0
-        case .landscapeRight: return 0.0
-        default: return nil
-        }
-    }
-    
+
     func takePhoto() {
         guard let photoOutput = self.photoOutput else { return }
         
@@ -321,7 +323,7 @@ class Camera: NSObject, @unchecked Sendable {
             photoSettings.photoQualityPrioritization = .balanced
             
             if let photoOutputVideoConnection = photoOutput.connection(with: .video) {
-                if let angle = self.videoRotationAngleFor(self.deviceOrientation),
+                if let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
                    photoOutputVideoConnection.isVideoRotationAngleSupported(angle) {
                     photoOutputVideoConnection.videoRotationAngle = angle
                 }
@@ -350,32 +352,11 @@ extension Camera: AVCaptureVideoDataOutputSampleBufferDelegate {
     // Used to provide live preview of camera
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixelBuffer = sampleBuffer.imageBuffer else { return }
-        
-        if connection.isVideoRotationAngleSupported(90.0) {
-            connection.videoRotationAngle = 90.0
-        }
 
-        addToPreviewStream?(CIImage(cvPixelBuffer: pixelBuffer))
-    }
-}
-
-fileprivate extension UIScreen {
-
-    var orientation: UIDeviceOrientation {
-        let point = coordinateSpace.convert(CGPoint.zero, to: fixedCoordinateSpace)
-        if point == CGPoint.zero {
-            return .portrait
-        } else if point.x != 0 && point.y != 0 {
-            return .portraitUpsideDown
-        } else if point.x == 0 && point.y != 0 {
-            return .landscapeRight //.landscapeLeft
-        } else if point.x != 0 && point.y == 0 {
-            return .landscapeLeft //.landscapeRight
-        } else {
-            return .unknown
-        }
+        let input = connection.inputPorts.first?.input as? AVCaptureDeviceInput
+        let orientation = Self.previewOrientation(isFrontCamera: input?.device.position == .front)
+        addToPreviewStream?(CIImage(cvPixelBuffer: pixelBuffer).oriented(orientation))
     }
 }
 
 fileprivate let logger = Logger(subsystem: "com.apple.swiftplaygroundscontent.capturingphotos", category: "Camera")
-
