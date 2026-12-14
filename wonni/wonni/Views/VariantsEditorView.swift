@@ -32,12 +32,17 @@ struct VariantsEditorView: View {
     let listingPrice: Double?
     /// Who uploads variation photos (Edit Listing passes the listing's owner).
     var userId: String?
+    /// Where changes go: nil = products/{id} at once; Edit Listing passes its staged copy,
+    /// saved only by its Save.
+    var store: ProductEditStore?
     /// Storage paths added / urls deleted from the listing's photos here, so Edit
     /// Listing's own photo list keeps in step when it saves.
     var onPhotosAdded: ([String]) -> Void = { _ in }
     var onPhotosDeleted: ([String]) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
+
+    private var editStore: ProductEditStore { store ?? LiveProductEdit(productId: productId) }
     /// Bumped after a structural edit so the list reloads from the doc.
     @State private var reloadToken = 0
     @State private var mercariBatchItems: [VariantMercariPostQueue.Item] = []
@@ -249,11 +254,14 @@ struct VariantsEditorView: View {
     private var editorBody: some View {
         ManageVariationsList(
             productId: productId,
+            store: editStore,
             userId: userId,
             reloadToken: reloadToken,
             onPhotosAdded: onPhotosAdded,
             onPhotosDeleted: onPhotosDeleted,
-            footer: AnyView(Section {
+            // Posting to Mercari from here would post unsaved variations; with a staged
+            // copy (Edit Listing) it waits for Save and the Post to rows.
+            footer: editStore.isStaged ? nil : AnyView(Section {
                 Button {
                     Task { await openMercariBatchPost() }
                 } label: {
@@ -266,7 +274,7 @@ struct VariantsEditorView: View {
 
     private func openMercariBatchPost() async {
         await refreshFromDoc()
-        guard let product = try? await ProductRepository.shared.fetchProduct(productId: productId) else {
+        guard let product = try? await editStore.product() else {
             saveError = "Could not load this product. Check your connection and try again."
             return
         }
@@ -278,11 +286,11 @@ struct VariantsEditorView: View {
     /// copy before a structural edit so it never writes stale numbers back.
     private func refreshFromDoc() async {
         // `try?` flattens the optional: nil = missing doc or a failed read.
-        guard let doc = try? await ProductRepository.shared.fetchProductVariants(productId: productId) else { return }
+        guard let doc = try? await editStore.variantsDoc() else { return }
         options = VariantLogic.options(from: doc)
         variants = VariantLogic.variants(from: doc)
         quantityVariesByVariant = doc.quantityVariesByVariant ?? false
-        if let assets = try? await ProductRepository.shared.fetchProductImageAssets(productId: productId) {
+        if let assets = try? await editStore.imageAssets() {
             imageAssets = assets
         }
     }
@@ -295,9 +303,9 @@ struct VariantsEditorView: View {
         isLoading = true
         loadError = nil
         do {
-            async let productDoc = ProductRepository.shared.fetchProductVariants(productId: productId)
-            async let assets = ProductRepository.shared.fetchProductImageAssets(productId: productId)
-            async let rawProduct = ProductRepository.shared.fetchProduct(productId: productId)
+            async let productDoc = editStore.variantsDoc()
+            async let assets = editStore.imageAssets()
+            async let rawProduct = editStore.product()
             let doc = try await productDoc
             imageAssets = try await assets
             let raw = try await rawProduct
@@ -355,8 +363,7 @@ struct VariantsEditorView: View {
 
     private func persistVariants() async {
         do {
-            try await ProductRepository.shared.syncVariants(
-                productId: productId,
+            try await editStore.syncVariants(
                 options: options,
                 variants: variants,
                 hasVariants: hasVariants,

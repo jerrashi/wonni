@@ -274,3 +274,58 @@ final class VariationsEditorTests: XCTestCase {
         XCTAssertEqual((out["crossPostStatus"] as? [String: Any])?["custom"] as? String, "x")
     }
 }
+
+/// Edit Listing's staged copy (StagedProductEdit): what Save sends, and how a Mercari
+/// removal made while editing is taken over so Save never links it back.
+final class StagedProductEditTests: XCTestCase {
+
+    private let product: [String: Any] = [
+        "title": "Tee", "quantity": 2, "updatedAt": "t1", "ebayOfferId": "o1",
+        "crossPostStatus": ["ebay": "active"],
+        "variants": [["id": "a", "price": 10, "crossPostListingIds": ["mercari": "m1"], "ebayOfferId": "x"]],
+        "variationPrices": ["Hanni": 12],
+    ]
+
+    func testNothingChangedSendsNothing() {
+        XCTAssertTrue(StagedProductEdit.changedFields(original: product, staged: product).isEmpty)
+    }
+
+    func testChangedFieldsAreWholeAndRemovedOnesAreNull() {
+        var staged = product
+        staged["variants"] = [["id": "a", "price": 11, "crossPostListingIds": ["mercari": "m1"], "ebayOfferId": "x"]]
+        staged["variationPrices"] = nil
+        staged["priceVariesByVariant"] = true
+        let out = StagedProductEdit.changedFields(original: product, staged: staged)
+        XCTAssertEqual(Set(out.keys), ["variants", "variationPrices", "priceVariesByVariant"])
+        XCTAssertTrue(out["variationPrices"] is NSNull)
+        XCTAssertEqual((out["variants"] as? [[String: Any]])?.first?["price"] as? Int, 11)
+    }
+
+    func testServerOwnedFieldsAndPointersAreNeverSent() {
+        var staged = product
+        staged["updatedAt"] = "t2"
+        staged["crossPostStatus"] = ["ebay": "active", "mercari": "active"]
+        staged["ebayOfferId"] = "o2"
+        XCTAssertTrue(StagedProductEdit.changedFields(original: product, staged: staged).isEmpty)
+    }
+
+    func testRemovalTakesTheServersMercariIdsOnEveryVariant() {
+        var staged = product
+        staged["variants"] = [["id": "a", "price": 15, "crossPostListingIds": ["mercari": "m1"], "ebayOfferId": "x"]]
+        let server: [String: Any] = ["variants": [["id": "a", "price": 10, "crossPostListingIds": [String: Any](), "crossPostStatus": [String: Any](), "ebayOfferId": "x"]]]
+        let after = StagedProductEdit.withPointers(staged, from: server)
+        let variant = (after["variants"] as? [[String: Any]])?.first
+        XCTAssertEqual(variant?["price"] as? Int, 15, "the staged edit is kept")
+        XCTAssertEqual((variant?["crossPostListingIds"] as? [String: Any])?.isEmpty, true, "the Mercari id is gone")
+        XCTAssertEqual(variant?["ebayOfferId"] as? String, "x")
+    }
+
+    @MainActor
+    func testStagedEditsNeverTouchTheOriginal() async throws {
+        let stage = StagedProductEdit(productId: "p1", product: product)
+        try await stage.update { _ in ["priceVariesByVariant": true] }
+        XCTAssertTrue(stage.hasChanges)
+        XCTAssertNil(stage.original["priceVariesByVariant"])
+        XCTAssertEqual(stage.changedFields["priceVariesByVariant"] as? Bool, true)
+    }
+}

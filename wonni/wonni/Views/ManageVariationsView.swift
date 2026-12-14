@@ -13,7 +13,8 @@
 //    • Mercari photos (only when the listing posts to Mercari): one order for every
 //      Mercari listing; the size's / variation's photos are blocks, listing photos can be
 //      dragged or left out.
-//  Every change is saved at once. Rules: Data/VariationsEditor.swift.
+//  Every change goes to `store` at once: products/{id}, or Edit Listing's staged copy that
+//  only its Save sends. Rules: Data/VariationsEditor.swift.
 //
 
 import FirebaseAuth
@@ -22,6 +23,8 @@ import SwiftUI
 
 struct ManageVariationsList: View {
     let productId: String
+    /// Where every change goes (VariantsEditorView: products/{id}, or Edit Listing's staged copy).
+    let store: ProductEditStore
     let userId: String?
     /// Bumped by the parent after a structural edit, so the list reloads.
     var reloadToken: Int = 0
@@ -284,7 +287,7 @@ struct ManageVariationsList: View {
 
     private func reload() async {
         do {
-            if let product = try await ProductRepository.shared.fetchProduct(productId: productId) {
+            if let product = try await store.product() {
                 let before = editor?.shape
                 let next = VariationsEditor(product: product)
                 editor = next
@@ -304,7 +307,7 @@ struct ManageVariationsList: View {
 
     private func write(_ build: @escaping (VariationsEditor) -> [String: Any]?) async {
         do {
-            try await ProductRepository.shared.updateProductFields(productId: productId) { product in
+            try await store.update { product in
                 build(VariationsEditor(product: product))
             }
             errorText = nil
@@ -374,7 +377,7 @@ struct ManageVariationsList: View {
         let ids = selected
         var removed: [String] = []
         do {
-            removed = try await ProductRepository.shared.deleteVariationPhotos(productId: productId, ids: ids)
+            removed = try await store.deleteVariationPhotos(ids: ids)
             selected = []
             errorText = nil
         } catch {
@@ -390,7 +393,7 @@ struct ManageVariationsList: View {
             return
         }
         do {
-            let paths = try await ProductRepository.shared.addVariationPhotos(images, productId: productId, userId: uid, tags: tags)
+            let paths = try await store.addVariationPhotos(images, userId: uid, tags: tags)
             onPhotosAdded(paths)
             errorText = nil
         } catch {

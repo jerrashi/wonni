@@ -1097,6 +1097,13 @@ struct EditListingSheet: View {
     /// with the trash can this session, and the platform waiting on the remove confirm.
     @State private var sizes: [PostToSizeRow] = []
     @State private var variationsEditor: VariationsEditor?
+    /// products/{id} as it opened, plus every variation change made here; only Save sends it
+    /// (user, 2026-12-15: Cancel discards, nothing reaches a marketplace before Save).
+    @State private var stage: StagedProductEdit?
+    /// Mercari ids linked (id) or unlinked (nil) here, by variant id ("" = the listing's own).
+    /// Sent after the product saves.
+    @State private var pendingMercariLinks: [String: String?] = [:]
+    @State private var didSave = false
     @State private var perSizeQuantity = false
     @State private var removedHere: Set<String> = []
     @State private var removeTarget: String?
@@ -1110,7 +1117,6 @@ struct EditListingSheet: View {
     /// Smart Pricing toggle under the Mercari row: flips it on Mercari through the
     /// edit flow and remembers the choice on the listing (`mercariSmartPricing`).
     @State private var listingSmartPricing: Bool?
-    @State private var showSmartPricingEdit = false
     @AppStorage("mercariKeepSmartPricing") private var accountSmartPricing = false
     @State private var pendingOnSaveJobs: [CrossPostJob] = []
     @State private var pendingPhotosUpdated = false
@@ -1163,6 +1169,11 @@ struct EditListingSheet: View {
                 await SellingSettingsRepository.shared.loadSettings()
                 await clearStaleMercariPending()
             }
+            // Cancel, swipe-down or any close without Save: the staged copy is dropped, and the
+            // photos uploaded for it are deleted.
+            .onDisappear {
+                if !didSave { stage?.discard(userId: listing.userId) }
+            }
             .onChange(of: removalRunner.lastFinished) { _, finished in
                 guard let finished, finished.listingId == listing.id else { return }
                 removalNote = finished.message
@@ -1170,7 +1181,8 @@ struct EditListingSheet: View {
                 removedHere.insert(finished.platform)
                 if finished.platform == "mercari" {
                     linkedMercariId = nil
-                    Task { await reloadSizes() }
+                    pendingMercariLinks = [:]
+                    Task { await adoptServerMercariState() }
                 }
             }
             .confirmationDialog(
@@ -1188,10 +1200,11 @@ struct EditListingSheet: View {
                     sizeCount: platform == "mercari" ? mercariTargets.count : sizes.count
                 ) ?? "")
             }
-            .sheet(isPresented: $showVariantsEditor, onDismiss: reloadSizesInBackground, content: {
-                if let id = listing.id {
+            .sheet(isPresented: $showVariantsEditor, onDismiss: variationsEditorClosed, content: {
+                if let id = listing.id, let stage {
                     VariantsEditorView(
                         productId: id, listingPrice: price ?? listing.price, userId: listing.userId,
+                        store: stage,
                         onPhotosAdded: { paths in editPhotos.append(contentsOf: paths.map { .existing(path: $0) }) },
                         onPhotosDeleted: { urls in
                             // photoPaths mix bare Storage keys and URLs.
@@ -1237,17 +1250,13 @@ struct EditListingSheet: View {
                     }
                 }
             }
-            .sheet(isPresented: $showSmartPricingEdit) {
-                if let id = linkedMercariId {
-                    MercariAutoEditSheet(listing: listing, mercariId: id, smartPricing: listingSmartPricing) {}
-                }
-            }
             .sheet(isPresented: $showMercariAutoEdit, onDismiss: {
                 onSave(pendingOnSaveJobs)
                 dismiss()
             }) {
                 if let id = linkedMercariId {
-                    MercariAutoEditSheet(listing: listing, mercariId: id, photosWereUpdated: pendingPhotosUpdated) {
+                    MercariAutoEditSheet(listing: listing, mercariId: id, photosWereUpdated: pendingPhotosUpdated,
+                                         smartPricing: smartPricingChanged ? listingSmartPricing : nil) {
                         pendingPhotosUpdated = false
                     }
                 }
@@ -1295,14 +1304,6 @@ struct EditListingSheet: View {
             Text("Runs in the background: quantity goes to 0 everywhere this listing is live, and it moves to the Sold Out section. Progress shows in the task bar.")
                 .font(.caption)
         }
-    }
-
-    /// Stores the listing's Smart Pricing choice and flips it on Mercari.
-    private func saveSmartPricingChoice(_ value: Bool) async {
-        guard let id = listing.id else { return }
-        // productUpdate saves it on products/{id} and copies it onto listings/{id}.
-        _ = try? await ProductOps.update(productId: id, fields: ["mercariSmartPricing": value])
-        showSmartPricingEdit = true
     }
 
     /// Closes and opens the sold-out confirm sheet (platform toggles); the task bar
@@ -1365,15 +1366,14 @@ struct EditListingSheet: View {
         return !id.isEmpty && sizes.isEmpty
     }
 
-    /// Indented Smart Pricing control (decided 2026-11-02). Changing it re-runs the Mercari
-    /// edit flow with the new value and stores the choice.
+    /// Indented Smart Pricing control (decided 2026-11-02). Save stores the choice and re-runs
+    /// the Mercari edit flow with it.
     @ViewBuilder private var mercariSmartPricingRow: some View {
         let underFloor = (price ?? listing.price ?? 0) < MercariFormJS.smartPricingForceOffBelow
         Toggle(isOn: Binding(
             get: { listingSmartPricing ?? accountSmartPricing },
             set: { newValue in
                 listingSmartPricing = newValue
-                Task { await saveSmartPricingChoice(newValue) }
             }
         )) {
             VStack(alignment: .leading, spacing: 2) {
@@ -1448,20 +1448,52 @@ struct EditListingSheet: View {
     }
 
     private func reloadSizesInBackground() { Task { await reloadSizes() } }
+
+    /// The variations editor closed: show its staged changes, and take its stock number
+    /// into the Quantity row (the form's copy would otherwise overwrite it on Save).
+    private func variationsEditorClosed() {
+        if let stage, let quantity = VariationsEditor.int(stage.staged["quantity"]),
+           VariationsEditor.int(stage.original["quantity"]) != quantity {
+            fields.quantityText = String(quantity)
+        }
+        reloadSizesInBackground()
+    }
+
+    /// The trash can took the listing off Mercari: the staged copy takes the server's
+    /// Mercari ids so Save never links them back.
+    private func adoptServerMercariState() async {
+        if let id = listing.id, let server = try? await ProductRepository.shared.fetchProduct(productId: id) {
+            stage?.adoptPointers(from: server)
+        }
+        await reloadSizes()
+    }
+
     private func reloadIntegrationsInBackground() { Task { await integrationRepo.loadIntegrations() } }
 
+    /// Reads products/{id} once (it becomes the staged copy), then always the staged copy.
     private func reloadSizes() async {
-        guard let id = listing.id,
-              let product = try? await ProductRepository.shared.fetchProduct(productId: id) else { return }
-        sizes = PostToPlan.sizeRows(product: product)
+        let product: [String: Any]
+        if let stage {
+            product = stage.staged
+        } else {
+            guard let id = listing.id,
+                  let fetched = try? await ProductRepository.shared.fetchProduct(productId: id) else { return }
+            stage = StagedProductEdit(productId: id, product: fetched)
+            product = fetched
+        }
+        sizes = PostToPlan.sizeRows(product: product).map { row in
+            guard let pending = pendingMercariLinks[row.variantId] else { return row }
+            return PostToSizeRow(variantId: row.variantId, label: row.label, price: row.price,
+                                 mercariId: pending, mercariStatus: pending == nil ? nil : "posted")
+        }
         variationsEditor = VariationsEditor(product: product)
         perSizeQuantity = product["quantityVariesByVariant"] as? Bool == true
     }
 
     /// Links (input) or unlinks (nil) a Mercari id: a size's on its variant, otherwise the
-    /// listing's own. Saved at once, not on Save. Returns an error to show.
+    /// listing's own. Held until Save (`pendingMercariLinks`). Returns an error to show.
     private func saveMercariId(variantId: String?, input: String?) async -> String? {
-        guard let listingId = listing.id else { return "This listing isn't saved yet." }
+        guard listing.id != nil else { return "This listing isn't saved yet." }
         var itemId: String?
         if let input {
             itemId = PostToPlan.parseMercariItemId(input)
@@ -1470,22 +1502,15 @@ struct EditListingSheet: View {
             }
             guard itemId != nil else { return "Couldn't find a Mercari item ID in that link." }
         }
-        do {
-            // The server writes both docs; for a size it also keeps the listing's marker
-            // ("any size on Mercari") so the Profile list shows Mercari for per-size posts.
-            try await ProductRepository.shared.setMercariState(
-                productId: listingId, itemId == nil ? .unlink : .posted, variantId: variantId, mercariId: itemId)
-            if variantId != nil {
-                await reloadSizes()
-            } else {
-                linkedMercariId = itemId
-            }
-            if itemId != nil { removedHere.remove("mercari") }
-            selectedPlatforms.remove("mercari")
-            return nil
-        } catch {
-            return "Couldn't save. Check your connection and try again."
+        pendingMercariLinks[variantId ?? ""] = .some(itemId)
+        if variantId != nil {
+            await reloadSizes()
+        } else {
+            linkedMercariId = itemId
         }
+        if itemId != nil { removedHere.remove("mercari") }
+        selectedPlatforms.remove("mercari")
+        return nil
     }
 
     /// Variations inside More details: a summary (names, prices, stock) and the editor.
@@ -1518,6 +1543,7 @@ struct EditListingSheet: View {
                 .accessibilityIdentifier("editListingEditSizes")
         } else {
             Button("Add variations…") { showVariantsEditor = true }
+                .disabled(stage == nil)
         }
     }
 
@@ -1649,8 +1675,11 @@ struct EditListingSheet: View {
 
     private var hasChanges: Bool {
         fields != original ||
-        !selectedPlatforms.subtracting(listedPlatforms).isEmpty || photosChanged
+        !selectedPlatforms.subtracting(listedPlatforms).isEmpty || photosChanged ||
+        stage?.hasChanges == true || !pendingMercariLinks.isEmpty || smartPricingChanged
     }
+
+    private var smartPricingChanged: Bool { listingSmartPricing != listing.mercariSmartPricing }
 
     /// Fields products/{id} holds that the listing doc may not: Paid (`sourcePrice`, only
     /// there), and tags / note written on the web. Save sends tags to the product, so an
@@ -1746,9 +1775,17 @@ struct EditListingSheet: View {
             // saves products/{id}, updates listings/{id} from it, then pushes the edit to
             // every marketplace the listing is live on. The app no longer writes
             // listings/{id} here. Paid is sent only when it changed (it loads after open).
-            let patch = ProductRepository.listingEditPatch(
+            let formPatch = ProductRepository.listingEditPatch(
                 from: fields, photoPaths: finalPhotoPaths, sendPaid: fields.paidText != original.paidText
             ) { StorageService.shared.publicURL(forPath: $0) }
+            // Variation changes from the staged copy, then the form on top (its photo list and
+            // quantity were kept in step with the variations editor).
+            var built = (stage?.changedFields ?? [:]).merging(formPatch) { _, form in form }
+            if smartPricingChanged { built["mercariSmartPricing"] = listingSmartPricing ?? NSNull() }
+            let patch = built
+            let mercariLinks = pendingMercariLinks
+            didSave = true
+            stage?.discardUnused(keeping: Set((patch["images"] as? [String]) ?? []), userId: listing.userId)
             // The Profile list shows the edit at once; it reloads when the save lands.
             NotificationCenter.default.post(name: .listingEdited, object: fields.applied(to: listing, photoPaths: finalPhotoPaths))
 
@@ -1760,33 +1797,49 @@ struct EditListingSheet: View {
             var newWebJobs: [CrossPostJob] = []
             let apiPlatformsToPost = added.filter { $0 == "ebay" || $0 == "etsy" }
 
-            // The result shows in the task row (mock: "Saved · eBay, Etsy updated"),
-            // since this screen closes.
-            let taskId = UUID()
+            // A plain save shows nothing (user, 2026-12-15: the "Saving" row was too much);
+            // only a failure gets a task row, since this screen closes.
             let taskTitle = title.trimmingCharacters(in: .whitespaces)
-            AppTaskQueue.shared.begin(id: taskId, label: "Saving", detail: taskTitle)
             Task {
                 do {
                     // A listing eBay/Etsy no longer has is marked "deleted" by the server.
                     let result = try await ProductOps.update(productId: id, fields: patch)
                     let summary = ProductOps.summarize(result)
                     await MainActor.run {
-                        AppTaskQueue.shared.update(id: taskId, label: summary.text,
-                                                   detail: summary.isError && !summary.detail.isEmpty ? summary.detail : taskTitle,
-                                                   isError: summary.isError,
-                                                   onTap: summary.isError ? { AppTaskQueue.shared.dismiss(id: taskId) } : nil)
-                        AppTaskQueue.shared.complete(id: taskId)
+                        if summary.isError {
+                            Self.showSaveFailure(summary.text, detail: summary.detail.isEmpty ? taskTitle : summary.detail)
+                        }
                         NotificationCenter.default.post(name: .listingSaved, object: id)
                     }
                 } catch {
                     let msg = extractCrossPostErrorMessage(error)
                     await MainActor.run {
-                        AppTaskQueue.shared.update(id: taskId, label: "Couldn't save", detail: msg, isError: true,
-                                                   onTap: { AppTaskQueue.shared.dismiss(id: taskId) })
+                        Self.showSaveFailure("Couldn't save", detail: msg)
                         // Back to what the server has: the shown edit didn't save.
                         NotificationCenter.default.post(name: .listingSaved, object: id)
                     }
                     return
+                }
+                // Mercari ids linked or unlinked on this screen; the server writes both docs (for
+                // a size it also keeps the listing's "some size is on Mercari" marker).
+                if !mercariLinks.isEmpty {
+                    var failed = 0
+                    for (key, mercariId) in mercariLinks {
+                        do {
+                            try await ProductRepository.shared.setMercariState(
+                                productId: id, mercariId == nil ? .unlink : .posted,
+                                variantId: key.isEmpty ? nil : key, mercariId: mercariId)
+                        } catch {
+                            failed += 1
+                        }
+                    }
+                    let failures = failed
+                    await MainActor.run {
+                        if failures > 0 {
+                            Self.showSaveFailure("Couldn't update Mercari link", detail: taskTitle)
+                        }
+                        NotificationCenter.default.post(name: .listingSaved, object: id)
+                    }
                 }
                 // New eBay / Etsy posts read products/{id}, so they start after the save
                 // landed (they used to race it and could post the old title or price).
@@ -1835,7 +1888,7 @@ struct EditListingSheet: View {
                 price != listing.price ||
                 condition != listing.condition ||
                 photosChanged
-            if mercariIsLive && mercariFieldsChanged && applyEditsToMercari {
+            if mercariIsLive && (mercariFieldsChanged && applyEditsToMercari || smartPricingChanged) {
                 pendingOnSaveJobs = newWebJobs
                 pendingPhotosUpdated = photosChanged
                 showMercariAutoEdit = true
@@ -1846,6 +1899,14 @@ struct EditListingSheet: View {
         }
     }
     
+    /// A save that failed after Edit closed: one red task row; tapping it dismisses it.
+    private static func showSaveFailure(_ label: String, detail: String) {
+        let taskId = UUID()
+        AppTaskQueue.shared.begin(id: taskId, label: label, detail: detail)
+        AppTaskQueue.shared.update(id: taskId, label: label, detail: detail, isError: true,
+                                   onTap: { AppTaskQueue.shared.dismiss(id: taskId) })
+    }
+
     private func platformDisplayName(_ platform: String) -> String { PlatformBrand.name(platform) }
 
     private func extractCrossPostErrorMessage(_ error: Error) -> String {

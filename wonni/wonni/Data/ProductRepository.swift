@@ -753,3 +753,196 @@ enum DraftSaveFailure: Equatable {
         }
     }
 }
+
+// MARK: - Where the variations editor reads and saves the product
+
+/// The variations editor (VariantsEditorView / ManageVariationsList) reads and saves the
+/// product through this. `LiveProductEdit` writes products/{id} at once (draft Edit);
+/// `StagedProductEdit` keeps every change on a copy until Edit Listing's Save (user,
+/// 2026-12-15: Cancel must discard, nothing may reach eBay before Save).
+@MainActor
+protocol ProductEditStore: AnyObject {
+    var productId: String { get }
+    /// True when changes wait for a Save (the editor hides actions that post right away).
+    var isStaged: Bool { get }
+    func product() async throws -> [String: Any]?
+    /// Applies a patch built from the current product; each returned field replaces the stored one.
+    @discardableResult
+    func update(_ change: ([String: Any]) -> [String: Any]?) async throws -> Bool
+    func syncVariants(options: [Option], variants: [Variant], hasVariants: Bool, quantityVariesByVariant: Bool) async throws
+    func deleteVariationPhotos(ids: Set<String>) async throws -> [String]
+    func addVariationPhotos(_ images: [UIImage], userId: String, tags: [String: String]) async throws -> [String]
+}
+
+extension ProductEditStore {
+    func variantsDoc() async throws -> ProductDoc? {
+        guard let product = try await product() else { return nil }
+        return try Firestore.Decoder().decode(ProductDoc.self, from: product)
+    }
+
+    func imageAssets() async throws -> [ProductImageAsset] {
+        guard let raw = try await product()?["imageAssets"] as? [[String: Any]] else { return [] }
+        return try JSONDecoder().decode([ProductImageAsset].self, from: JSONSerialization.data(withJSONObject: raw))
+    }
+}
+
+/// Writes products/{id} at once (the editor's behavior before staging).
+@MainActor
+final class LiveProductEdit: ProductEditStore {
+    let productId: String
+    let isStaged = false
+    private let repo = ProductRepository.shared
+
+    init(productId: String) { self.productId = productId }
+
+    func product() async throws -> [String: Any]? { try await repo.fetchProduct(productId: productId) }
+
+    func update(_ change: ([String: Any]) -> [String: Any]?) async throws -> Bool {
+        try await repo.updateProductFields(productId: productId, change)
+    }
+
+    func syncVariants(options: [Option], variants: [Variant], hasVariants: Bool, quantityVariesByVariant: Bool) async throws {
+        try await repo.syncVariants(productId: productId, options: options, variants: variants,
+                                    hasVariants: hasVariants, quantityVariesByVariant: quantityVariesByVariant)
+    }
+
+    func deleteVariationPhotos(ids: Set<String>) async throws -> [String] {
+        try await repo.deleteVariationPhotos(productId: productId, ids: ids)
+    }
+
+    func addVariationPhotos(_ images: [UIImage], userId: String, tags: [String: String]) async throws -> [String] {
+        try await repo.addVariationPhotos(images, productId: productId, userId: userId, tags: tags)
+    }
+}
+
+/// Edit Listing's copy of products/{id}: every variation change lands here, Save sends
+/// `changedFields` through productUpdate, Cancel calls `discard` (deletes the photos
+/// uploaded this session). Photos still upload at once so they can be shown.
+@MainActor
+final class StagedProductEdit: ProductEditStore {
+    let productId: String
+    let isStaged = true
+    private(set) var original: [String: Any]
+    private(set) var staged: [String: Any]
+    /// Storage paths uploaded this session.
+    private(set) var uploadedPaths: [String] = []
+
+    init(productId: String, product: [String: Any]) {
+        self.productId = productId
+        original = product
+        staged = product
+    }
+
+    var hasChanges: Bool { !changedFields.isEmpty }
+    var changedFields: [String: Any] { Self.changedFields(original: original, staged: staged) }
+
+    func product() async throws -> [String: Any]? { staged }
+
+    func update(_ change: ([String: Any]) -> [String: Any]?) async throws -> Bool {
+        guard let patch = change(staged) else { return false }
+        for (key, value) in patch { staged[key] = value }
+        return true
+    }
+
+    func syncVariants(options: [Option], variants: [Variant], hasVariants: Bool, quantityVariesByVariant: Bool) async throws {
+        let encoder = Firestore.Encoder()
+        var byId: [String: [String: Any]] = [:]
+        for raw in (staged["variants"] as? [[String: Any]]) ?? [] {
+            if let id = raw["id"] as? String, byId[id] == nil { byId[id] = raw }
+        }
+        staged["options"] = try options.map { try encoder.encode($0) }
+        staged["variants"] = try variants.map { ProductRepository.mergingVariant(stored: byId[$0.id], encoded: try encoder.encode($0)) }
+        staged["hasVariants"] = hasVariants
+        staged["quantityVariesByVariant"] = quantityVariesByVariant
+    }
+
+    func deleteVariationPhotos(ids: Set<String>) async throws -> [String] {
+        let result = VariationsEditor(product: staged).deletingPhotos(ids: ids)
+        for (key, value) in result.patch { staged[key] = value }
+        return result.urls
+    }
+
+    func addVariationPhotos(_ images: [UIImage], userId: String, tags: [String: String]) async throws -> [String] {
+        var paths: [String] = []
+        for image in images {
+            paths.append(try await StorageService.shared.uploadListingImageWithUUID(image: image, userId: userId, listingId: productId))
+        }
+        uploadedPaths += paths
+        let urls = paths.map { StorageService.shared.publicURL(forPath: $0) }
+        for (key, value) in VariationPhotos(product: staged).addingPhotos(urls: urls, tags: tags) { staged[key] = value }
+        return paths
+    }
+
+    /// After something outside this screen changed marketplace state (the trash can took
+    /// the listing off Mercari): take each variant's Mercari / marketplace pointers from
+    /// the server, on both copies, so Save never writes the old ones back.
+    func adoptPointers(from server: [String: Any]) {
+        original = Self.withPointers(original, from: server)
+        staged = Self.withPointers(staged, from: server)
+    }
+
+    /// Cancel: the photos uploaded here are on no saved listing.
+    func discard(userId: String) {
+        let paths = uploadedPaths
+        uploadedPaths = []
+        guard !paths.isEmpty else { return }
+        Task.detached {
+            for path in paths { try? await StorageService.shared.deletePhoto(path: path, userId: userId) }
+        }
+    }
+
+    /// Save: photos uploaded here and then deleted again before Save.
+    func discardUnused(keeping urls: Set<String>, userId: String) {
+        let unused = uploadedPaths.filter { !urls.contains(StorageService.shared.publicURL(forPath: $0)) && !urls.contains($0) }
+        uploadedPaths = []
+        guard !unused.isEmpty else { return }
+        Task.detached {
+            for path in unused { try? await StorageService.shared.deletePhoto(path: path, userId: userId) }
+        }
+    }
+
+    /// Fields the server owns (product_update.js SERVER_OWNED); never part of a save.
+    nonisolated static let serverOwned: Set<String> = [
+        "userId", "createdAt", "updatedAt", "importedAt", "platformSync", "isDraft",
+        "crossPostStatus", "crossPostListingIds", "crossPostErrors", "crossPostUrls",
+    ]
+
+    /// Top-level fields that differ, whole (NSNull = removed). Pure.
+    nonisolated static func changedFields(original: [String: Any], staged: [String: Any]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for key in Set(original.keys).union(staged.keys) where !serverOwned.contains(key) && !isMarketplacePointer(key) {
+            let before = original[key], after = staged[key]
+            if !NSDictionary(dictionary: ["v": before ?? NSNull()]).isEqual(to: ["v": after ?? NSNull()]) {
+                out[key] = after ?? NSNull()
+            }
+        }
+        return out
+    }
+
+    /// ebayOfferId, etsyListingId, tiktokSkuId… (product_update.js isVariantPointer).
+    nonisolated static func isMarketplacePointer(_ key: String) -> Bool {
+        key.range(of: "^(ebay|etsy|tiktok)[A-Z]", options: .regularExpression) != nil
+    }
+
+    /// `product` with each variant's crossPostListingIds / crossPostStatus / marketplace
+    /// pointers taken from the same variant in `server`. Pure.
+    nonisolated static func withPointers(_ product: [String: Any], from server: [String: Any]) -> [String: Any] {
+        guard let variants = product["variants"] as? [[String: Any]] else { return product }
+        var fresh: [String: [String: Any]] = [:]
+        for raw in (server["variants"] as? [[String: Any]]) ?? [] {
+            if let id = raw["id"] as? String { fresh[id] = raw }
+        }
+        var out = product
+        out["variants"] = variants.map { variant -> [String: Any] in
+            guard let id = variant["id"] as? String, let server = fresh[id] else { return variant }
+            var next = variant.filter { key, _ in
+                key != "crossPostListingIds" && key != "crossPostStatus" && !isMarketplacePointer(key)
+            }
+            for (key, value) in server where key == "crossPostListingIds" || key == "crossPostStatus" || isMarketplacePointer(key) {
+                next[key] = value
+            }
+            return next
+        }
+        return out
+    }
+}
