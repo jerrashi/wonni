@@ -68,6 +68,8 @@ node_modules/
 # Web app (Vite) — build output lands in public/ alongside the committed
 # oauth/ + privacy/ static pages
 web/dist/
+web/test-results/
+web/playwright-report/
 functions/lib/
 public/index.html
 public/assets/
