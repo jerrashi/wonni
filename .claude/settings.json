@@ -13,13 +13,11 @@
       "Bash(xcodebuild build-for-testing *)",
       "Bash(xcodebuild test-without-building *)",
       "Bash(swiftlint lint *)",
-      "Bash(gcloud logging read *)",
       "Bash(firebase functions:list *)",
       "mcp__plugin_firebase_firebase__functions_get_logs",
       "mcp__plugin_firebase_firebase__firestore_query_collection",
       "mcp__plugin_firebase_firebase__firebase_validate_security_rules",
       "mcp__plugin_firebase_firebase__firestore_get_document",
-      "mcp__plugin_firebase_firebase__auth_get_users",
       "mcp__plugin_firebase_firebase__firebase_get_security_rules",
       "mcp__plugin_firebase_firebase__functions_list_functions"
     ],
