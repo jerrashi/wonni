@@ -35,6 +35,8 @@ struct VariantsEditorView: View {
     /// Where changes go: nil = products/{id} at once; Edit Listing passes its staged copy,
     /// saved only by its Save.
     var store: ProductEditStore?
+    /// A variation to scroll to when the list opens (Edit Listing: the row that was tapped).
+    var focusVariation: String?
     /// Storage paths added / urls deleted from the listing's photos here, so Edit
     /// Listing's own photo list keeps in step when it saves.
     var onPhotosAdded: ([String]) -> Void = { _ in }
@@ -256,6 +258,7 @@ struct VariantsEditorView: View {
             productId: productId,
             store: editStore,
             userId: userId,
+            focusVariation: focusVariation,
             reloadToken: reloadToken,
             onPhotosAdded: onPhotosAdded,
             onPhotosDeleted: onPhotosDeleted,
@@ -303,25 +306,48 @@ struct VariantsEditorView: View {
         isLoading = true
         loadError = nil
         do {
-            async let productDoc = editStore.variantsDoc()
-            async let assets = editStore.imageAssets()
-            async let rawProduct = editStore.product()
-            let doc = try await productDoc
-            imageAssets = try await assets
-            let raw = try await rawProduct
+            // The product itself is all the Manage variations list reads (VariationsEditor).
+            guard let raw = try await editStore.product() else {
+                loadError = "Could not load this product's variations."
+                isLoading = false
+                return
+            }
+            productTitle = (raw["title"] as? String) ?? ""
+            productDescription = (raw["description"] as? String) ?? ""
+            productBuyerPaysShipping = (raw["buyerPaysShipping"] as? Bool) ?? false
+            productCondition = (raw["condition"] as? String) ?? ItemCondition.good.rawValue
 
-            options = VariantLogic.options(from: doc)
-            variants = VariantLogic.variants(from: doc)
-            hasVariants = doc?.hasVariants ?? !options.isEmpty
-            quantityVariesByVariant = doc?.quantityVariesByVariant ?? false
-            productTitle = (raw?["title"] as? String) ?? ""
-            productDescription = (raw?["description"] as? String) ?? ""
-            productBuyerPaysShipping = (raw?["buyerPaysShipping"] as? Bool) ?? false
-            productCondition = (raw?["condition"] as? String) ?? ItemCondition.good.rawValue
+            // The strict typed copy (ProductDoc / Variant) only feeds the structural editor and
+            // the Mercari batch. A product whose variants miss a field it requires used to fail
+            // the whole screen ("Could not load this product's variations") although the list
+            // itself reads fine: fall back to the options on the raw product instead.
+            do {
+                let doc = try await editStore.variantsDoc()
+                options = VariantLogic.options(from: doc)
+                variants = VariantLogic.variants(from: doc)
+                hasVariants = doc?.hasVariants ?? !options.isEmpty
+                quantityVariesByVariant = doc?.quantityVariesByVariant ?? false
+            } catch {
+                print("[VariantsEditor] typed variants decode failed, using the raw product: \(error)")
+                options = Self.rawOptions(raw)
+                variants = []
+                hasVariants = !options.isEmpty
+                quantityVariesByVariant = raw["quantityVariesByVariant"] as? Bool ?? false
+            }
+            imageAssets = (try? await editStore.imageAssets()) ?? []
         } catch {
+            print("[VariantsEditor] load failed: \(error)")
             loadError = "Could not load this product's variations."
         }
         isLoading = false
+    }
+
+    /// Options read leniently off the raw product (name + values; the typed decode failed).
+    private static func rawOptions(_ product: [String: Any]) -> [Option] {
+        ((product["options"] as? [[String: Any]]) ?? []).compactMap { raw in
+            guard let name = raw["name"] as? String else { return nil }
+            return Option(id: raw["id"] as? String, name: name, values: (raw["values"] as? [String]) ?? [])
+        }
     }
 
     /// Async bridge from `ManageVariationsSheet`'s save/delete actions

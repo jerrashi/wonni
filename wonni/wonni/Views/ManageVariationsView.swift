@@ -26,6 +26,8 @@ struct ManageVariationsList: View {
     /// Where every change goes (VariantsEditorView: products/{id}, or Edit Listing's staged copy).
     let store: ProductEditStore
     let userId: String?
+    /// A variation to scroll to once the list is up.
+    var focusVariation: String?
     /// Bumped by the parent after a structural edit, so the list reloads.
     var reloadToken: Int = 0
     /// Storage paths just uploaded / urls just deleted, so Edit Listing's own photo list
@@ -98,6 +100,7 @@ struct ManageVariationsList: View {
     // MARK: Sections
 
     private func list(_ editor: VariationsEditor) -> some View {
+        ScrollViewReader { proxy in
         List {
             settingsSections(editor)
             let rows = editor.rows()
@@ -107,6 +110,7 @@ struct ManageVariationsList: View {
                 } header: {
                     if index == 0, let primary = editor.primary { Text("\(primary)s") }
                 }
+                .id(Self.anchorId(row.value))
             }
             if postsToMercari(editor), editor.photosVary || !editor.mercariListingPhotos.isEmpty {
                 MercariPhotoOrderSection(editor: editor) { patch in await write { _ in patch } }
@@ -117,7 +121,15 @@ struct ManageVariationsList: View {
             if let footer { footer }
         }
         .listStyle(.insetGrouped)
+        .task {
+            guard let focusVariation else { return }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            withAnimation { proxy.scrollTo(Self.anchorId(focusVariation), anchor: .top) }
+        }
+        }
     }
+
+    private static func anchorId(_ variation: String) -> String { "variation-\(variation)" }
 
     @ViewBuilder
     private func settingsSections(_ editor: VariationsEditor) -> some View {

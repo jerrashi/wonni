@@ -20,7 +20,9 @@ struct ListingEditForm<Photos: View, Variations: View, Trailing: View>: View {
     let accountHandlingTimeDays: Int
     let onApplyTemplate: () -> Void
     @ViewBuilder var photos: () -> Photos
-    /// Row(s) for variations inside More details; EmptyView when none apply.
+    /// False when `variations` draws nothing, so no empty section shows.
+    var showsVariations = true
+    /// Row(s) for the Variations section (its own section under More details); EmptyView when none apply.
     @ViewBuilder var variations: () -> Variations
     /// After the form (posted: Post to, Mark as sold out).
     @ViewBuilder var trailing: () -> Trailing
@@ -104,7 +106,10 @@ struct ListingEditForm<Photos: View, Variations: View, Trailing: View>: View {
                     onDrop: { fields.dropSuggestedTag($0) }
                 )
             }
-            variations()
+        }
+
+        if showsVariations {
+            Section("Variations") { variations() }
         }
 
         Section("Shipping") {
