@@ -5018,9 +5018,9 @@ final class MercariSaleSyncManager: ObservableObject {
                 // the server gives a cancelled/returned sale's units back and sets a returned
                 // Mercari sale's loss (the original label — Mercari charges nothing to return).
                 var newStatus: SaleStatus?
-                if let s = result.status, s != sale.status {
-                    newStatus = s
-                    print("[MercariSaleSync] status → \(s.rawValue) for \(platformOrderId)")
+                if let moved = result.status, moved != sale.status {
+                    newStatus = moved
+                    print("[MercariSaleSync] status → \(moved.rawValue) for \(platformOrderId)")
                 }
                 if let newDate = result.soldAt,
                    !Calendar.current.isDate(sale.soldAt.dateValue(), inSameDayAs: newDate) {

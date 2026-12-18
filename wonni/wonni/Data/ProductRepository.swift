@@ -904,7 +904,7 @@ final class StagedProductEdit: ProductEditStore {
     /// Fields the server owns (product_update.js SERVER_OWNED); never part of a save.
     nonisolated static let serverOwned: Set<String> = [
         "userId", "createdAt", "updatedAt", "importedAt", "platformSync", "isDraft",
-        "crossPostStatus", "crossPostListingIds", "crossPostErrors", "crossPostUrls",
+        "crossPostStatus", "crossPostListingIds", "crossPostErrors", "crossPostUrls"
     ]
 
     /// Top-level fields that differ, whole (NSNull = removed). Pure.
