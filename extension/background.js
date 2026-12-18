@@ -76,9 +76,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ error: "Not allowed." });
       return false;
     }
-    handleScanMercariSales(message.knownIds)
+    handleScanMercariSales(message.knownIds, message.openIds)
       .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
+    return true;
+  }
+  // The sold-list scanner (a content script on mercari.com) asks for one order page to be
+  // read in a real background tab, because its date / take-home / stage are client-rendered.
+  if (message.type === "MERCARI_READ_ORDER_TAB") {
+    if (sender.id !== chrome.runtime.id || !/^https:\/\/(www\.)?mercari\.com$/.test(sender.origin ?? "")
+        || !/^m\d+$/.test(String(message.id ?? ""))) {
+      sendResponse({ error: "Not allowed." });
+      return false;
+    }
+    readMercariOrderTab(message.id).then(sendResponse).catch((e) => sendResponse({ error: e.message }));
     return true;
   }
   if (message.type === "IMPORT_PRODUCT") {
@@ -367,11 +378,15 @@ async function reportMercariStatus(idToken, productId, outcome) {
 // already-known ids and stopping after 10 in a row, and returns the new rows. Records nothing — the
 // dashboard sends the rows to reviewMercariSales. (Replaced the old auto-record
 // on every visit to the in-progress page, 2026-11-14.)
-async function handleScanMercariSales(knownIds = []) {
+async function handleScanMercariSales(knownIds = [], openIds = []) {
   const rows = [];
   const seen = new Set();
+  // `openIds` = recorded sales that are not finished (pending / shipped / delivered): the
+  // first tab also re-reads their order pages so a cancellation / return / delivery shows.
+  let first = true;
   for (const tab of ["in_progress", "complete"]) {
-    const result = await scanMercariTab(tab, knownIds);
+    const result = await scanMercariTab(tab, knownIds, first ? openIds : []);
+    first = false;
     if (result.needsLogin) return { needsLogin: true, rows: [] };
     if (result.error) return { error: result.error, rows };
     for (const r of result.rows ?? []) {
@@ -381,7 +396,29 @@ async function handleScanMercariSales(knownIds = []) {
   return { rows };
 }
 
-async function scanMercariTab(tabName, knownIds) {
+/** Reads one order-status page in a background tab (see mercari_order_content.js). */
+async function readMercariOrderTab(id) {
+  const tab = await chrome.tabs.create({ url: `https://www.mercari.com/transaction/order_status/${id}/`, active: false });
+  try {
+    const deadline = Date.now() + 25000;
+    while (Date.now() < deadline) {
+      const info = await chrome.tabs.get(tab.id).catch(() => null);
+      if (info?.url && /\/login|\/signup/.test(info.url)) return { needsLogin: true };
+      const res = await new Promise((resolve) => {
+        chrome.tabs.sendMessage(tab.id, { type: "MERCARI_READ_ORDER" }, (r) => {
+          resolve(chrome.runtime.lastError ? null : r);
+        });
+      });
+      if (res) return res;
+      await new Promise((r) => setTimeout(r, 800));
+    }
+    return { error: "Order page did not load." };
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+async function scanMercariTab(tabName, knownIds, openIds = []) {
   const tab = await chrome.tabs.create({
     url: `https://www.mercari.com/mypage/listings/${tabName}/?sortBy=7`,
     active: false,
@@ -395,7 +432,7 @@ async function scanMercariTab(tabName, knownIds) {
       const info = await chrome.tabs.get(tab.id).catch(() => null);
       if (info?.url && /\/login|\/signup/.test(info.url)) return { needsLogin: true };
       const res = await new Promise((resolve) => {
-        chrome.tabs.sendMessage(tab.id, { type: "MERCARI_SCAN_TAB", knownIds }, (r) => {
+        chrome.tabs.sendMessage(tab.id, { type: "MERCARI_SCAN_TAB", knownIds, openIds }, (r) => {
           resolve(chrome.runtime.lastError ? null : r);
         });
       });

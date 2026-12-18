@@ -563,6 +563,7 @@ struct DraftEditSheet: View {
                     }
                 }
                 },
+                showsVariations: item.firestoreListingId != nil,
                 variations: {
                     // Variations write to products/{id}, which a draft only has once it has
                     // synced (`firestoreListingId`); until then the row is hidden.

@@ -1016,3 +1016,40 @@ test("restock leaves eBay alone when the listing was removed by hand (no flag)",
     assert.equal(r.ebay, null);
   } finally { _internal.setEbayRepost(null); }
 });
+
+// ── cancelled / returned give their stock back (syncSaleStock) ──────────────
+
+test("syncSaleStock: entering cancelled/returned gives the units back once; leaving takes them again", async () => {
+  const { FakeFirestore } = require("./helpers/fake-firestore");
+  const { _internal } = require("../sales");
+  const db = new FakeFirestore();
+  const ref = db.collection("sales").doc("s1");
+  const moves = [];
+  const deps = { shiftStock: async (d) => moves.push(d) };
+  let sale = { userId: "u", productId: "p", quantity: 2, status: "pending" };
+  await ref.set(sale);
+
+  assert.equal(await _internal.syncSaleStock(db, "u", ref, sale, "cancelled", deps), true);
+  assert.deepEqual(moves, [2]);
+  sale = (await ref.get()).data();
+  assert.equal(sale.stockRestored, true);
+
+  assert.equal(await _internal.syncSaleStock(db, "u", ref, { ...sale, status: "cancelled" }, "returned", deps), false); // cancelled -> returned: still not holding
+  assert.deepEqual(moves, [2]);
+
+  assert.equal(await _internal.syncSaleStock(db, "u", ref, { ...sale, status: "cancelled" }, "pending", deps), true);
+  assert.deepEqual(moves, [2, -2]);
+  assert.equal((await ref.get()).data().stockRestored, undefined);
+});
+
+test("syncSaleStock: a legacy cancelled sale (no flag) is never restocked again; no product = nothing to do", async () => {
+  const { FakeFirestore } = require("./helpers/fake-firestore");
+  const { _internal } = require("../sales");
+  const db = new FakeFirestore();
+  const ref = db.collection("sales").doc("s2");
+  const moves = [];
+  const deps = { shiftStock: async (d) => moves.push(d) };
+  assert.equal(await _internal.syncSaleStock(db, "u", ref, { productId: "p", quantity: 1, status: "cancelled" }, "cancelled", deps), false);
+  assert.equal(await _internal.syncSaleStock(db, "u", ref, { productId: null, quantity: 1, status: "pending" }, "cancelled", deps), false);
+  assert.deepEqual(moves, []);
+});

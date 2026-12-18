@@ -41,6 +41,10 @@ const MercariScrapeItemSchema = z.object({
 
   buyerName: z.string().nullish(),
   trackingNumber: z.string().nullish(),
+  /** The order's stage on its order-status page, when the client read it. A new
+   *  cancelled/returned row is never imported (tombstoned instead); on an already
+   *  recorded sale the status only moves forward (cancelled/returned always win). */
+  status: z.enum(["pending", "shipped", "delivered", "complete", "cancelled", "returned"]).nullish(),
   /** Units sold in this order (the review form's Quantity). Default 1. */
   quantity: z.number().int().min(1).max(999).nullish(),
 });
@@ -156,6 +160,8 @@ const MercariReviewRowSchema = z.object({
   saleId: z.string().nullish(),
   /** What a "new" row still needs before it can be imported. */
   missing: z.array(MissingFieldSchema).nullish(),
+  /** "recorded": this scan moved the sale's status / take-home. */
+  saleUpdated: z.boolean().nullish(),
 });
 
 const ReviewMercariSalesResponseSchema = z.object({

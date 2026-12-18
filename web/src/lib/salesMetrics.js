@@ -55,9 +55,14 @@ export function saleFinancials(sale, product) {
   // per-unit `product.sourcePrice * quantity` when not present (the common
   // case — most sales don't go through the Weverse re-order flow).
   const hasActualCostPaid = typeof sale?.actualCostPaid === "number" && Number.isFinite(sale.actualCostPaid);
-  const cost = hasActualCostPaid
-    ? round2(sale.actualCostPaid)
-    : round2((Number(product?.sourcePrice) || 0) * quantity);
+  // A returned item came back to the seller: what it cost is not lost, only the money the
+  // sale cost (fees, the label out, a return charge) — which is what takeHome holds.
+  const isReturned = sale?.status === "returned";
+  const cost = isReturned
+    ? 0
+    : hasActualCostPaid
+      ? round2(sale.actualCostPaid)
+      : round2((Number(product?.sourcePrice) || 0) * quantity);
 
   const hasRealTakeHome = typeof sale?.takeHome === "number" && Number.isFinite(sale.takeHome);
   let net;
@@ -68,6 +73,12 @@ export function saleFinancials(sale, product) {
     feesEstimate = null;
     net = round2(sale.takeHome - cost);
     netIsEstimate = false;
+  } else if (isReturned) {
+    // No real take-home on a returned sale: the refund took the sale back, so the loss is the
+    // original shipping label (Mercari charges nothing for the return itself).
+    feesEstimate = null;
+    net = round2(-(Number(sale?.shippingLabelCost) || 0)) || 0;
+    netIsEstimate = true;
   } else {
     const shippingLabelCost = Number(sale?.shippingLabelCost) || 0;
     feesEstimate = feeEstimate(sale?.platform, revenue);
@@ -85,6 +96,9 @@ export function saleFinancials(sale, product) {
 function isCounted(sale) {
   if (!sale) return false;
   if (sale.isDeleted) return false;
+  // A cancelled order never happened: no money, no units, no count (it stays findable in
+  // its own bucket). A RETURNED one did happen and may have cost something — it counts.
+  if (sale.status === "cancelled") return false;
   return true;
 }
 

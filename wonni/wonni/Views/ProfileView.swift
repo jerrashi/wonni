@@ -1109,6 +1109,8 @@ struct EditListingSheet: View {
     @State private var removeTarget: String?
     @State private var removalNote: String?
     @State private var showVariantsEditor = false
+    /// The variation tapped in the Variations section: the editor opens scrolled to it.
+    @State private var variationsFocus: String?
     @State private var showConnectMore = false
     @ObservedObject private var removalRunner = PlatformRemovalRunner.shared
     @State private var showTemplatePicker = false
@@ -1205,6 +1207,7 @@ struct EditListingSheet: View {
                     VariantsEditorView(
                         productId: id, listingPrice: price ?? listing.price, userId: listing.userId,
                         store: stage,
+                        focusVariation: variationsFocus,
                         onPhotosAdded: { paths in editPhotos.append(contentsOf: paths.map { .existing(path: $0) }) },
                         onPhotosDeleted: { urls in
                             // photoPaths mix bare Storage keys and URLs.
@@ -1516,8 +1519,14 @@ struct EditListingSheet: View {
     /// Variations inside More details: a summary (names, prices, stock) and the editor.
     @ViewBuilder private var variationsRows: some View {
         if !sizes.isEmpty, listing.id != nil, let editor = variationsEditor {
-            LabeledContent("Variations", value: [editor.primary, editor.secondary].compactMap { $0 }.joined(separator: " · "))
+            Text([editor.primary, editor.secondary].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary)
             ForEach(editor.rows()) { row in
+                // Tap a variation to edit it and its sub-variations.
+                Button {
+                    variationsFocus = row.value
+                    showVariantsEditor = true
+                } label: {
                 HStack(spacing: 10) {
                     if let photo = row.photos.first ?? row.subs.lazy.compactMap(\.photos.first).first {
                         PhotoThumb(url: photo.url, size: 32)
@@ -1534,15 +1543,20 @@ struct EditListingSheet: View {
                         Text(shown, format: .currency(code: "USD"))
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("editListingVariationRow")
             }
             if perSizeQuantity {
                 Text("Quantity varies by variation").foregroundStyle(.secondary)
             }
-            Button("Manage variations…") { showVariantsEditor = true }
+            Button("Manage variations…") { variationsFocus = nil; showVariantsEditor = true }
                 .accessibilityIdentifier("editListingEditSizes")
         } else {
-            Button("Add variations…") { showVariantsEditor = true }
+            Button("Add variations…") { variationsFocus = nil; showVariantsEditor = true }
                 .disabled(stage == nil)
         }
     }

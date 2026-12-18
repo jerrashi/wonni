@@ -1452,6 +1452,24 @@
                               "null"
                             ]
                           },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "shipped",
+                                  "delivered",
+                                  "complete",
+                                  "cancelled",
+                                  "returned"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "quantity": {
                             "anyOf": [
                               {
@@ -1638,6 +1656,24 @@
                               "null"
                             ]
                           },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "shipped",
+                                  "delivered",
+                                  "complete",
+                                  "cancelled",
+                                  "returned"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "quantity": {
                             "anyOf": [
                               {
@@ -1818,6 +1854,12 @@
               "type": "null"
             }
           ]
+        },
+        "saleUpdated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1934,6 +1976,24 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pending",
+                          "shipped",
+                          "delivered",
+                          "complete",
+                          "cancelled",
+                          "returned"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "quantity": {
@@ -2120,6 +2180,24 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pending",
+                          "shipped",
+                          "delivered",
+                          "complete",
+                          "cancelled",
+                          "returned"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "quantity": {
@@ -2356,6 +2434,24 @@
                           "null"
                         ]
                       },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "shipped",
+                              "delivered",
+                              "complete",
+                              "cancelled",
+                              "returned"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "quantity": {
                         "anyOf": [
                           {
@@ -2540,6 +2636,24 @@
                         "type": [
                           "string",
                           "null"
+                        ]
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "shipped",
+                              "delivered",
+                              "complete",
+                              "cancelled",
+                              "returned"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "quantity": {
@@ -7303,6 +7417,24 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pending",
+                "shipped",
+                "delivered",
+                "complete",
+                "cancelled",
+                "returned"
+              ]
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "quantity": {

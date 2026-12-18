@@ -6909,6 +6909,7 @@ struct PurpleItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -6924,6 +6925,7 @@ struct PurpleItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -6959,6 +6961,7 @@ extension PurpleItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -6974,6 +6977,7 @@ extension PurpleItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,
@@ -7023,6 +7027,15 @@ enum SoldAtUnion: Codable, Equatable, Sendable {
             try container.encodeNil()
         }
     }
+}
+
+enum ItemStatus: String, Codable, Equatable, Sendable {
+    case cancelled = "cancelled"
+    case complete = "complete"
+    case delivered = "delivered"
+    case pending = "pending"
+    case returned = "returned"
+    case shipped = "shipped"
 }
 
 enum Missing: String, Codable, Equatable, Sendable {
@@ -7126,6 +7139,7 @@ struct FluffyItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -7141,6 +7155,7 @@ struct FluffyItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -7176,6 +7191,7 @@ extension FluffyItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -7191,6 +7207,7 @@ extension FluffyItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,
@@ -8168,6 +8185,7 @@ struct MercariReviewRow: Codable, Equatable, Sendable {
     let productTitle: String?
     let reviewState: ReviewState
     let saleId: String?
+    let saleUpdated: Bool?
     let variantSku: String?
     let warning: String?
 
@@ -8178,6 +8196,7 @@ struct MercariReviewRow: Codable, Equatable, Sendable {
         case productTitle = "productTitle"
         case reviewState = "reviewState"
         case saleId = "saleId"
+        case saleUpdated = "saleUpdated"
         case variantSku = "variantSku"
         case warning = "warning"
     }
@@ -8208,6 +8227,7 @@ extension MercariReviewRow {
         productTitle: String?? = nil,
         reviewState: ReviewState? = nil,
         saleId: String?? = nil,
+        saleUpdated: Bool?? = nil,
         variantSku: String?? = nil,
         warning: String?? = nil
     ) -> MercariReviewRow {
@@ -8218,6 +8238,7 @@ extension MercariReviewRow {
             productTitle: productTitle ?? self.productTitle,
             reviewState: reviewState ?? self.reviewState,
             saleId: saleId ?? self.saleId,
+            saleUpdated: saleUpdated ?? self.saleUpdated,
             variantSku: variantSku ?? self.variantSku,
             warning: warning ?? self.warning
         )
@@ -8257,6 +8278,7 @@ struct MercariScrapeItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -8272,6 +8294,7 @@ struct MercariScrapeItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -8307,6 +8330,7 @@ extension MercariScrapeItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -8322,6 +8346,7 @@ extension MercariScrapeItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,
@@ -10926,6 +10951,7 @@ struct TentacledItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -10941,6 +10967,7 @@ struct TentacledItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -10976,6 +11003,7 @@ extension TentacledItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -10991,6 +11019,7 @@ extension TentacledItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,
@@ -11102,6 +11131,7 @@ struct StickyItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -11117,6 +11147,7 @@ struct StickyItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -11152,6 +11183,7 @@ extension StickyItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -11167,6 +11199,7 @@ extension StickyItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,
@@ -13514,6 +13547,7 @@ struct IndigoItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -13529,6 +13563,7 @@ struct IndigoItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -13564,6 +13599,7 @@ extension IndigoItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -13579,6 +13615,7 @@ extension IndigoItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,
@@ -13690,6 +13727,7 @@ struct IndecentItem: Codable, Equatable, Sendable {
     let soldAt: SoldAtUnion?
     let soldDate: String?
     let soldDateText: String?
+    let status: ItemStatus?
     let takeHome: Double?
     let thumbnailUrl: String?
     let title: String?
@@ -13705,6 +13743,7 @@ struct IndecentItem: Codable, Equatable, Sendable {
         case soldAt = "soldAt"
         case soldDate = "soldDate"
         case soldDateText = "soldDateText"
+        case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
         case title = "title"
@@ -13740,6 +13779,7 @@ extension IndecentItem {
         soldAt: SoldAtUnion?? = nil,
         soldDate: String?? = nil,
         soldDateText: String?? = nil,
+        status: ItemStatus?? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
         title: String?? = nil,
@@ -13755,6 +13795,7 @@ extension IndecentItem {
             soldAt: soldAt ?? self.soldAt,
             soldDate: soldDate ?? self.soldDate,
             soldDateText: soldDateText ?? self.soldDateText,
+            status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
             title: title ?? self.title,

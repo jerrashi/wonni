@@ -586,6 +586,45 @@ async function resolveSaleId(db, uid, platform, platformOrderId) {
 }
 
 /**
+ * A cancelled or returned sale must not keep holding stock. `stockRestored` on the sale says
+ * "this sale is not holding stock": set when it goes cancelled/returned (the units go back and
+ * the new number is pushed to eBay/Etsy), and cleared when it is moved back out (the units
+ * are taken again). A sale recorded straight into cancelled/returned, or with cascade off,
+ * is created with it already true, so nothing is ever double counted. Idempotent: it acts
+ * only when the flag disagrees with `status`. Best-effort like the other cascades — a failure
+ * leaves the flag alone so the next pass retries. Returns true when stock moved.
+ */
+async function syncSaleStock(db, uid, saleRef, sale, status, deps = {}) {
+  if (!sale?.productId) return false;
+  const terminal = SALE_STATUS_TERMINAL.includes(status);
+  // Already cancelled/returned before this flag existed: whether its units went back is unknown.
+  if (terminal && SALE_STATUS_TERMINAL.includes(sale.status) && sale.stockRestored == null) return false;
+  const releasing = terminal && sale.stockRestored !== true;
+  const retaking = !terminal && sale.stockRestored === true;
+  if (!releasing && !retaking) return false;
+  const qty = sale.quantity || 1;
+  const move = deps.shiftStock ?? (async (delta) => {
+    const applied = await applyQuantityDelta(db, sale.productId, uid, sale.variantSku ?? null, delta);
+    if (applied.skipped) return;
+    // soldOnPlatform null: pushes the number to eBay/Etsy and sets no Mercari flag.
+    await cascade(db, uid, applied.product, sale.productId, {
+      variantSku: sale.variantSku ?? null, newQuantity: applied.newQuantity,
+      soldOut: applied.newQuantity <= 0, soldOnPlatform: null,
+    });
+  });
+  try {
+    await move(releasing ? qty : -qty);
+  } catch (e) {
+    console.error(`[syncSaleStock] sale=${saleRef.id}: ${e.message}`);
+    return false;
+  }
+  await saleRef.set(
+    { stockRestored: releasing ? true : admin.firestore.FieldValue.delete() }, { merge: true },
+  );
+  return true;
+}
+
+/**
  * Core sale-write + cascade. Shared by `recordSale` (one sale) and
  * `recordMercariSalesBatch` (many). `fields` uses the canonical SaleDoc names.
  * `product` is the already-fetched + ownership-checked product doc (or null).
@@ -664,6 +703,10 @@ async function recordSaleCore(db, uid, fields, product) {
       updatedAt: now,
       status: isSaleStatus(statusIn) ? statusIn : "pending",
       source: source ?? (platform === "manual" ? "manual" : "cross-post-drift"),
+      // Not holding stock from the start: never cascaded (cancelled/returned, cascade off,
+      // no product) — so a later move out of cancelled/returned takes nothing it never gave.
+      ...(SALE_STATUS_TERMINAL.includes(statusIn) || !doCascade || !productId || !product
+        ? { stockRestored: true } : {}),
     }, { merge: true });
   } else {
     // Re-record: merge-ADD only. Never touch userId/productId/platform/
@@ -685,6 +728,10 @@ async function recordSaleCore(db, uid, fields, product) {
       patch.deletedAt = admin.firestore.FieldValue.delete();
     }
     await saleRef.set(patch, { merge: true });
+    // The poller re-saw the order as cancelled / returned: the units come back.
+    if (patch.status && SALE_STATUS_TERMINAL.includes(patch.status)) {
+      await syncSaleStock(db, uid, saleRef, cur, patch.status);
+    }
   }
 
   let cascadeResult = null;
@@ -976,6 +1023,14 @@ async function updateSaleStatusCore(db, uid, { saleId, status }, deps = {}) {
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   }, { merge: true });
 
+  // Cancelled / returned give their units back; moving out takes them again.
+  await syncSaleStock(db, uid, saleRef, sale, status, deps);
+
+  // Mercari returns: no return-shipping charge, so the only loss is the original label.
+  if (status === "returned" && sale.platform === "mercari") {
+    await saleRef.set({ takeHome: -(Number(sale.shippingLabelCost) || 0) || 0 }, { merge: true });
+  }
+
   // Auto re-poll (docs/specs/2026-09-11-stage-board-and-revenue-accounting.md
   // §4): a move into cancelled/returned may have a different real take-home
   // now (a refund's REFUND transaction — see sale_poller.js's
@@ -1053,7 +1108,7 @@ exports._internal = {
   resolveSaleId,
   applyQuantityDelta, cascade, resolveStock, toTimestamp, recordSaleCore, restockCore,
   planQuantityAdjustment, adjustQuantityCore, markSoldOutCore,
-  loadOwnedProduct, shouldAdvanceStatus, applyMercariFlags, updateSaleStatusCore,
+  loadOwnedProduct, shouldAdvanceStatus, syncSaleStock, applyMercariFlags, updateSaleStatusCore,
   reassignSaleStageCore, pushEbayQuantity,
   setEbayRequest: (fn) => { ebayCall = fn || ebayRequest; },
   setEbayEnd: (fn) => { ebayEnd = fn || ((uid, product, productId) => require("./ebay_listing")._internal.withdrawEbayListing(uid, product, productId, ebayCall)); },

@@ -5014,9 +5014,13 @@ final class MercariSaleSyncManager: ObservableObject {
                     update["thumbnailUrl"] = photo
                     print("[MercariSaleSync] thumbnailUrl backfilled for \(platformOrderId)")
                 }
-                if let newStatus = result.status, newStatus != sale.status {
-                    update["status"] = newStatus.rawValue
-                    print("[MercariSaleSync] status → \(newStatus.rawValue) for \(platformOrderId)")
+                // Status moves go through the `updateSaleStatus` callable below, not a raw write:
+                // the server gives a cancelled/returned sale's units back and sets a returned
+                // Mercari sale's loss (the original label — Mercari charges nothing to return).
+                var newStatus: SaleStatus?
+                if let moved = result.status, moved != sale.status {
+                    newStatus = moved
+                    print("[MercariSaleSync] status → \(moved.rawValue) for \(platformOrderId)")
                 }
                 if let newDate = result.soldAt,
                    !Calendar.current.isDate(sale.soldAt.dateValue(), inSameDayAs: newDate) {
@@ -5030,6 +5034,9 @@ final class MercariSaleSyncManager: ObservableObject {
                         try? await Firestore.firestore().collection("sales").document(id).updateData(update)
                         print("[MercariSaleSync] Updated Firestore for sale \(id)")
                     }
+                }
+                if let newStatus, let id = sale.id {
+                    try? await SaleRepository.shared.updateSaleStatus(id: id, status: newStatus.rawValue)
                 }
             }
         }
