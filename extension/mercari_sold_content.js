@@ -11,6 +11,8 @@
 //      after 10 known in a row: everything further down was seen before;
 //   3. enriches each new row from its item + order-status pages (price, take-home,
 //      sold date, photo) where those pages carry them;
+//   3b. re-reads the order page of every recorded-but-unfinished sale (`openIds`) for its
+//      stage (shipped / delivered / complete / cancelled / returned) and take-home;
 //   4. answers with the rows. Recording happens on the dashboard
 //      (reviewMercariSales / recordMercariSalesBatch), never here.
 // A row missing its price or date is still returned: it shows as "Needs info".
@@ -149,15 +151,36 @@
       } catch { /* page without data */ }
       out.soldDate = out.soldDate || mdy(item.querySelector('[data-testid="ItemSoldTime"]')?.textContent);
     }
-    const order = await fetchDoc(`https://www.mercari.com/transaction/order_status/${id}/`);
-    if (order) {
-      out.takeHome = money(order.querySelector('[data-testid="You-made-value"]')?.textContent);
-      out.soldDate = mdy(order.querySelector('[data-testid="ItemSoldTime"]')?.textContent) || out.soldDate;
+    Object.assign(out, await readOrder(id, out.soldDate));
+    return out;
+  }
+
+  /** take-home / sold date / stage from the order-status page. It is drawn client-side, so a
+   *  fetch() sees none of it: the page is opened in a background tab and read once rendered
+   *  (mercari_order_content.js). The old fetch() read stays as the fallback. */
+  async function readOrder(id, soldDateSoFar) {
+    const out = {};
+    const res = await new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: "MERCARI_READ_ORDER_TAB", id }, (r) => resolve(chrome.runtime.lastError ? null : r));
+      } catch { resolve(null); }
+    });
+    if (res && !res.error && !res.needsLogin) {
+      if (res.takeHome != null) out.takeHome = res.takeHome;
+      if (res.soldDate) out.soldDate = res.soldDate;
+      if (res.status) out.status = res.status;
+    }
+    if (out.takeHome == null || !(out.soldDate || soldDateSoFar)) {
+      const order = await fetchDoc(`https://www.mercari.com/transaction/order_status/${id}/`);
+      if (order) {
+        if (out.takeHome == null) out.takeHome = money(order.querySelector('[data-testid="You-made-value"]')?.textContent);
+        out.soldDate = out.soldDate || mdy(order.querySelector('[data-testid="ItemSoldTime"]')?.textContent);
+      }
     }
     return out;
   }
 
-  async function scanTab(knownIds) {
+  async function scanTab(knownIds, openIds) {
     const known = new Set(knownIds || []);
     if (/\/login|\/signup/.test(location.href)) return { needsLogin: true, rows: [] };
     // Wait for the list to render (Mercari is a client-rendered app).
@@ -196,14 +219,26 @@
         takeHome: e.takeHome ?? null,
         soldDate: e.soldDate || r.updatedStr || null,
         thumbnailUrl: e.thumbnailUrl || r.thumbnailUrl || null,
+        status: e.status ?? null,
       });
+    }
+
+    // Sales Wonni already recorded that are not finished: re-read their order pages so a
+    // cancellation / return (and shipped / delivered / complete) is picked up. The list scan
+    // above skips known ids, so this is the only way a recorded sale's status ever changes.
+    // Capped: each is a tab load.
+    const OPEN_CAP = 25;
+    const fresh_ids = new Set(fresh.map((f) => f.id));
+    for (const id of (openIds || []).filter((i) => !fresh_ids.has(i)).slice(0, OPEN_CAP)) {
+      const e = await readOrder(id, null);
+      if (e.status || e.takeHome != null) out.push({ mercariItemId: id, takeHome: e.takeHome ?? null, status: e.status ?? null });
     }
     return { rows: out, stopped };
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== "MERCARI_SCAN_TAB") return;
-    scanTab(message.knownIds)
+    scanTab(message.knownIds, message.openIds)
       .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message, rows: [] }));
     return true;

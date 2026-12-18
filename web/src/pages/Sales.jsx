@@ -128,7 +128,13 @@ export default function Sales() {
       if (s.platformOrderId) known.add(s.platformOrderId);
     }
     for (const r of [...mercariInbox.pending, ...mercariInbox.discarded]) known.add(r.item.mercariItemId);
-    const scan = await ext.scanMercariSales([...known]);
+    // Recorded sales still in flight: the scan re-reads them so a cancellation / return shows.
+    const open = new Set();
+    for (const s of allSales) {
+      if (s.platform === "mercari" && s.platformItemId && !s.isDeleted
+          && !["complete", "cancelled", "returned"].includes(s.status)) open.add(s.platformItemId);
+    }
+    const scan = await ext.scanMercariSales([...known], [...open]);
     if (scan?.needsLogin) return { recorded: [], pill: "sign in to mercari.com" };
     if (scan?.error) return { recorded: [], pill: "failed", error: scan.error };
     const rows = (scan?.rows ?? []).map((r) => {
@@ -143,7 +149,12 @@ export default function Sales() {
     if (data.inbox) setMercariInbox(data.inbox);
     const recorded = (data.rows ?? []).filter((r) => r.reviewState === "autoRecorded");
     const waiting = data.inbox?.pending?.length ?? 0;
-    return { recorded, pill: recorded.length ? `+${recorded.length}` + (waiting ? ` · ${waiting} to review` : "") : waiting ? `${waiting} to review` : "✓" };
+    const updated = (data.rows ?? []).filter((r) => r.saleUpdated).length;
+    const parts = [];
+    if (recorded.length) parts.push(`+${recorded.length}`);
+    if (updated) parts.push(`${updated} updated`);
+    if (waiting) parts.push(`${waiting} to review`);
+    return { recorded, pill: parts.length ? parts.join(" · ") : "✓" };
   }
 
   // ↻ — eBay / Etsy / TikTok through syncSales (TikTok joined 2026-11-24), Mercari through the extension.

@@ -27,7 +27,9 @@ const admin = require("firebase-admin");
 const { validated, MercariScrapeItemSchema, MercariPendingItemSchema } = require("./contracts");
 const { _internal, EBAY_SECRETS } = require("./sales");
 
-const { recordSaleCore, resolveSaleId, applyQuantityDelta, cascade } = _internal;
+const { recordSaleCore, resolveSaleId, applyQuantityDelta, cascade, shouldAdvanceStatus } = _internal;
+
+const TERMINAL = new Set(["cancelled", "returned"]);
 
 /** Best-effort parse of a scraped date string ("7/8/2026", "Jul 8, 2026"). */
 function looseDate(text) {
@@ -203,8 +205,28 @@ async function recordItem(db, uid, item, match, products) {
     listingTitle: item.title ?? null,
     thumbnailUrl: item.thumbnailUrl ?? null,
     source: "mercari-scan",
-    cascade: true,
+    status: item.status ?? null,
+    // A cancelled / returned order never took stock: no cascade (nothing to push to eBay/Etsy).
+    cascade: !TERMINAL.has(item.status),
   }, product);
+}
+
+/**
+ * A scan re-saw an order that is already a sale: move its status on (forward only,
+ * cancelled / returned always win — sales.shouldAdvanceStatus) and take a take-home
+ * the sale doesn't have yet or that changed (a return can change it). The sale date
+ * and everything else the user may have edited are left alone. Returns true on a write.
+ */
+async function updateRecordedSale(saleSnap, item) {
+  const cur = saleSnap.data();
+  const patch = {};
+  if (item.status && shouldAdvanceStatus(cur.status, item.status)) patch.status = item.status;
+  if (item.takeHome != null && item.takeHome !== cur.takeHome && cur.status !== "cancelled" && cur.status !== "returned") {
+    patch.takeHome = item.takeHome;
+  }
+  if (!Object.keys(patch).length) return false;
+  await saleSnap.ref.set({ ...patch, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  return true;
 }
 
 /**
@@ -244,7 +266,8 @@ async function reviewMercariSalesCore(db, uid, items, { autoImport = false, reco
     // with the same plain id can never read as "recorded".
     const saleSnap = await db.collection("sales").doc(key).get();
     if (saleSnap.exists && saleSnap.data()?.userId === uid) {
-      rows.push({ ...base, reviewState: "recorded" });
+      const saleUpdated = autoImport ? await updateRecordedSale(saleSnap, item) : false;
+      rows.push({ ...base, reviewState: "recorded", saleUpdated });
       if (firstRecordedIndex === null) firstRecordedIndex = i;
       continue;
     }
@@ -252,6 +275,15 @@ async function reviewMercariSalesCore(db, uid, items, { autoImport = false, reco
     const stored = (await ref.get()).data();
     if (stored?.state === "discarded") { rows.push({ ...base, reviewState: "discarded" }); continue; }
     if (!autoImport) { rows.push({ ...base, reviewState: "new" }); continue; }
+
+    // A new order that was cancelled or returned never became a sale: remember it as
+    // hidden (so the next scan skips it; Restore in review still works) instead of
+    // asking the user to import it.
+    if (TERMINAL.has(item.status)) {
+      await ref.set(clean({ state: "discarded", item, mercariItemId: item.mercariItemId, seenAt: Date.now(), discardedAt: Date.now() }));
+      rows.push({ ...base, reviewState: "discarded" });
+      continue;
+    }
 
     if (recordLinked && match && missing.length === 0) {
       try {

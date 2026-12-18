@@ -47,6 +47,11 @@
       "run_at": "document_idle"
     },
     {
+      "matches": ["https://www.mercari.com/transaction/order_status/*", "https://mercari.com/transaction/order_status/*"],
+      "js": ["mercari_order_content.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://www.mercari.com/us/item/m*", "https://mercari.com/us/item/m*"],
       "js": ["mercari_pull_sync_content.js"],
       "run_at": "document_idle"

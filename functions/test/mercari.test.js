@@ -348,3 +348,39 @@ test("autoImport with recordLinked false: a linked complete row waits for review
   assert.equal(await stock(db, "p1"), 3);
   assert.equal(r.inbox.pending[0].productId, "p1");
 });
+
+// ── cancellations / returns ─────────────────────────────────────────────────
+
+test("reviewMercariSales autoImport: a NEW cancelled/returned order is hidden, never recorded or parked", async () => {
+  const db = await seed();
+  const r = await reviewMercariSalesCore(db, "u1", [
+    row("m_known", { status: "cancelled", soldDate: "12/01/26" }),
+    row("m_b", { status: "returned" }),
+  ], { autoImport: true });
+  assert.deepEqual(r.rows.map((x) => x.reviewState), ["discarded", "discarded"]);
+  assert.equal(r.autoRecorded, 0);
+  assert.equal(r.inbox.pending.length, 0);
+  assert.equal(r.inbox.discarded.length, 2);
+  assert.equal((await db.collection("sales").doc("mercari_m_known").get()).exists, false);
+});
+
+test("reviewMercariSales autoImport: an already-recorded sale follows the order (forward only; cancelled wins; take-home kept once terminal)", async () => {
+  const db = await seed();
+  await db.collection("sales").doc("mercari_m_s").set({ userId: "u1", status: "pending", takeHome: 5 });
+  let r = await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_s", status: "shipped", takeHome: 9 }], { autoImport: true });
+  assert.equal(r.rows[0].reviewState, "recorded");
+  assert.equal(r.rows[0].saleUpdated, true);
+  let s = (await db.collection("sales").doc("mercari_m_s").get()).data();
+  assert.deepEqual([s.status, s.takeHome], ["shipped", 9]);
+
+  r = await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_s", status: "pending" }], { autoImport: true });
+  assert.equal(r.rows[0].saleUpdated, false);                 // never backwards
+
+  r = await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_s", status: "returned" }], { autoImport: true });
+  s = (await db.collection("sales").doc("mercari_m_s").get()).data();
+  assert.equal(s.status, "returned");
+
+  r = await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_s", status: "complete", takeHome: 1 }], { autoImport: true });
+  s = (await db.collection("sales").doc("mercari_m_s").get()).data();
+  assert.deepEqual([s.status, s.takeHome], ["returned", 9]);  // terminal stays
+});

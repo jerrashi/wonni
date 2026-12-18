@@ -43,7 +43,7 @@
       },
       // Sales refresh: reads Mercari's sold lists in background tabs and resolves
       // with { rows } (or { needsLogin } / { error }). Records nothing.
-      scanMercariSales(knownIds) {
+      scanMercariSales(knownIds, openIds) {
         return new Promise((resolve) => {
           const requestId = `${Date.now()}-${Math.random()}`;
           function onMessage(event) {
@@ -54,7 +54,7 @@
           }
           window.addEventListener("message", onMessage);
           window.postMessage(
-            { source: "wonni-dashboard-bridge", type: "SCAN_MERCARI_SALES_REQUEST", requestId, knownIds: knownIds || [] },
+            { source: "wonni-dashboard-bridge", type: "SCAN_MERCARI_SALES_REQUEST", requestId, knownIds: knownIds || [], openIds: openIds || [] },
             "*"
           );
         });
@@ -93,7 +93,7 @@
     }
     if (event.data.type === "SCAN_MERCARI_SALES_REQUEST") {
       chrome.runtime.sendMessage(
-        { type: "SCAN_MERCARI_SALES", knownIds: event.data.knownIds },
+        { type: "SCAN_MERCARI_SALES", knownIds: event.data.knownIds, openIds: event.data.openIds },
         (response) => {
           window.postMessage({
             source: BRIDGE_SOURCE,
