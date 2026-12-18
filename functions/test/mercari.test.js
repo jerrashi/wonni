@@ -351,17 +351,21 @@ test("autoImport with recordLinked false: a linked complete row waits for review
 
 // ── cancellations / returns ─────────────────────────────────────────────────
 
-test("reviewMercariSales autoImport: a NEW cancelled/returned order is hidden, never recorded or parked", async () => {
+test("reviewMercariSales autoImport: a NEW cancelled/returned order goes into its own bucket, takes no stock, is no 'new sale'", async () => {
   const db = await seed();
+  await db.collection("products").doc("p1").set({ userId: "u1", title: "Tee", quantity: 5, crossPostListingIds: { mercari: "m_known" } });
   const r = await reviewMercariSalesCore(db, "u1", [
     row("m_known", { status: "cancelled", soldDate: "12/01/26" }),
     row("m_b", { status: "returned" }),
   ], { autoImport: true });
-  assert.deepEqual(r.rows.map((x) => x.reviewState), ["discarded", "discarded"]);
+  assert.deepEqual(r.rows.map((x) => x.reviewState), ["recorded", "recorded"]);
   assert.equal(r.autoRecorded, 0);
   assert.equal(r.inbox.pending.length, 0);
-  assert.equal(r.inbox.discarded.length, 2);
-  assert.equal((await db.collection("sales").doc("mercari_m_known").get()).exists, false);
+  const c = (await db.collection("sales").doc("mercari_m_known").get()).data();
+  assert.deepEqual([c.status, c.stockRestored], ["cancelled", true]);
+  const ret = (await db.collection("sales").doc("mercari_m_b").get()).data();
+  assert.deepEqual([ret.status, ret.takeHome], ["returned", 0]);
+  assert.equal((await db.collection("products").doc("p1").get()).data().quantity, 5);   // untouched
 });
 
 test("reviewMercariSales autoImport: an already-recorded sale follows the order (forward only; cancelled wins; take-home kept once terminal)", async () => {
@@ -382,5 +386,22 @@ test("reviewMercariSales autoImport: an already-recorded sale follows the order 
 
   r = await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_s", status: "complete", takeHome: 1 }], { autoImport: true });
   s = (await db.collection("sales").doc("mercari_m_s").get()).data();
-  assert.deepEqual([s.status, s.takeHome], ["returned", 9]);  // terminal stays
+  assert.deepEqual([s.status, s.takeHome], ["returned", 0]);  // terminal stays; loss = original label (none here)
+});
+
+test("Mercari return: loss is the original label only; the units go back once, and back out if it is moved off returned", async () => {
+  const db = await seed();
+  await db.collection("products").doc("p1").set({ userId: "u1", title: "Tee", quantity: 4, crossPostListingIds: { mercari: "m_known" } });
+  await db.collection("sales").doc("mercari_m_known").set({
+    userId: "u1", status: "delivered", takeHome: 20, shippingLabelCost: 6.5, productId: "p1", quantity: 1,
+  });
+  const qty = async () => (await db.collection("products").doc("p1").get()).data().quantity;
+  const sale = async () => (await db.collection("sales").doc("mercari_m_known").get()).data();
+
+  await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_known", status: "returned" }], { autoImport: true });
+  assert.deepEqual([(await sale()).status, (await sale()).takeHome, (await sale()).stockRestored], ["returned", -6.5, true]);
+  assert.equal(await qty(), 5);
+
+  await reviewMercariSalesCore(db, "u1", [{ mercariItemId: "m_known", status: "returned" }], { autoImport: true });
+  assert.equal(await qty(), 5);                                // seen again: not restocked twice
 });

@@ -14,12 +14,16 @@ enum MercariScanJS {
     /// Runs via `WKWebView.callJS` (callAsyncJavaScript), hence the leading `return`.
     /// Returns JSON: { items: [{id, name, price, thumbnailUrl, updatedStr}], diag: {...} }.
     ///
-    /// Items are extracted in three phases (first phase to produce results wins):
+    /// Items are extracted in three phases. Phases 1 and 2 are MERGED (deduped by id):
+    /// __NEXT_DATA__ holds only the server-rendered first page, so rows that load while the
+    /// scan scrolls exist only in the DOM — letting phase 1 win meant the scan never saw
+    /// anything past the first page (extension/mercari_sold_content.js had the same bug).
     ///   1. __NEXT_DATA__ pageProps arrays (id + name + price straight from Mercari's JSON)
     ///   2. Table rows — pairs each row's item link with its date cell; name/price are
     ///      searched inside the link first, then across the whole row (Mercari's list
     ///      markup puts the title/price in sibling cells, not inside the anchor)
-    ///   3. Bare anchor scan — any link whose href contains an m<digits> item id
+    ///   3. Bare anchor scan — any link whose href contains an m<digits> item id; only when
+    ///      phases 1 and 2 found nothing (links elsewhere on the page are not sales)
     ///
     /// Items missing name/price are STILL returned (with nulls) — the Swift side keeps
     /// them and routes them through enrichment / the flag-and-fix UI instead of silently
@@ -124,8 +128,9 @@ enum MercariScanJS {
             };
         }
 
-        // Phase 2: DOM scan — walk <tr> rows first so links pair with their date cells
-        if (results.length === 0) {
+        // Phase 2: DOM scan — walk <tr> rows first so links pair with their date cells.
+        // Always runs (rows `seen` from phase 1 are skipped) so scrolled-in rows are found.
+        {
             for (var row of document.querySelectorAll('tr')) {
                 var link = Array.from(row.querySelectorAll('a[href]'))
                     .find(function(a) { return idRe.test(a.href); });

@@ -84,6 +84,29 @@ final class MercariScanJSTests: XCTestCase {
         XCTAssertEqual(items[1]["price"] as? Double, 35)
     }
 
+    func test_nextDataPlusScrolledInRows_areMerged() async throws {
+        // __NEXT_DATA__ only carries the server-rendered first page; rows that load while
+        // the scan scrolls exist only in the DOM. Both must come back, once each.
+        let html = """
+        <html><body>
+        <script id="__NEXT_DATA__" type="application/json">
+        {"props":{"pageProps":{"items":[{"id":"m111","name":"Album A","price":25}]}}}
+        </script>
+        <table>
+          <tr><td><a href="/us/item/m111/">Album A</a></td><td>06/01/26</td></tr>
+          <tr><td><a href="/us/item/m333/"><p data-testid="ItemName">Album C</p><p>$18.00</p></a></td><td>06/02/26</td></tr>
+        </table>
+        </body></html>
+        """
+        try await loadFixture(html)
+        let (items, _) = try await runExtract()
+        XCTAssertEqual(items.map { $0["id"] as? String }, ["m111", "m333"])
+        XCTAssertEqual(items[0]["name"] as? String, "Album A")   // the JSON row wins for m111
+        XCTAssertEqual(items[1]["name"] as? String, "Album C")
+        XCTAssertEqual(items[1]["price"] as? Double, 18)
+        XCTAssertEqual(items[1]["updatedStr"] as? String, "06/02/26")
+    }
+
     // MARK: - Phase 2: table rows
 
     func test_tableRow_nameAndPriceInsideLink() async throws {

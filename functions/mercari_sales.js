@@ -27,7 +27,7 @@ const admin = require("firebase-admin");
 const { validated, MercariScrapeItemSchema, MercariPendingItemSchema } = require("./contracts");
 const { _internal, EBAY_SECRETS } = require("./sales");
 
-const { recordSaleCore, resolveSaleId, applyQuantityDelta, cascade, shouldAdvanceStatus } = _internal;
+const { recordSaleCore, resolveSaleId, applyQuantityDelta, cascade, shouldAdvanceStatus, syncSaleStock } = _internal;
 
 const TERMINAL = new Set(["cancelled", "returned"]);
 
@@ -193,8 +193,9 @@ async function recordItem(db, uid, item, match, products) {
     platform: "mercari",
     productId: match?.productId ?? null,
     variantSku: match?.variantSku ?? null,
-    soldPrice: item.priceSoldFor,
-    takeHome: item.takeHome ?? null,
+    soldPrice: item.priceSoldFor ?? 0,
+    // Mercari charges nothing for a return: the only loss is the original label.
+    takeHome: item.status === "returned" ? 0 : item.takeHome ?? null,
     shippingRevenue: item.shippingRevenue ?? null,
     quantity: item.quantity ?? 1,
     soldAt: itemSoldAt(item),
@@ -217,15 +218,22 @@ async function recordItem(db, uid, item, match, products) {
  * the sale doesn't have yet or that changed (a return can change it). The sale date
  * and everything else the user may have edited are left alone. Returns true on a write.
  */
-async function updateRecordedSale(saleSnap, item) {
+async function updateRecordedSale(db, uid, saleSnap, item) {
   const cur = saleSnap.data();
   const patch = {};
   if (item.status && shouldAdvanceStatus(cur.status, item.status)) patch.status = item.status;
-  if (item.takeHome != null && item.takeHome !== cur.takeHome && cur.status !== "cancelled" && cur.status !== "returned") {
+  const next = patch.status ?? cur.status;
+  if (next === "returned") {
+    // No return-shipping charge on Mercari: the loss is the original label, nothing more.
+    const loss = -(Number(cur.shippingLabelCost) || 0) || 0;
+    if (loss !== cur.takeHome) patch.takeHome = loss;
+  } else if (item.takeHome != null && item.takeHome !== cur.takeHome && next !== "cancelled") {
     patch.takeHome = item.takeHome;
   }
   if (!Object.keys(patch).length) return false;
   await saleSnap.ref.set({ ...patch, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  // Cancelled / returned: the units come back.
+  if (patch.status) await syncSaleStock(db, uid, saleSnap.ref, cur, patch.status);
   return true;
 }
 
@@ -266,7 +274,7 @@ async function reviewMercariSalesCore(db, uid, items, { autoImport = false, reco
     // with the same plain id can never read as "recorded".
     const saleSnap = await db.collection("sales").doc(key).get();
     if (saleSnap.exists && saleSnap.data()?.userId === uid) {
-      const saleUpdated = autoImport ? await updateRecordedSale(saleSnap, item) : false;
+      const saleUpdated = autoImport ? await updateRecordedSale(db, uid, saleSnap, item) : false;
       rows.push({ ...base, reviewState: "recorded", saleUpdated });
       if (firstRecordedIndex === null) firstRecordedIndex = i;
       continue;
@@ -276,13 +284,21 @@ async function reviewMercariSalesCore(db, uid, items, { autoImport = false, reco
     if (stored?.state === "discarded") { rows.push({ ...base, reviewState: "discarded" }); continue; }
     if (!autoImport) { rows.push({ ...base, reviewState: "new" }); continue; }
 
-    // A new order that was cancelled or returned never became a sale: remember it as
-    // hidden (so the next scan skips it; Restore in review still works) instead of
-    // asking the user to import it.
+    // A new order that is already cancelled or returned goes straight into its own bucket
+    // (Cancelled / Returned) with no review: findable, but it takes no stock and, for a
+    // cancel, counts for nothing (see recordItem + sales_metrics).
     if (TERMINAL.has(item.status)) {
-      await ref.set(clean({ state: "discarded", item, mercariItemId: item.mercariItemId, seenAt: Date.now(), discardedAt: Date.now() }));
-      rows.push({ ...base, reviewState: "discarded" });
-      continue;
+      try {
+        const { saleId } = await recordItem(db, uid, item, match, products);
+        await db.collection("sales").doc(saleId).set({ autoImported: true }, { merge: true });
+        await ref.set(clean({ state: "recorded", item, saleId, mercariItemId: item.mercariItemId, seenAt: Date.now() }));
+        // Not "autoRecorded": it is no new sale to announce or offer Undo for.
+        rows.push({ ...base, reviewState: "recorded", saleId, saleUpdated: true });
+        continue;
+      } catch (err) {
+        console.error(`[reviewMercariSales] record ${item.status} ${item.mercariItemId}:`, err.message);
+        // falls through: it waits for review like any other row
+      }
     }
 
     if (recordLinked && match && missing.length === 0) {
@@ -440,7 +456,8 @@ async function undoMercariAutoImportCore(db, uid, items, deps = {}) {
     if (sale && (sale.userId !== uid || sale.autoImported !== true)) continue;
     if (sale) {
       await saleRef.delete();
-      if (sale.productId) {
+      // A sale that was not holding stock (cancelled / returned) has none to put back.
+      if (sale.productId && sale.stockRestored !== true) {
         try {
           await restore(sale.productId, sale.variantSku ?? null, sale.quantity ?? 1);
         } catch (err) {

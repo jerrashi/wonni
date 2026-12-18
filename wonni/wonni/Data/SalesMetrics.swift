@@ -77,8 +77,13 @@ enum SalesMetrics {
         // estimated per-unit cost (costLookup(productId) * quantity) when
         // not present (the common case — most sales don't go through the
         // Weverse re-order flow).
+        // A returned item came back to the seller: what it cost is not lost, only the money
+        // the sale cost (fees, the label out, a return charge) — which is what takeHome holds.
+        let isReturned = sale.status == .returned
         let cost: Double
-        if let actualCostPaid = sale.actualCostPaid {
+        if isReturned {
+            cost = 0
+        } else if let actualCostPaid = sale.actualCostPaid {
             cost = round2(actualCostPaid)
         } else {
             let unitCost = sale.linkedProductId.flatMap(costLookup) ?? 0
@@ -93,6 +98,11 @@ enum SalesMetrics {
             feesEstimate = nil
             net = round2(takeHome - cost)
             netIsEstimate = false
+        } else if isReturned {
+            // No real take-home on a returned sale: the loss is the original shipping label.
+            feesEstimate = nil
+            net = round2(-(sale.shippingLabelCost ?? 0))
+            netIsEstimate = true
         } else {
             let shippingLabelCost = sale.shippingLabelCost ?? 0
             let fee = feeEstimate(platform: sale.platform, revenue: revenue)
@@ -108,8 +118,10 @@ enum SalesMetrics {
 
     /// Every non-deleted sale is "real" — its actual `takeHome` (may be
     /// negative on a return) always counts toward `net`/`cost`/`units`/`count`.
+    /// A cancelled order never happened: no money, no units, no count (it stays findable in
+    /// its own bucket). A returned one did happen and may have cost something — it counts.
     static func isCounted(_ sale: Sale) -> Bool {
-        sale.isDeleted != true
+        sale.isDeleted != true && sale.status != .cancelled
     }
 
     /// Whether a counted sale's gross price counts toward the top-line
