@@ -3,8 +3,10 @@
 // Does NOTHING on its own (it used to auto-record every sale it saw). The web
 // dashboard's Sales refresh asks background.js to open each list in a background
 // tab; background.js then sends this script MERCARI_SCAN_TAB {knownIds} and it:
-//   1. scrolls + extracts the rows, last updated first (same three-phase extraction as
-//      the iOS app's MercariScanJS, which is fixture-tested — keep them in step);
+//   1. scrolls + extracts the rows, last updated first (like the iOS app's MercariScanJS,
+//      except that the DOM rows are merged into the __NEXT_DATA__ ones on every pass,
+//      so rows loaded by scrolling are found — iOS still takes the first phase that
+//      produces results);
 //   2. skips rows whose id is already known (recorded, waiting or hidden) and stops
 //      after 10 known in a row: everything further down was seen before;
 //   3. enriches each new row from its item + order-status pages (price, take-home,
@@ -84,7 +86,10 @@
         }
       } catch (e) { /* fall through to the DOM */ }
     }
-    if (!results.length) {
+    // The DOM table is read on every pass, not only as a fallback: __NEXT_DATA__ holds just
+    // the server-rendered first page, so rows that load while scrolling exist only here.
+    // `seen` keeps a row found by both from being listed twice.
+    {
       for (const row of document.querySelectorAll("tr")) {
         const link = Array.from(row.querySelectorAll("a[href]")).find((a) => idRe.test(a.href));
         const id = link && extractId(link.href);
@@ -99,6 +104,7 @@
         results.push({ id, ...np, thumbnailUrl: row.querySelector("img")?.src || null, updatedStr: dateTd ? dateTd.innerText.trim() : null });
       }
     }
+    // Bare links match unrelated ones (recommendations, nav), so only when nothing else did.
     if (!results.length) {
       for (const a of document.querySelectorAll("a[href]")) {
         const id = idRe.test(a.href) && extractId(a.href);
