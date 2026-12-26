@@ -502,8 +502,24 @@ async function cascade(db, uid, product, productId, { variantSku, newQuantity, s
       }
     } catch (e) {
       if (p === "ebay" && e instanceof EbayListingEndedError) {
-        // Already off eBay — that is what a quantity of 0 was for. Wonni stops
-        // calling it live so the next cascade doesn't hit the same wall.
+        // eBay's 25002 "ended item" error on a quantity push isn't proof the
+        // listing is actually gone (2026-12-23: a user-reported item was still
+        // live and purchasable on eBay after Wonni cleared its pointers on the
+        // strength of this error alone). withdrawEbayListing already verifies
+        // with findPublishedEbayOffers before declaring a withdraw done — do
+        // the same here instead of trusting eBay's error message blindly.
+        let stillLive = true;
+        try {
+          stillLive = (await require("./ebay_listing")._internal.findPublishedEbayOffers(uid, product, productId, ebayCall)).length > 0;
+        } catch (verifyErr) {
+          console.error(`[cascade] could not verify ebay listing state for ${productId}:`, verifyErr.message);
+        }
+        if (stillLive) {
+          console.error(`[cascade] ebay reported 25002 "ended" for ${productId} but the listing is still published — not clearing pointers: ${e.message}`);
+          platforms.ebay = "failed";
+          errors.ebay = "eBay says this listing already ended, but it's still live — check it on eBay directly.";
+          continue;
+        }
         console.warn(`[cascade] ebay listing already ended for ${productId}: ${e.message}`);
         platforms.ebay = "ended";
         await clearEndedEbayListing(db, productId, { endedWhenSoldOut: wholeProductOut }).catch((err) =>

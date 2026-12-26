@@ -776,7 +776,11 @@ function withEbay(fn) {
 }
 
 test("regression: an ended eBay listing counts as already sold out and stops showing as live", async () => {
-  const restore = withEbay(async () => {
+  // The quantity push 400s "ended item"; the verify-before-clearing lookup
+  // (findPublishedEbayOffers, a GET) confirms eBay genuinely has nothing
+  // published for this SKU — so it's safe to clear our pointers.
+  const restore = withEbay(async (_uid, method) => {
+    if (method === "GET") return { offers: [] };
     const e = new Error("eBay API error (400)");
     e.body = ENDED_BODY;
     throw e;
@@ -793,6 +797,32 @@ test("regression: an ended eBay listing counts as already sold out and stops sho
     assert.equal(stored.ebayListingId, undefined);
     assert.equal(stored.ebayOfferId, "311390543011", "offer pointer kept for a re-post");
     assert.equal(stored.crossPostStatus.mercari, "active", "other platforms untouched");
+  } finally { restore(); }
+});
+
+test("regression: eBay's 25002 'ended item' error is not trusted blindly — still-live listing stays active and reports failed", async () => {
+  // Found live 2026-12-23: a user's mark-sold-out cleared Wonni's eBay pointers
+  // on the strength of a 25002 error alone, but the listing was still published
+  // and purchasable on eBay. The 25002 error can be wrong/stale; only clear our
+  // pointers once findPublishedEbayOffers (the same check withdrawEbayListing
+  // already does) confirms eBay truly has nothing published for this SKU.
+  const restore = withEbay(async (_uid, method) => {
+    if (method === "GET") {
+      return { offers: [{ offerId: "311390543011", status: "PUBLISHED", listing: { listingId: "137841529712" } }] };
+    }
+    const e = new Error("eBay API error (400)");
+    e.body = ENDED_BODY;
+    throw e;
+  });
+  try {
+    const product = ebayProduct();
+    const db = new FakeFirestore({ products: { p1: product } });
+    const r = await cascade(db, UID, product, "p1", { variantSku: null, newQuantity: 0, soldOut: true, soldOnPlatform: null });
+    assert.equal(r.platforms.ebay, "failed");
+    assert.ok(/still live/i.test(r.errors.ebay));
+    const stored = db.peek("products", "p1");
+    assert.equal(stored.crossPostStatus.ebay, "active", "not cleared — the listing is genuinely still live");
+    assert.equal(stored.ebayOfferId, "311390543011");
   } finally { restore(); }
 });
 
@@ -981,7 +1011,10 @@ test("eBay 'End listing': a failed withdraw is a failure and the listing stays l
 });
 
 test("'Set quantity to 0': eBay closing the listing at 0 also flags it for restock", async () => {
-  const restore = withEbay(async () => { const e = new Error("eBay API error (400)"); e.body = ENDED_BODY; throw e; });
+  const restore = withEbay(async (_uid, method) => {
+    if (method === "GET") return { offers: [] };
+    const e = new Error("eBay API error (400)"); e.body = ENDED_BODY; throw e;
+  });
   try {
     const product = ebayProduct({ saleStatus: "sold" });
     const db = new FakeFirestore({ products: { p1: product } });
