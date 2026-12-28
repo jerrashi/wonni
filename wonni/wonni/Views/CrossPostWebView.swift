@@ -4240,6 +4240,8 @@ final class MercariListingStateAutomator: NSObject, ObservableObject, WKNavigati
     private var workTask: Task<Void, Never>?
     private var navigationFinished = false
     private var navigationFailed = false
+    /// HTTP status of the last main-frame response (404/410 = Mercari says the item is gone).
+    private var lastStatusCode: Int?
     private var terminalContinuation: CheckedContinuation<Phase, Never>?
 
     private var itemURL: String { "https://www.mercari.com/us/item/\(mercariItemId)/" }
@@ -4286,6 +4288,14 @@ final class MercariListingStateAutomator: NSObject, ObservableObject, WKNavigati
         fail("Stopped")
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse {
+            lastStatusCode = http.statusCode
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         navigationFinished = true
     }
@@ -4302,16 +4312,38 @@ final class MercariListingStateAutomator: NSObject, ObservableObject, WKNavigati
 
     private func runSteps() async {
         stepText = "Checking the listing on Mercari"
-        guard await open(itemURL) else {
+        lastStatusCode = nil
+        // A 404/410 on the item page is Mercari saying the item is gone (a page that
+        // answers with an empty body otherwise reads as "unknown").
+        let opened = await open(itemURL)
+        let goneByStatus = lastStatusCode == 404 || lastStatusCode == 410
+        guard opened || goneByStatus else {
             fail("Mercari's listing page didn't load")
             return
         }
-        let state = await readState(until: { $0 != .unknown }, timeout: 12)
+        let state: MercariListingState = goneByStatus ? .unavailable : await readState(until: { $0 != .unknown }, timeout: 12)
         guard !Task.isCancelled else { return }
+
+        // "No longer for sale" and an unreadable (blank) page both fit a listing that was
+        // already deleted by hand. The seller's edit page tells deleted from deactivated;
+        // only when it too says the listing is gone does the step end as already gone,
+        // which also clears the stale Mercari id on Wonni.
+        var existenceChecked = false
+        if state == .unavailable || state == .unknown {
+            stepText = "Checking whether the listing still exists"
+            if await open(editURL) {
+                existenceChecked = true
+                switch await readEditPage() {
+                case "gone": finish(.alreadyGone); return
+                case "login": fail("Sign in to Mercari first"); return
+                default: break
+                }
+            }
+        }
         switch SoldOutPlan.mercariDecision(state: state, preference: action) {
         case .nothing(let result): finish(result)
         case .deactivate: await deactivate()
-        case .delete: await delete(from: state)
+        case .delete: await delete(from: state, alreadyChecked: existenceChecked)
         case .stop: fail("Couldn't read this listing's status on Mercari")
         }
     }
@@ -4333,9 +4365,9 @@ final class MercariListingStateAutomator: NSObject, ObservableObject, WKNavigati
         }
     }
 
-    private func delete(from state: MercariListingState) async {
+    private func delete(from state: MercariListingState, alreadyChecked: Bool = false) async {
         // "No longer for sale" also covers a listing that is already deleted.
-        if state == .unavailable {
+        if state == .unavailable, !alreadyChecked {
             stepText = "Checking whether the listing still exists"
             guard await open(editURL) else {
                 fail("Mercari's edit page didn't load")

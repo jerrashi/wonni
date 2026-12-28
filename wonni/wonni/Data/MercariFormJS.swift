@@ -290,6 +290,13 @@ enum MercariFormJS {
         }
         var body = ((document.body && document.body.innerText) || '').toLowerCase();
         if (/no longer (for sale|available)/.test(body)) { return 'unavailable'; }
+        // A deleted item: Mercari answers 404, redirects away from the item, or shows a
+        // not-found page instead of "no longer for sale".
+        var path = location.pathname.toLowerCase();
+        var onItemPage = path.indexOf('/item/' + String(itemId).toLowerCase()) !== -1;
+        var onLogin = /login|signin/.test(location.href.toLowerCase());
+        if (!onItemPage && !onLogin && path.indexOf('/sell/') === -1) { return 'unavailable'; }
+        if (/(page|item|listing) (not found|doesn.t exist|does not exist|can.t be found|isn.t available)|^404\b|\b404\b.*not found|oops/.test(body.slice(0, 600))) { return 'unavailable'; }
         return '';
     })();
     """#

@@ -122,3 +122,32 @@ test("someone else's listing at the same id never gets the reminder", async () =
   assert.equal(db.peek("listings", "p1").pendingMercariDeactivation, undefined);
   assert.equal(db.peek("listings", "p1").status, "active");
 });
+
+// Old app listings (listings/{id}) with no products/{id} doc: the sold-out run used to
+// fail with "Product not found." on Wonni for these.
+test("mark sold out: a legacy listing with no product doc is sold out on the listing itself", async () => {
+  const { markSoldOutCore } = require("../sales")._internal;
+  const db = new FakeFirestore({ listings: { l1: { userId: UID, status: "active", quantity: 3 } } });
+  const r = await markSoldOutCore(db, UID, "l1");
+  assert.equal(r.success, true);
+  assert.equal(r.previousQuantity, 3);
+  assert.deepEqual(r.errors, {});
+  const stored = db.peek("listings", "l1");
+  assert.equal(stored.quantity, 0);
+  assert.equal(stored.status, "sold");
+});
+
+test("mark sold out: still not-found when neither a product nor your listing exists", async () => {
+  const { markSoldOutCore } = require("../sales")._internal;
+  const db = new FakeFirestore({ listings: { l1: { userId: "someone_else", status: "active", quantity: 1 } } });
+  await assert.rejects(() => markSoldOutCore(db, UID, "nope"), /Product not found/);
+  await assert.rejects(() => markSoldOutCore(db, UID, "l1"), /Not your listing/);
+});
+
+test("adjust: restoring stock on a legacy listing re-activates it", async () => {
+  const db = new FakeFirestore({ listings: { l1: { userId: UID, status: "sold", quantity: 0 } } });
+  const r = await adjustQuantityCore(db, UID, { productId: "l1", mode: "set", amount: 2 });
+  assert.equal(r.outcome, "restocked");
+  assert.equal(db.peek("listings", "l1").status, "active");
+  assert.equal(db.peek("listings", "l1").quantity, 2);
+});

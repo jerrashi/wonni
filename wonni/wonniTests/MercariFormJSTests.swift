@@ -291,6 +291,14 @@ final class MercariListingControlJSTests: XCTestCase {
         XCTAssertEqual(gone, .unavailable)
     }
 
+    func test_status_notFoundPageIsUnavailable() async throws {
+        let notFound = try await status("<h1>Page not found</h1><p>Sorry.</p>")
+        XCTAssertEqual(notFound, .unavailable)
+        // A page that merely mentions an unrelated status stays unreadable, never acted on.
+        let blank = try await status("")
+        XCTAssertEqual(blank, .unknown)
+    }
+
     func test_status_unrecognisedValueIsUnknown() {
         XCTAssertEqual(MercariFormJS.listingState(raw: "suspended"), .unknown)
         XCTAssertEqual(MercariFormJS.listingState(raw: nil), .unknown)

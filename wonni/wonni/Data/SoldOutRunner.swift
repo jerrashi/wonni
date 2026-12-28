@@ -101,7 +101,7 @@ final class SoldOutRunner: ObservableObject {
             return SoldOutPlan.makeJob(
                 listingId: id,
                 title: listing.customTitle,
-                coverPhotoPath: listing.coverPhotoPath,
+                coverPhotoPath: listing.coverPhotoPath ?? listing.photoPaths.first,
                 quantity: listing.quantity,
                 crossPostStatus: listing.crossPostStatus,
                 crossPostListingIds: listing.crossPostListingIds,
@@ -184,6 +184,29 @@ final class SoldOutRunner: ObservableObject {
         persist()
         refreshPill()
         settleFinishedRun()
+    }
+
+    /// Skip on every listing's Mercari step at once (waiting, running or failed): the
+    /// listings stay as they are on Mercari and are marked sold out on Wonni and the API
+    /// platforms only. For a run where the Mercari items were already handled by hand.
+    func skipMercariOnAll() {
+        for job in jobs where job.hasMercariStep && !job.skipsMercari {
+            switch job.mercariStep {
+            case .done, .skipped: continue
+            default: skip(job.id, mercari: true)
+            }
+        }
+    }
+
+    /// True while at least one listing still has a Mercari step Skip would change.
+    var hasSkippableMercari: Bool {
+        jobs.contains { job in
+            guard job.hasMercariStep, !job.skipsMercari else { return false }
+            switch job.mercariStep {
+            case .done, .skipped: return false
+            default: return true
+            }
+        }
     }
 
     private static func isFailed(_ step: SoldOutJob.StepState) -> Bool {
