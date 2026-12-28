@@ -24,9 +24,7 @@ struct SoldOutProgressView: View {
             List {
                 ForEach(runner.jobs) { job in
                     Section {
-                        Text(job.title)
-                            .font(.headline)
-                            .lineLimit(1)
+                        header(job)
                         serverRow(job)
                         if job.hasMercariStep { mercariRow(job) }
                     }
@@ -44,10 +42,22 @@ struct SoldOutProgressView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if case .finished(let failed) = runner.phase, !failed.isEmpty {
-                        Button("Retry \(failed.count)") { runner.retryAllFailed() }
+                    if case .finished = runner.phase {
+                        EmptyView()
                     } else {
                         Button("Minimize") { dismiss() }
+                    }
+                }
+                // Bulk actions: one place for what would otherwise be dozens of taps.
+                ToolbarItemGroup(placement: .bottomBar) {
+                    if runner.hasSkippableMercari {
+                        Button("Skip Mercari for all") { runner.skipMercariOnAll() }
+                            .accessibilityIdentifier("soldOutSkipAllMercari")
+                    }
+                    Spacer()
+                    if case .finished(let failed) = runner.phase, !failed.isEmpty {
+                        Button("Retry all (\(failed.count))") { runner.retryAllFailed() }
+                            .fontWeight(.semibold)
                     }
                 }
             }
@@ -62,11 +72,31 @@ struct SoldOutProgressView: View {
     }
 
     private var navigationTitle: String {
-        if case .finished = runner.phase { return "Not Marked Sold Out" }
+        if case .finished = runner.phase { return "Needs Attention" }
         return "Marking Sold Out"
     }
 
     // MARK: Rows
+
+    /// Photo + full title (two lines), so listings can be told apart at a glance.
+    private func header(_ job: SoldOutJob) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let path = job.coverPhotoPath, !path.isEmpty {
+                    StorageImage(path: path)
+                        .scaledToFill()
+                } else {
+                    Color(.tertiarySystemFill)
+                        .overlay(Image(systemName: "photo").foregroundStyle(.tertiary))
+                }
+            }
+            .frame(width: 48, height: 48)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Text(job.title)
+                .font(.headline)
+                .lineLimit(2)
+        }
+    }
 
     private func serverRow(_ job: SoldOutJob) -> some View {
         HStack(spacing: 10) {

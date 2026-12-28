@@ -853,7 +853,35 @@ async function restockCore(db, uid, { productId, variantSku = null, quantity, de
   return { newQuantity: applied.newQuantity, previousQuantity: applied.previousQuantity, ebay };
 }
 
+/**
+ * Old app listings (listings/{id}) never had a products/{id} doc, so nothing is posted
+ * through Wonni's cascade for them. Marking one sold out is then just the listing's own
+ * stock/status; the app handles any Mercari step from the listing's own pointers.
+ * Returns null when there is no such listing of the caller's.
+ */
+async function markLegacyListingSoldOut(db, uid, productId) {
+  if (!productId) return null;
+  const ref = db.collection("listings").doc(productId);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  const listing = snap.data();
+  if (listing.userId !== uid) throw new HttpsError("permission-denied", "Not your listing.");
+  const previousQuantity = Math.max(0, Number(listing.quantity) || 0);
+  const { FieldValue } = admin.firestore;
+  const patch = { quantity: 0, updatedAt: FieldValue.serverTimestamp() };
+  if (listing.status === "active") {
+    patch.status = "sold";
+    patch.soldAt = FieldValue.serverTimestamp();
+  }
+  await ref.update(patch);
+  return { success: true, platforms: {}, errors: {}, previousQuantity, legacyListing: true };
+}
+
 async function markSoldOutCore(db, uid, productId, skipPlatforms = []) {
+  if (productId && !(await db.collection("products").doc(productId).get()).exists) {
+    const legacy = await markLegacyListingSoldOut(db, uid, productId);
+    if (legacy) return legacy;
+  }
   // zeroAll — unambiguous even for a variant product (every active variant → 0).
   const applied = await applyQuantityDelta(db, productId, uid, null, 0, { zeroAll: true });
   const result = await cascade(db, uid, applied.product, productId, {
@@ -911,9 +939,27 @@ function planQuantityAdjustment(product, mode, amount) {
   return { perVariant: true, before, after, changes };
 }
 
+/** adjustQuantityCore for an old app listing with no products/{id} doc (see markLegacyListingSoldOut). */
+async function adjustLegacyListingQuantity(db, uid, { productId, mode, amount }) {
+  const ref = db.collection("listings").doc(productId);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  const listing = snap.data();
+  if (listing.userId !== uid) throw new HttpsError("permission-denied", "Not your listing.");
+  const before = Math.max(0, Number(listing.quantity) || 0);
+  const after = adjustOne(before, mode, amount);
+  const patch = listingStockPatch(listing, uid, after);
+  await ref.update(patch);
+  return { success: true, previousQuantity: before, newQuantity: after, outcome: after === before ? "unchanged" : after === 0 ? "sold-out" : before === 0 ? "restocked" : "updated" };
+}
+
 async function adjustQuantityCore(db, uid, { productId, mode, amount }) {
   const product = await loadOwnedProduct(db, uid, productId);
-  if (!product) throw new HttpsError("not-found", "Product not found.");
+  if (!product) {
+    const legacy = await adjustLegacyListingQuantity(db, uid, { productId, mode, amount });
+    if (legacy) return legacy;
+    throw new HttpsError("not-found", "Product not found.");
+  }
   const plan = planQuantityAdjustment(product, mode, amount);
   const out = { success: true, previousQuantity: plan.before, newQuantity: plan.after };
   const unchanged = plan.perVariant ? plan.changes.length === 0 : plan.after === plan.before;
