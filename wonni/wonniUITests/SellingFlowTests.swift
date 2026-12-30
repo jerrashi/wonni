@@ -736,6 +736,17 @@ extension SellingFlowTests {
 extension SellingFlowTests {
     /// Auto-lower price on Edit: Save waits for a whole schedule, and the draft keeps it.
     func testAutoLowerPriceOnDraftEdit() throws {
+        // Without this, a first run on a fresh simulator answers the Photos prompt with
+        // Don't Allow, and every later test finds an empty photo grid.
+        let photosInterruption = addUIInterruptionMonitor(withDescription: "Photos permission") { alert in
+            let allowButtons = alert.buttons.matching(
+                NSPredicate(format: "label CONTAINS 'Allow' OR label CONTAINS 'OK'")
+            )
+            if allowButtons.count > 0 { allowButtons.firstMatch.tap(); return true }
+            return false
+        }
+        defer { removeUIInterruptionMonitor(photosInterruption) }
+
         app.tabBars.buttons["Sell"].tap()
         let galleryButton = app.buttons["cameraGalleryButton"]
         XCTAssert(galleryButton.waitForExistence(timeout: 5))
