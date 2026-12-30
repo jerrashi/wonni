@@ -1,7 +1,7 @@
 // Manage variations panel (mock: Wonni Mocks › Variation photos v12.5) — same screen as
-// iOS ManageVariationsView. Rules: lib/variations.js. Every change is saved at once
-// through `applyPatch(build)`: the page flushes its own pending autosave, re-reads the
-// doc, calls build(model of that doc) and writes the returned fields.
+// iOS ManageVariationsView. Rules: lib/variations.js. Every change goes
+// through `applyPatch(build)`: the page calls build(model of its staged product) and
+// stages the returned fields until its own Save.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { variationsModel, FLAGS } from "../lib/variations.js";
 import Modal from "./ui/Modal";

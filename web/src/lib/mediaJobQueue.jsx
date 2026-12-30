@@ -1,17 +1,11 @@
-import { createContext, useContext, useRef, useState } from "react";
-import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { auth, db, callFunction, uploadImageBlob } from "../firebase";
-import { normalizeImageAssets, buildImagePayload, corsImageUrl } from "./media";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { auth, callFunction, uploadImageBlob } from "../firebase";
+import { corsImageUrl } from "./media";
 
-// App-wide queue for photo-split and photo-upload jobs. Lives above the
-// router (see main.jsx) so a job started on one listing keeps running even
-// after navigating to the dashboard or a different listing — unlike the
-// component-local state it replaces, a job here can't be silently lost just
-// because the ProductDetail page that started it is no longer mounted.
-//
-// Each write is merged into Firestore via a transaction that reads the
-// product doc fresh at merge time (see mergeIntoProduct below), so results
-// are never built from a stale in-memory snapshot.
+// App-wide queue for photo-split and photo-upload jobs. It never writes the product:
+// finished photos go to the open product page (`setReceiver`), which stages them with
+// its other unsaved edits until Save / Discard. Leaving the page asks first while a job
+// runs (ProductDetail's navigation guard).
 
 const MAX_CONCURRENT = 2;
 
@@ -135,40 +129,34 @@ async function processUploadJob(job) {
   return uploaded;
 }
 
-// Reads the product doc fresh inside a transaction and splices/appends the
-// job's results into it — this is what makes the merge correct regardless of
-// which (if any) ProductDetail instance is mounted, and safe under
-// concurrent jobs for the same product (Firestore retries on contention).
-async function mergeIntoProduct(job, newImages) {
-  const ref = doc(db, "products", job.productId);
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw new Error("This listing no longer exists.");
-    const current = normalizeImageAssets({ id: snap.id, ...snap.data() });
-
-    let next;
-    if (job.type === "split") {
-      const idx = current.findIndex((img) => img.url === job.imageUrl || img.id === job.targetImageId);
-      const at = idx !== -1 ? idx : current.length;
-      next = [...current.slice(0, at), ...newImages, ...current.slice(at + 1)];
-    } else {
-      next = [...current, ...newImages];
-    }
-
-    const payload = buildImagePayload(next);
-    tx.update(ref, {
-      images: payload.map((image) => image.url),
-      imageAssets: payload,
-      listingImages: payload.map((image) => image.url),
-      updatedAt: serverTimestamp(),
-    });
-  });
-}
-
 export function MediaJobQueueProvider({ children }) {
   const queueRef = useRef([]);
   const activeCountRef = useRef(0);
   const [jobs, setJobs] = useState([]);
+  const receiversRef = useRef(new Map()); // productId → (job, newImages) => void
+
+  // Where a product's finished photos go; returns the unregister function.
+  const setReceiver = useCallback((productId, receive) => {
+    receiversRef.current.set(productId, receive);
+    return () => {
+      if (receiversRef.current.get(productId) === receive) receiversRef.current.delete(productId);
+    };
+  }, []);
+
+  const isRunning = (j) => j.status === "queued" || j.status === "processing";
+
+  // Resolves once none of the product's jobs is queued or running.
+  async function whenIdle(productId) {
+    while (queueRef.current.some((j) => j.productId === productId && isRunning(j))) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+
+  // Discard: the product's running jobs are dropped; their photos go nowhere.
+  function cancelRunning(productId) {
+    queueRef.current = queueRef.current.filter((j) => !(j.productId === productId && isRunning(j)));
+    sync();
+  }
 
   function sync() {
     setJobs([...queueRef.current]);
@@ -195,7 +183,11 @@ export function MediaJobQueueProvider({ children }) {
     patchJob(next.id, { status: "processing" });
     try {
       const newImages = next.type === "split" ? await processSplitJob(next) : await processUploadJob(next);
-      await mergeIntoProduct(next, newImages);
+      // Cancelled while it ran.
+      if (!queueRef.current.some((j) => j.id === next.id)) return;
+      const receive = receiversRef.current.get(next.productId);
+      if (!receive) throw new Error("Open this listing, then retry.");
+      receive(next, newImages);
       patchJob(next.id, { status: "done" });
       scheduleAutoDismiss(next.id);
     } catch (err) {
@@ -233,7 +225,7 @@ export function MediaJobQueueProvider({ children }) {
   }
 
   return (
-    <MediaJobQueueContext.Provider value={{ jobs, enqueue, retry, dismiss }}>
+    <MediaJobQueueContext.Provider value={{ jobs, enqueue, retry, dismiss, setReceiver, whenIdle, cancelRunning }}>
       {children}
     </MediaJobQueueContext.Provider>
   );

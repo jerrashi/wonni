@@ -1,11 +1,9 @@
 import SwiftUI
 import PhotosUI
-import FirebaseAuth
 
 struct DraftPhotoEditModal: View {
     let item: Item
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
     
     @State private var localAssetIds: [String] = []
     @State private var isSelectionMode = false
@@ -81,7 +79,7 @@ struct DraftPhotoEditModal: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Save") {
+                    Button("Done") {
                         if hasChanges {
                             syncChangesToItem()
                         }
@@ -111,28 +109,10 @@ struct DraftPhotoEditModal: View {
         .presentationDetents([.large])
     }
 
+    /// `item` is Edit's unsaved copy (DraftPhotoEdit); the draft changes on Edit's Save.
     private func syncChangesToItem() {
-        let removedAssetIds = Set(item.sourceAssetIdentifiers).subtracting(localAssetIds)
-        // removePhoto also drops each photo's local file, Storage-path entry and cached
-        // thumbnail.
-        let pathsToDelete = removedAssetIds.compactMap { item.removePhoto(assetId: $0).firebasePhotoPath }
+        for assetId in Set(item.sourceAssetIdentifiers).subtracting(localAssetIds) { item.removePhoto(assetId: assetId) }
         item.reorderPhotos(to: localAssetIds)
-
-        try? modelContext.save()
-
-        guard !pathsToDelete.isEmpty, let userId = Auth.auth().currentUser?.uid else { return }
-        Task {
-            for path in pathsToDelete {
-                do {
-                    try await StorageService.shared.deletePhoto(path: path, userId: userId)
-                } catch {
-                    print("[DraftPhotoEditModal] Failed to delete photo at \(path): \(error)")
-                    await MainActor.run {
-                        UploadManager.shared.cleanupError = "Couldn't fully delete a removed photo. It may still be using storage."
-                    }
-                }
-            }
-        }
     }
 }
 

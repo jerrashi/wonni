@@ -757,9 +757,10 @@ enum DraftSaveFailure: Equatable {
 // MARK: - Where the variations editor reads and saves the product
 
 /// The variations editor (VariantsEditorView / ManageVariationsList) reads and saves the
-/// product through this. `LiveProductEdit` writes products/{id} at once (draft Edit);
-/// `StagedProductEdit` keeps every change on a copy until Edit Listing's Save (user,
-/// 2026-12-15: Cancel must discard, nothing may reach eBay before Save).
+/// product through this. `StagedProductEdit` keeps every change on a copy until Save in Edit
+/// Listing (user, 2026-12-15) and draft Edit (2026-12-30): Cancel must discard, nothing may
+/// reach a marketplace before Save. `LiveProductEdit` writes products/{id} at once; it is
+/// only the fallback when a screen passes no store.
 @MainActor
 protocol ProductEditStore: AnyObject {
     var productId: String { get }
@@ -904,7 +905,7 @@ final class StagedProductEdit: ProductEditStore {
     /// Fields the server owns (product_update.js SERVER_OWNED); never part of a save.
     nonisolated static let serverOwned: Set<String> = [
         "userId", "createdAt", "updatedAt", "importedAt", "platformSync", "isDraft",
-        "crossPostStatus", "crossPostListingIds", "crossPostErrors", "crossPostUrls",
+        "crossPostStatus", "crossPostListingIds", "crossPostErrors", "crossPostUrls"
     ]
 
     /// Top-level fields that differ, whole (NSNull = removed). Pure.

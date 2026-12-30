@@ -710,8 +710,7 @@ enum DraftAIProcessingPolicy {
 /// Everything the Edit screen (`DraftEditSheet`) lets the seller change on a draft, as
 /// the strings and toggles the form shows. A plain value so it can be saved as a
 /// `PendingDraftEdit` while the screen is open and compared against the draft.
-/// Photos are not in here: they are files on disk plus uploads, and every photo change
-/// (add, reorder, template photos) still writes to the draft straight away.
+/// Photos are not in here: they are files on disk, staged in `DraftPhotoEdit`.
 struct DraftEditFields: Codable, Equatable {
     var title = ""
     var priceText = ""

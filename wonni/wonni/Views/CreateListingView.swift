@@ -474,6 +474,15 @@ struct DraftEditSheet: View {
     @State private var isApplyingTemplate = false
     @State private var showVariantsEditor = false
 
+    /// The draft's photos and variations as edited here; only Save applies them and
+    /// Cancel drops them (user, 2026-12-30: nothing in Edit saves on its own).
+    @State private var photoEdit: DraftPhotoEdit?
+    @State private var variationStage: StagedProductEdit?
+    @State private var isLoadingVariations = false
+    @State private var variationsError: String?
+    /// What the photo views show and change: the unsaved copy, once the form has loaded.
+    private var photoItem: Item { photoEdit?.copy ?? item }
+
     var body: some View {
         if embedded {
             content
@@ -498,7 +507,7 @@ struct DraftEditSheet: View {
                             Text("Photos")
                                 .font(.headline)
                             Spacer()
-                            if !item.sourceAssetIdentifiers.isEmpty {
+                            if !photoItem.sourceAssetIdentifiers.isEmpty {
                                 Button {
                                     showPhotoEditModal = true
                                 } label: {
@@ -509,13 +518,13 @@ struct DraftEditSheet: View {
                         
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
-                                ForEach(item.sourceAssetIdentifiers, id: \.self) { assetId in
+                                ForEach(photoItem.sourceAssetIdentifiers, id: \.self) { assetId in
                                     // Tap → photo tools (Crop · Identify · Remove BG). Drag to reorder (the
                                     // first photo is the cover); delete in the pencil's photo grid.
                                     Button {
                                         photoToolsTarget = PhotoToolsTarget(id: assetId)
                                     } label: {
-                                        DraftThumbnailView(item: item, assetId: assetId)
+                                        DraftThumbnailView(item: photoItem, assetId: assetId)
                                         .frame(width: 80, height: 80)
                                         .cornerRadius(Radius.medium)
                                         .clipped()
@@ -528,7 +537,7 @@ struct DraftEditSheet: View {
                                         return NSItemProvider(object: assetId as NSString)
                                     }
                                     .onDrop(of: [.text], delegate: ActiveDraftPhotoDropDelegate(
-                                        targetAssetId: assetId, draft: item,
+                                        targetAssetId: assetId, draft: photoItem,
                                         draggedAssetId: $draggedPhotoId, modelContext: modelContext
                                     ))
                                 }
@@ -550,11 +559,10 @@ struct DraftEditSheet: View {
                                             for phItem in newItems {
                                                 if let data = try? await phItem.loadTransferable(type: Data.self) {
                                                     let assetId = UUID().uuidString
-                                                    item.insertPhoto(assetId: assetId, data: data, at: item.sourceAssetIdentifiers.count)
+                                                    photoItem.insertPhoto(assetId: assetId, data: data, at: photoItem.sourceAssetIdentifiers.count)
                                                 }
                                             }
                                             selectedItems = []
-                                            try? modelContext.save()
                                         }
                                     }
                             }
@@ -564,23 +572,39 @@ struct DraftEditSheet: View {
                 }
                 },
                 variations: {
-                    // Variations write to products/{id}, which a draft only has once it has
+                    // Variations live on products/{id}, which a draft only has once it has
                     // synced (`firestoreListingId`); until then the row is hidden.
                     if item.firestoreListingId != nil {
                         Button {
-                            showVariantsEditor = true
+                            openVariations()
                         } label: {
-                            Label("Manage Variations", systemImage: "square.stack.3d.up")
+                            HStack {
+                                Label("Manage Variations", systemImage: "square.stack.3d.up")
+                                if isLoadingVariations {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
                         }
+                        .disabled(isLoadingVariations)
                     }
                 },
                 trailing: { EmptyView() }
             )
-            .sheet(isPresented: $showVariantsEditor) {
-                if let productId = item.firestoreListingId {
-                    VariantsEditorView(productId: productId, listingPrice: item.userEditedPrice ?? item.aiSuggestedPrice)
+            .sheet(isPresented: $showVariantsEditor, onDismiss: variationsEditorClosed, content: {
+                if let variationStage {
+                    VariantsEditorView(
+                        productId: variationStage.productId,
+                        listingPrice: fields.price ?? item.aiSuggestedPrice,
+                        store: variationStage
+                    )
                 }
-            }
+            })
+            .alert("Couldn't open variations", isPresented: Binding(
+                get: { variationsError != nil }, set: { if !$0 { variationsError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(variationsError ?? "") }
             .navigationTitle("Edit")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
@@ -588,6 +612,8 @@ struct DraftEditSheet: View {
             .bottomActionBar {
                 Button("Cancel") {
                     PendingDraftEdit.discard(item.id, in: modelContext)
+                    photoEdit?.discard()
+                    if let uid = Auth.auth().currentUser?.uid { variationStage?.discard(userId: uid) }
                     dismiss()
                 }
                 .buttonStyle(BottomBarButtonStyle(kind: .secondary))
@@ -609,11 +635,10 @@ struct DraftEditSheet: View {
                 }
             }
             .fullScreenCover(isPresented: $showPhotoEditModal) {
-                DraftPhotoEditModal(item: item)
+                DraftPhotoEditModal(item: photoItem)
             }
             .fullScreenCover(item: $photoToolsTarget) { target in
-                PhotoToolsView(item: item, assetId: target.id)
-                    .environmentObject(UploadManager.shared)
+                PhotoToolsView(item: photoItem, assetId: target.id)
             }
             .onAppear { if !isLoaded { loadForm() } }
             .task {
@@ -648,8 +673,7 @@ struct DraftEditSheet: View {
                 if let data = try? await StorageService.shared.downloadImageData(path: path),
                    let img = UIImage(data: data) {
                     let fakeId = "tpl_\(UUID().uuidString)"
-                    item.insertPhoto(assetId: fakeId, data: img.jpegData(compressionQuality: 0.85), at: item.sourceAssetIdentifiers.count)
-                    try? modelContext.save()
+                    photoItem.insertPhoto(assetId: fakeId, data: img.jpegData(compressionQuality: 0.85), at: photoItem.sourceAssetIdentifiers.count)
                 }
             }
             isApplyingTemplate = false
@@ -660,16 +684,52 @@ struct DraftEditSheet: View {
     /// open, or the seller left and came back), else on the draft itself.
     private func loadForm() {
         fields = PendingDraftEdit.find(item.id, in: modelContext)?.fields ?? DraftEditFields(item: item)
+        // A web edit pulled in after opening can add photos; ones changed here win.
+        if photoEdit?.hasChanges != true {
+            photoEdit?.discard()
+            photoEdit = DraftPhotoEdit(item: item)
+        }
         // Set after this update so the assignment above isn't recorded as an edit.
         DispatchQueue.main.async { isLoaded = true }
     }
 
+    /// Reads products/{id} once; from then on the editor works on the staged copy.
+    private func openVariations() {
+        guard let productId = item.firestoreListingId else { return }
+        guard variationStage == nil else { showVariantsEditor = true; return }
+        isLoadingVariations = true
+        Task {
+            defer { isLoadingVariations = false }
+            guard let product = try? await ProductRepository.shared.fetchProduct(productId: productId) else {
+                variationsError = "Check your connection and try again."
+                return
+            }
+            variationStage = StagedProductEdit(productId: productId, product: product)
+            showVariantsEditor = true
+        }
+    }
+
+    /// Takes the editor's stock number into the Quantity row (the form's copy would
+    /// otherwise overwrite it on Save), same as Edit Listing.
+    private func variationsEditorClosed() {
+        if let variationStage, let quantity = VariationsEditor.int(variationStage.staged["quantity"]),
+           VariationsEditor.int(variationStage.original["quantity"]) != quantity {
+            fields.quantityText = String(quantity)
+        }
+    }
+
     private func saveToDraft() {
         fields.apply(to: item)
+        let photosChanged = photoEdit?.hasChanges == true
+        let removedPaths = photosChanged ? (photoEdit?.apply(to: item) ?? []) : []
+        photoEdit?.discard()
         PendingDraftEdit.discard(item.id, in: modelContext)
         try? modelContext.save()
         // products/{id} through productUpdate, the same call as a live listing's Save.
-        UploadManager.shared.saveDraftEdits(item)
+        UploadManager.shared.saveDraftEdits(
+            item, variations: variationStage, photosChanged: photosChanged,
+            removedPhotoPaths: removedPaths, modelContext: modelContext
+        )
     }
 }
 

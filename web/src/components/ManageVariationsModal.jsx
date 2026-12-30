@@ -51,9 +51,8 @@ export default function ManageVariationsModal({ options, onChange, onClose, erro
     return [];
   });
   const [newValueText, setNewValueText] = useState("");
-  // Every structural change here writes straight to Firestore via onChange
-  // (unlike the price/SKU/qty table, which batches behind its own Save
-  // button) — this tracks that in-flight write so buttons can't double-fire.
+  // onChange may be async (it can ask to confirm a delete); this stops buttons from
+  // double-firing. The page stages the change until its own Save.
   const [saving, setSaving] = useState(false);
 
   function openEdit(option) {

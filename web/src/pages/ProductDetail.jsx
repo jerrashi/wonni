@@ -1,6 +1,6 @@
 import ConditionChips from "../components/ui/ConditionChips";
 import { useCallback, useEffect, useMemo, useRef, useState, Component, Fragment } from "react";
-import { collection, deleteField, doc, getDoc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { auth, db, callFunction, uploadImageBlob } from "../firebase";
 import Layout from "../components/Layout";
@@ -8,7 +8,7 @@ import UnsavedChangesModal from "../components/UnsavedChangesModal";
 import PostModal from "../components/PostModal";
 import OverflowMenu from "../components/OverflowMenu";
 import ApplyMercariEditsModal from "../components/ApplyMercariEditsModal";
-import { normalizeImageAssets, buildImagePayload, corsImageUrl } from "../lib/media";
+import { mergeJobImages, normalizeImageAssets, buildImagePayload, corsImageUrl } from "../lib/media";
 import { useMediaJobQueue } from "../lib/mediaJobQueue";
 import { getPlatformListingUrl, getPlatformListingUrls } from "../lib/platformLinks";
 import { usePostJobs } from "../lib/postJobs";
@@ -3110,7 +3110,9 @@ function ProductDetail() {
   const dismissedAiPriceRef = useRef(false);
   const dismissedAiDescriptionRef = useRef(false);
   const variantsSectionRef = useRef(null);
-  const { jobs: mediaJobs, enqueue: enqueueMediaJob } = useMediaJobQueue();
+  const {
+    jobs: mediaJobs, enqueue: enqueueMediaJob, setReceiver: setMediaReceiver, whenIdle: whenMediaIdle, cancelRunning: cancelMediaJobs,
+  } = useMediaJobQueue();
 
   // ── Staged edits: Save / Discard (same as the app's Edit screen) ──────────
   // Every edit on this page (fields, photos, variants) is staged here and only
@@ -3119,6 +3121,10 @@ function ProductDetail() {
   // updates every marketplace the product is live on (same call as the app).
   const localFieldsRef = useRef(null);
   const lastDocRef = useRef(null);
+  // Same content as localFieldsRef, as state, so what shows the product re-renders.
+  const [stagedFields, setStagedFields] = useState(null);
+  // The product as it will read after Save (Manage variations shows this).
+  const stagedProduct = useMemo(() => (product ? { ...product, ...stagedFields } : product), [product, stagedFields]);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null); // null | { text, tone, detail } (summarizeOutcome)
@@ -3137,12 +3143,14 @@ function ProductDetail() {
     const fields = localFieldsRef.current;
     if (!fields || Object.keys(fields).length === 0) return;
     await saveFields(fields);
-    if (localFieldsRef.current === fields) { localFieldsRef.current = null; setDirty(false); }
+    if (localFieldsRef.current === fields) { localFieldsRef.current = null; setStagedFields(null); setDirty(false); }
   }
 
   async function handleSave() {
     setSaving(true);
     try {
+      // Photos still uploading or splitting are part of this save.
+      await whenMediaIdle(productId);
       await writeFieldsNow();
       return true;
     } catch (e) {
@@ -3154,7 +3162,9 @@ function ProductDetail() {
   }
 
   function handleDiscard() {
+    cancelMediaJobs(productId);
     localFieldsRef.current = null;
+    setStagedFields(null);
     setDirty(false);
     setSaveStatus(null);
     if (lastDocRef.current) hydrateFromDoc(lastDocRef.current);
@@ -3162,16 +3172,25 @@ function ProductDetail() {
 
   function markFieldsDirty(patch) {
     localFieldsRef.current = { ...(localFieldsRef.current ?? {}), ...patch };
+    setStagedFields(localFieldsRef.current);
     setDirty(true);
   }
 
-  // Closing the tab with unsaved edits asks first.
+  // Photos a background upload / split finished: staged like every other photo edit.
+  useEffect(() => setMediaReceiver(productId, (job, newImages) => {
+    const current = normalizeImageAssets({ ...lastDocRef.current, ...localFieldsRef.current });
+    stageMediaEdit(mergeJobImages(current, job, newImages));
+  }), [productId, setMediaReceiver]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing the tab with unsaved edits (or photos still uploading) asks first.
+  const mediaRunning = mediaJobs.some((j) => j.productId === productId && (j.status === "queued" || j.status === "processing"));
+  const unsaved = dirty || mediaRunning;
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [unsaved]);
 
   // Fills every form field from the product doc, overlaid with this tab's staged
   // edits. Runs on each snapshot and on Discard.
@@ -3626,14 +3645,14 @@ function ProductDetail() {
   // listing with unapplied changes asks about Mercari.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      (dirty || mercariDrift) && currentLocation.pathname !== nextLocation.pathname
+      (unsaved || mercariDrift) && currentLocation.pathname !== nextLocation.pathname
   );
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
 
   useEffect(() => {
     if (blocker.state === "blocked") {
       setPendingNavigation(blocker.location.pathname);
-      if (dirty) setShowUnsavedModal(true);
+      if (unsaved) setShowUnsavedModal(true);
       else setShowApplyMercariEditsModal(true);
     }
   }, [blocker.state, blocker.location]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -3778,9 +3797,7 @@ function ProductDetail() {
   }
 
   // Structural edits (add/rename/delete an option or its values) come from
-  // the "Manage variations" modal and save immediately — unlike the
-  // price/SKU/qty table below, which stays batched behind its own "Save
-  // options & variants" button. Every op here is deterministic (no fuzzy
+  // the "Manage variations" modal and are staged until Save. Every op here is deterministic (no fuzzy
   // matching, no "unmatched" quarantine): additions can never lose data, so
   // they never prompt; deletions are explicit user choices, so they hard-
   // delete outright (with a confirm only when real data is at stake).
@@ -3802,12 +3819,11 @@ function ProductDetail() {
     return persistVariants(nextOptions, nextVariants, nextMercariTokens !== mercariTitleTokens ? nextMercariTokens : undefined);
   }
 
-  // Table edits auto-save — there's no separate "Save options & variants"
-  // button. Per-keystroke fields (SKU/price/qty text inputs) update local
-  // state immediately for responsive typing, then persist on blur via
+  // Table edits are staged until Save. Per-keystroke fields (SKU/price/qty text inputs) update local
+  // state immediately for responsive typing, then are staged on blur via
   // commitVariantsNow (mirrors the primary-row bulk-price-edit pattern,
   // which already committed on blur). One-shot actions (bulk activate/
-  // deactivate, merge/discard unmatched) persist immediately since there's
+  // deactivate, merge/discard unmatched) are staged at once since there's
   // no keystroke-by-keystroke typing to batch.
   function updateVariantField(variantId, field, value) {
     setVariants((prev) => prev.map((v) => (v.id === variantId ? { ...v, [field]: value } : v)));
@@ -4000,11 +4016,8 @@ function ProductDetail() {
     setEditingImageId(null);
   }
 
-  // Both handlers below just enqueue a background job (see
-  // lib/mediaJobQueue.jsx) and return immediately — the queue lives above
-  // the router, so the split/upload keeps running (and eventually persists
-  // via a Firestore transaction) even if the user navigates away from this
-  // listing before it finishes.
+  // Both handlers below just enqueue a background job (lib/mediaJobQueue.jsx) and
+  // return; its photos come back through setMediaReceiver and are staged until Save.
 
   // Called by SplitEditor: closes the modal instantly and queues the split.
   function handleSaveSplit({ splitMethod, lines, boxes, imageUrl }) {
@@ -4174,17 +4187,15 @@ function ProductDetail() {
   // lifecycle / shared-quantity-pool section — sales.js's resolveStock/
   // cascade and ebay_listing.js's postMultiVariant already read/write
   // `product.quantity` as the authoritative number once this is false.
-  // Manage variations panel (saves on its own): save this tab's staged edits, re-read the doc, and
-  // write what build(model of the stored doc) returns — same read-modify-write as iOS,
-  // so a patch is never built on a stale copy.
+  // Manage variations panel: each change is built on the product as staged so far and
+  // staged with the other edits; Save sends them all in one productUpdate (same as iOS).
   async function applyVariationPatch(build) {
-    if (!productId) return;
-    await writeFieldsNow();
-    const snap = await getDoc(doc(db, "products", productId));
-    if (!snap.exists()) throw new Error("Product not found.");
-    const { updatedAt: _ignored, ...patch } = build(variationsModel({ id: snap.id, ...snap.data() })) ?? {};
+    if (!lastDocRef.current) return;
+    const { updatedAt: _ignored, ...patch } =
+      build(variationsModel({ ...lastDocRef.current, ...localFieldsRef.current })) ?? {};
     if (Object.keys(patch).length === 0) return;
-    await saveFields(patch);
+    markFieldsDirty(patch);
+    hydrateFromDoc(lastDocRef.current); // options, variants and photos follow the staged copy
   }
 
   async function uploadVariationPhotos(files) {
@@ -4193,25 +4204,20 @@ function ProductDetail() {
     return Promise.all(files.map((file, i) => uploadImageBlob(uid, productId, file, `-v${i}`)));
   }
 
-  // The quantity switch / total saves at once (like the variations panel), through
-  // productUpdate, so it reaches every live marketplace.
-  async function handleQuantityModelChange({ quantityVariesByVariant, quantity }) {
+  // The quantity switch / total is staged like every other edit.
+  function handleQuantityModelChange({ quantityVariesByVariant, quantity }) {
     if (!product) return;
     const patch = {};
     if (typeof quantityVariesByVariant === "boolean") {
       patch.quantityVariesByVariant = quantityVariesByVariant;
       // Turning it off for the first time: seed the shared total from
       // today's per-variant sum so the user doesn't see a surprise 0.
-      if (!quantityVariesByVariant && typeof product.quantity !== "number") {
+      if (!quantityVariesByVariant && typeof stagedProduct.quantity !== "number") {
         patch.quantity = variants.reduce((sum, v) => sum + (v.active ? (v.quantity ?? 0) : 0), 0);
       }
     }
     if (typeof quantity === "number") patch.quantity = quantity;
-    try {
-      await saveFields(patch);
-    } catch (e) {
-      setSaveStatus({ text: "Not saved", tone: "danger", detail: e.message });
-    }
+    markFieldsDirty(patch);
   }
 
   // Builds and dispatches one variant's Mercari cross-post from the master
@@ -4636,6 +4642,8 @@ function ProductDetail() {
     setMarkingOutOfStock(true);
     setError("");
     try {
+      // Unsaved edits first: saving them later would put their old stock back.
+      if (unsaved && !(await handleSave())) return;
       await callFunction("markSoldOutAndCascade")({ productId });
       setToast({ message: "Marked out of stock everywhere" });
     } catch (e) {
@@ -5141,7 +5149,7 @@ function ProductDetail() {
                       <div style={{ fontSize: 12, color: "var(--warning)", marginTop: 12, display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span>
                         {activeMediaJobs.some((j) => j.status === "error")
-                          ? "A change failed to save"
+                          ? "A photo failed"
                           : activeMediaJobs.some((j) => j.type === "split")
                             ? "Splitting image…"
                             : "Uploading photo(s)…"}
@@ -5738,8 +5746,8 @@ function ProductDetail() {
               variants={variants}
               images={images}
               listingPrice={listingPrice}
-              quantityVariesByVariant={product?.quantityVariesByVariant === true}
-              masterQuantity={product?.quantity}
+              quantityVariesByVariant={stagedProduct?.quantityVariesByVariant === true}
+              masterQuantity={stagedProduct?.quantity}
               onQuantityModelChange={handleQuantityModelChange}
               onOptionsChange={handleOptionsChange}
               onVariantFieldChange={updateVariantField}
@@ -5754,7 +5762,7 @@ function ProductDetail() {
               onCommit={commitVariantsNow}
               saving={savingVariants}
               error={variantsError}
-              product={product}
+              product={stagedProduct}
               applyVariationPatch={applyVariationPatch}
               uploadVariationPhotos={uploadVariationPhotos}
               postsToMercari={isLiveOnMercari(product)

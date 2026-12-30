@@ -500,7 +500,7 @@ class UploadManager: ObservableObject {
             try? modelContext.save()
         }
         let live = Set(items.filter { !Item.deletedIDs.contains($0.id) }.map(\.id))
-        let swept = DraftPhotoStore.sweepOrphans(keeping: live)
+        let swept = DraftPhotoStore.sweepOrphans(keeping: live.union(DraftPhotoEdit.openCopyIDs))
         if swept > 0 {
             print("[UploadManager] Removed \(swept) orphaned draft photo folder(s)")
         }
@@ -1219,13 +1219,47 @@ class UploadManager: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: Self.pendingDraftSavesKey) }
     }
 
-    /// Draft Edit's Save, after the form is applied to `draft`. Fire-and-forget: the
-    /// draft has nothing live to push to, so there is no result to show.
-    func saveDraftEdits(_ draft: Item) {
-        guard let productId = draft.firestoreListingId, !Item.deletedIDs.contains(draft.id) else { return }
+    /// Draft Edit's Save, after the form and photos are applied to `draft`. Fire-and-forget:
+    /// the draft has nothing live to push to, so there is no result to show.
+    /// `variations`: Manage Variations' staged copy of products/{id}. In order: the product
+    /// save, variation photos onto the phone's draft, new photos up, removed ones deleted.
+    func saveDraftEdits(_ draft: Item, variations: StagedProductEdit?, photosChanged: Bool,
+                        removedPhotoPaths: [String], modelContext: ModelContext) {
+        guard !Item.deletedIDs.contains(draft.id) else { return }
         draft.updatedAt = Date()
-        let patch = ProductRepository.draftEditPatch(from: draft)
-        Task { await sendDraftSave(productId: productId, patch: patch, draft: draft) }
+        let staged = variations?.changedFields ?? [:]
+        let patch = staged.merging(ProductRepository.draftEditPatch(from: draft)) { _, form in form }
+        if let variations, let uid = Auth.auth().currentUser?.uid {
+            variations.discardUnused(keeping: Set((variations.staged["images"] as? [String]) ?? []), userId: uid)
+        }
+        Task {
+            if let productId = draft.firestoreListingId {
+                await sendDraftSave(productId: productId, patch: patch, draft: draft, variations: staged)
+            }
+            guard !Item.deletedIDs.contains(draft.id) else { return }
+            if let variations, let images = staged["images"] as? [String] {
+                await takeVariationPhotos(into: draft, before: (variations.original["images"] as? [String]) ?? [], after: images)
+                guard !Item.deletedIDs.contains(draft.id) else { return }
+                try? modelContext.save()
+            }
+            guard photosChanged else { return }
+            startBackgroundUpload(draft: draft, modelContext: modelContext)
+            await syncProductDataAwaiting(draft)
+            guard let uid = Auth.auth().currentUser?.uid else { return }
+            for path in removedPhotoPaths { try? await StorageService.shared.deletePhoto(path: path, userId: uid) }
+        }
+    }
+
+    /// Photos added or deleted in Manage Variations, on the phone's copy of the draft too:
+    /// its next sync writes the whole photo list.
+    private func takeVariationPhotos(into draft: Item, before: [String], after: [String]) async {
+        let gone = Set(before).subtracting(after)
+        for (assetId, path) in draft.firebasePhotoPathsByAsset ?? [:]
+        where gone.contains(StorageService.shared.publicURL(forPath: path)) {
+            draft.removePhoto(assetId: assetId)
+        }
+        let known = Set(before)
+        await pullNewPhotos(draft, remoteImages: after.filter { !known.contains($0) })
     }
 
     /// Resends saves that couldn't reach the server. Called when the app becomes active.
@@ -1235,11 +1269,11 @@ class UploadManager: ObservableObject {
                 pendingDraftSaves[productId] = nil
                 continue
             }
-            await sendDraftSave(productId: productId, patch: patch, draft: nil)
+            await sendDraftSave(productId: productId, patch: patch, draft: nil, variations: [:])
         }
     }
 
-    private func sendDraftSave(productId: String, patch: [String: Any], draft: Item?) async {
+    private func sendDraftSave(productId: String, patch: [String: Any], draft: Item?, variations: [String: Any]) async {
         do {
             _ = try await ProductOps.update(productId: productId, fields: patch)
             pendingDraftSaves[productId] = nil
@@ -1250,10 +1284,14 @@ class UploadManager: ObservableObject {
                 // the patch: write the whole draft directly as before, so the edit is
                 // never lost. Only possible while the draft is on this phone.
                 pendingDraftSaves[productId] = nil
-                if let draft { await syncProductDataAwaiting(draft) }
+                if let draft {
+                    await syncProductDataAwaiting(draft)
+                    if !variations.isEmpty { try? await ProductRepository.shared.syncProduct(productId: productId, data: variations) }
+                }
                 print("[UploadManager] draft save via productUpdate fell back to a direct write for \(productId): \(error)")
             case .retryLater:
-                if let json = try? JSONSerialization.data(withJSONObject: patch) {
+                // JSONSerialization traps on a non-JSON value (a stored Timestamp).
+                if JSONSerialization.isValidJSONObject(patch), let json = try? JSONSerialization.data(withJSONObject: patch) {
                     pendingDraftSaves[productId] = json
                 }
                 print("[UploadManager] draft save for \(productId) queued for retry: \(error)")

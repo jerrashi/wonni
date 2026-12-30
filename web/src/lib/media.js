@@ -30,6 +30,15 @@ export function normalizeImageAssets(product) {
     }));
 }
 
+// Puts a finished photo job's results into a photo list: a split replaces its photo in
+// place, an upload goes at the end.
+export function mergeJobImages(current, job, newImages) {
+  if (job.type !== "split") return [...current, ...newImages];
+  const idx = current.findIndex((img) => img.url === job.imageUrl || img.id === job.targetImageId);
+  const at = idx !== -1 ? idx : current.length;
+  return [...current.slice(0, at), ...newImages, ...current.slice(at + 1)];
+}
+
 // Normalizes an in-memory images array into the shape persisted to Firestore
 // (images/imageAssets/listingImages all derive from this).
 export function buildImagePayload(images) {

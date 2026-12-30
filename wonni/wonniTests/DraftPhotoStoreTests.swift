@@ -273,3 +273,55 @@ final class ItemLocalPhotoTests: DraftPhotoStoreTestCase {
         XCTAssertEqual(storedFileCount(for: orphan), 0)
     }
 }
+
+/// Draft Edit's unsaved photos: nothing reaches the draft before Save.
+@MainActor
+final class DraftPhotoEditTests: DraftPhotoStoreTestCase {
+    private func draft() -> Item {
+        let item = Item(sourceAssetIdentifiers: ["a", "b"])
+        item.setLocalPhoto(bytes(1), for: "a")
+        item.setLocalPhoto(bytes(2), for: "b")
+        item.firebasePhotoPathsByAsset = ["a": "path/a", "b": "path/b"]
+        return item
+    }
+
+    func test_cancel_leavesTheDraftAlone() {
+        let item = draft()
+        let edit = DraftPhotoEdit(item: item)
+        edit.copy.removePhoto(assetId: "a")
+        edit.copy.insertPhoto(assetId: "n", data: bytes(3), at: 0)
+        XCTAssertTrue(edit.hasChanges)
+        edit.discard()
+        XCTAssertEqual(item.sourceAssetIdentifiers, ["a", "b"])
+        XCTAssertEqual(item.photoData(for: "a"), bytes(1))
+        XCTAssertEqual(item.firebasePhotoPathsByAsset, ["a": "path/a", "b": "path/b"])
+        XCTAssertEqual(storedFileCount(for: edit.copy.id), 0)
+    }
+
+    func test_save_appliesRemoveAddAndOrder() {
+        let item = draft()
+        let edit = DraftPhotoEdit(item: item)
+        edit.copy.removePhoto(assetId: "a")
+        edit.copy.insertPhoto(assetId: "n", data: bytes(3), at: 0)
+        XCTAssertEqual(edit.apply(to: item), ["path/a"])
+        edit.discard()
+        XCTAssertEqual(item.sourceAssetIdentifiers, ["n", "b"])
+        XCTAssertEqual(item.photoData(for: "n"), bytes(3))
+        XCTAssertEqual(item.photoData(for: "b"), bytes(2))
+        XCTAssertEqual(item.firebasePhotoPathsByAsset, ["b": "path/b"])
+    }
+
+    func test_unchangedCopy_hasNoChanges() {
+        XCTAssertFalse(DraftPhotoEdit(item: draft()).hasChanges)
+    }
+
+    func test_plan_keepsPhotosThatArrivedMeanwhile() {
+        let plan = DraftPhotoEdit.plan(baseline: ["a", "b"], edited: ["b", "n"], current: ["a", "b", "web"])
+        XCTAssertEqual(plan, .init(removed: ["a"], added: ["n"], order: ["b", "n", "web"]))
+    }
+
+    func test_plan_doesNotBringBackAPhotoTheDraftLost() {
+        let plan = DraftPhotoEdit.plan(baseline: ["a", "b"], edited: ["b", "a"], current: ["a"])
+        XCTAssertEqual(plan, .init(removed: [], added: [], order: ["a"]))
+    }
+}

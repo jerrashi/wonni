@@ -9,9 +9,8 @@
 //  - Identify asks `identifyProductsInImage` (local bytes, so it works before upload)
 //    for one box per item; boxes can be moved, resized or tapped away.
 //  Split and Identify REPLACE the photo with the pieces, in its place — same as the
-//  web (user rule). Like the rest of Edit, photo changes write to the draft at once
-//  (not to PendingDraftEdit); the last change can be undone from the toast. Storage
-//  copies of replaced photos are deleted when the viewer closes, so Undo stays cheap.
+//  web (user rule). `item` is Edit's unsaved copy (DraftPhotoEdit): nothing reaches the draft
+//  or Storage before Edit's Save. The last change can be undone from the toast.
 //
 
 import SwiftUI
@@ -183,7 +182,6 @@ struct PhotoToolsView: View {
     @State var assetId: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var uploadManager: UploadManager
 
     enum Mode: Equatable { case menu, crop, split, identify }
     enum SplitKind: String, CaseIterable { case boxes = "Boxes", grid = "Grid", rows = "Rows" }
@@ -217,8 +215,6 @@ struct PhotoToolsView: View {
     @State private var errorText: String?
     @State private var toast: String?
     @State private var undo: UndoStep?
-    /// Storage paths of photos replaced/deleted this session; deleted on close.
-    @State private var pathsToDelete: [String] = []
 
     /// One step back: restore these photos (bytes + uploaded path) in this order.
     struct UndoStep {
@@ -253,7 +249,7 @@ struct PhotoToolsView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(mode == .menu ? "Done" : "Cancel") {
-                        if mode == .menu { close() } else { leaveTool() }
+                        if mode == .menu { dismiss() } else { leaveTool() }
                     }
                     .accessibilityIdentifier("photoToolsDoneButton")
                 }
@@ -802,12 +798,7 @@ struct PhotoToolsView: View {
     }
 
     private func commit(_ step: UndoStep, message: String) {
-        // The previous step can no longer be undone: its replaced photos are gone for good.
-        if let old = undo { pathsToDelete += old.removed.compactMap(\.path) }
         undo = step
-        try? modelContext.save()
-        uploadManager.startBackgroundUpload(draft: item, modelContext: modelContext)
-        uploadManager.syncProductData(item)
         withAnimation { toast = message }
         let shown = message
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
@@ -821,21 +812,8 @@ struct PhotoToolsView: View {
         for photo in step.removed { item.insertPhoto(assetId: photo.assetId, data: photo.data, at: item.sourceAssetIdentifiers.count, firebasePhotoPath: photo.path) }
         item.reorderPhotos(to: step.order.filter { item.sourceAssetIdentifiers.contains($0) })
         undo = nil
-        try? modelContext.save()
-        uploadManager.syncProductData(item)
         assetId = step.focus
         withAnimation { toast = nil }
-    }
-
-    /// Deletes the uploaded copies of photos that were replaced or deleted (and not undone).
-    private func close() {
-        if let step = undo { pathsToDelete += step.removed.compactMap(\.path) }
-        let paths = pathsToDelete
-        dismiss()
-        guard !paths.isEmpty, let uid = Auth.auth().currentUser?.uid else { return }
-        Task {
-            for path in paths { try? await StorageService.shared.deletePhoto(path: path, userId: uid) }
-        }
     }
 }
 

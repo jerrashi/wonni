@@ -52,6 +52,14 @@ enum DraftPhotoStore {
         try? Data(contentsOf: url(itemID: itemID, fileName: fileName), options: .mappedIfSafe)
     }
 
+    /// Copies one draft's photo file into another draft's folder (Edit's unsaved copy).
+    static func copy(fileName: String, from source: UUID, to target: UUID) throws -> String {
+        try FileManager.default.createDirectory(at: directory(for: target), withIntermediateDirectories: true)
+        let copyName = UUID().uuidString + ".photo"
+        try FileManager.default.copyItem(at: url(itemID: source, fileName: fileName), to: url(itemID: target, fileName: copyName))
+        return copyName
+    }
+
     static func delete(itemID: UUID, fileName: String) {
         try? FileManager.default.removeItem(at: url(itemID: itemID, fileName: fileName))
     }
