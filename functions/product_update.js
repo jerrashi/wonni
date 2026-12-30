@@ -25,6 +25,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { validated } = require("./contracts");
 const { livePlatforms } = require("./cascade_delete")._internal;
 const { listingMirrorPatch } = require("./listing_shape");
+const { armedState, mercariPriceItems, stored: storedOrDelete } = require("./auto_lower")._internal;
 
 const BUCKET = "wonni-app.firebasestorage.app";
 
@@ -33,6 +34,7 @@ const BUCKET = "wonni-app.firebasestorage.app";
  *  both save through here; only publishing turns a draft into a listing. */
 const SERVER_OWNED = new Set([
   "userId", "createdAt", "updatedAt", "importedAt", "platformSync", "isDraft",
+  "autoLowerState", "mercariPrice",
   "crossPostStatus", "crossPostListingIds", "crossPostErrors",
   "ebayOfferId", "ebayListingId", "ebayListingUrl", "ebayInventoryItemGroupKey", "ebayStatus",
   "ebayEndedWhenSoldOut", "ebayListingGroups",
@@ -120,10 +122,36 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
     warnings.push(`${missing} photo${missing === 1 ? " isn't" : "s aren't"} uploaded. Add ${missing === 1 ? "it" : "them"} again, then save.`);
   }
 
-  const now = deps.now();
-  if (changed.length) await ref.update({ ...patch, updatedAt: now });
-
   const product = { ...stored, ...patch };
+  if (changed.length) await ref.update({ ...patch, ...autoLowerPatch(product, changed), updatedAt: deps.now() });
+
+  const needsPush = changed.some((k) => MARKETPLACE_FIELDS.has(k));
+  const { platforms } = await pushSavedProduct({ db, uid, ref, productId, product, keys: Object.keys(patch), needsPush, missing, deps });
+  return { productId, changed, platforms, warnings };
+}
+
+const PRICE_FIELDS = new Set(["listingPrice", "variationPrices", "variants", "priceVariesByVariant", "priceVariesBySubVariation"]);
+
+/** What a save does to the auto-lower clock (auto_lower.js), and to Mercari prices still
+ *  waiting for the app: those must follow the price just saved, not the older drop. */
+function autoLowerPatch(product, changed) {
+  const out = {};
+  const state = armedState(product, Date.now());
+  if (state !== undefined) out.autoLowerState = storedOrDelete(state);
+  if (product.mercariPrice && changed.some((k) => PRICE_FIELDS.has(k))) {
+    const items = mercariPriceItems(product);
+    out.mercariPrice = storedOrDelete(items.length ? { pending: true, items } : null);
+  }
+  return out;
+}
+
+/**
+ * After products/{id} is written: the app's listings/{id} copy, then every live
+ * marketplace, then `platformSync` and listings that turned out to be gone. Shared by
+ * productUpdate and the hourly price drops. `keys` = the product fields that were sent.
+ */
+async function pushSavedProduct({ db, uid, ref, productId, product, keys, needsPush = true, missing = 0, deps }) {
+  const now = deps.now();
 
   // The app's copy of a posted item (listings/{id}, Home / Search / Profile read it).
   // Written here, before the marketplace pushes, so it is current as soon as the save
@@ -138,7 +166,7 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
       // Only the caller's own listing: product ids can be chosen by the client, so a
       // product could share its id with someone else's listing.
       if (listingSnap.exists && listingSnap.data().userId === uid) {
-        const mirror = listingMirrorPatch(Object.keys(patch), product, listingSnap.data());
+        const mirror = listingMirrorPatch(keys, product, listingSnap.data());
         if (Object.keys(mirror).length) await listingRef.update({ ...mirror, updatedAt: now });
       }
     } catch (err) {
@@ -146,7 +174,6 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
     }
   }
   const { api, manual } = livePlatforms(product);
-  const needsPush = changed.some((k) => MARKETPLACE_FIELDS.has(k));
   const platforms = {};
   if (needsPush) {
     if (missing) {
@@ -167,7 +194,7 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
 
   // Remember the last outcome per marketplace so both apps can show it later.
   if (Object.keys(platforms).length) {
-    const platformSync = { ...(stored.platformSync ?? {}) };
+    const platformSync = { ...(product.platformSync ?? {}) };
     for (const [p, o] of Object.entries(platforms)) platformSync[p] = { ...o, at: now };
     await ref.update({ platformSync });
   }
@@ -180,7 +207,7 @@ async function productUpdateCore({ db, uid, productId, fields, deps }) {
     .map(([p]) => p);
   if (gone.length) await markListingsGone(db, uid, ref, productId, gone, now);
 
-  return { productId, changed, platforms, warnings };
+  return { platforms };
 }
 
 /** crossPostStatus.<p> = "deleted" on products/{id} and the caller's listings/{id}.
@@ -231,4 +258,4 @@ exports.productUpdate = onCall(
   }),
 );
 
-exports._internal = { productUpdateCore, mergeVariantPointers, objectPathFor, refusedFields, realDeps, MARKETPLACE_FIELDS };
+exports._internal = { productUpdateCore, pushSavedProduct, mergeVariantPointers, objectPathFor, refusedFields, realDeps, MARKETPLACE_FIELDS };

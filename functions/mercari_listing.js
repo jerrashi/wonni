@@ -1,5 +1,6 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
+const { mercariPriceWithout, stored } = require("./auto_lower")._internal;
 
 // Called by the Chrome extension background script via reportMercariStatus()
 // after each listing attempt. Updates the product document's listingStatus,
@@ -10,7 +11,7 @@ exports.updateMercariListingStatus = onCall(
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Must be signed in.");
 
-    const { productId, status, listingId, url, category, error: outcomeError } = request.data ?? {};
+    const { productId, status, listingId, url, category, error: outcomeError, variantId, syncedPrice } = request.data ?? {};
     if (!productId) throw new HttpsError("invalid-argument", "Missing productId.");
     if (!status) throw new HttpsError("invalid-argument", "Missing status.");
 
@@ -37,6 +38,11 @@ exports.updateMercariListingStatus = onCall(
     if (status === "active") {
       // Clear any stale error on success
       update["crossPostErrors.mercari"] = admin.firestore.FieldValue.delete();
+      // A price drop waiting for Mercari (auto_lower.js) that this edit just put there.
+      const queued = snap.data().mercariPrice;
+      const item = queued?.items?.find((i) => (i.variantId ?? null) === (variantId ?? null));
+      const left = item && syncedPrice != null ? mercariPriceWithout(queued, item.mercariId, syncedPrice) : undefined;
+      if (left !== undefined) update.mercariPrice = stored(left);
     }
 
     await ref.update(update);

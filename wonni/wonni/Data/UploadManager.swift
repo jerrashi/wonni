@@ -1378,6 +1378,7 @@ class UploadManager: ObservableObject {
         // `sourcePrice` is the ONE cost field on products/{id} (never a price fallback).
         if let sourceUrl = draft.sourceUrl { data["sourceUrl"] = sourceUrl }
         if let sourcePrice = draft.sourcePrice { data["sourcePrice"] = sourcePrice }
+        if let autoLower = draft.autoLower { data["autoLower"] = autoLower.dictionary }
         data["images"] = draft.orderedFirebasePhotoPaths.map { StorageService.shared.publicURL(forPath: $0) }
         data["updatedAt"] = Timestamp(date: now)
 
@@ -1422,6 +1423,7 @@ class UploadManager: ObservableObject {
         // Same field the web calls "Source price (cost)" and the phone calls "Paid"
         // (`syncProductData` writes it back). Downloads never read it before 2026-11-26.
         if let sourcePrice = data["sourcePrice"] as? Double { draft.sourcePrice = sourcePrice }
+        if let raw = data["autoLower"] { draft.autoLower = AutoLowerSchedule(raw) }
         if let sourceUrl = data["sourceUrl"] as? String, !sourceUrl.isEmpty { draft.sourceUrl = sourceUrl }
         if let quantity = data["quantity"] as? Int { draft.quantity = quantity > 1 ? quantity : nil }
         if let condition = data["condition"] as? String { draft.condition = GeminiService.canonicalToItemCondition(condition) }
@@ -2090,7 +2092,7 @@ class UploadManager: ObservableObject {
 
     /// True while this process is still working through a run — the queue is alive, so
     /// a stored unfinished run is NOT an interruption (yet).
-    private var hasLiveCrossPostWork: Bool {
+    var hasLiveCrossPostWork: Bool {
         !webAutofillQueue.isEmpty || globalMercariJob != nil || activeAutofillJob != nil
             || presentedAutofillJobID != nil || apiTriggersInFlight > 0 || isPublishing
     }
@@ -2169,6 +2171,7 @@ class UploadManager: ObservableObject {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.crossPostPausedNotificationID])
         Task { await checkInterruptedCrossPosts() }
         Task { await retryPendingDraftSaves() }
+        Task { await MercariPriceRunner.shared.checkQueue() }
     }
 
     /// If a stored run has unfinished jobs and nothing in this process is working on it,

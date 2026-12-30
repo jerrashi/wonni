@@ -1112,6 +1112,7 @@ struct EditListingSheet: View {
     @State private var showConnectMore = false
     @ObservedObject private var removalRunner = PlatformRemovalRunner.shared
     @State private var showTemplatePicker = false
+    @State private var autoLowerStatus: AutoLowerStatus?
     @State private var applyEditsToMercari = true
     @State private var showMercariAutoEdit = false
     /// Smart Pricing toggle under the Mercari row: flips it on Mercari through the
@@ -1160,7 +1161,8 @@ struct EditListingSheet: View {
                 trailing: {
                     postToSection
                     markSoldOutSection
-                }
+                },
+                autoLowerStatus: autoLowerStatus
             )
             .task {
                 await loadPaid()
@@ -1234,7 +1236,7 @@ struct EditListingSheet: View {
                 PrimaryBarButton(title: "Save", isBusy: isSaving) {
                     Task { await saveListing() }
                 }
-                .disabled(isSaving || !hasChanges || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(isSaving || !hasChanges || fields.autoLowerError != nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityIdentifier("editListingSaveButton")
             }
             .sheet(isPresented: $showTemplatePicker) {
@@ -1692,6 +1694,16 @@ struct EditListingSheet: View {
             if fields[keyPath: key] == original[keyPath: key] { fields[keyPath: key] = value }
             original[keyPath: key] = value
         }
+        // The price may have dropped since the list was loaded.
+        if let price = (product["listingPrice"] as? NSNumber)?.doubleValue {
+            let text = String(format: "%.2f", price)
+            if fields.priceText == original.priceText { fields.priceText = text }
+            original.priceText = text
+        }
+        autoLowerStatus = AutoLowerStatus(product: product)
+        let autoLower = AutoLowerSchedule(product["autoLower"]).map(AutoLowerFields.init)
+        if fields.autoLower == original.autoLower { fields.autoLower = autoLower }
+        original.autoLower = autoLower
         if let paid = (product["sourcePrice"] as? NSNumber)?.doubleValue {
             fill(\.paidText, String(format: "%.2f", paid))
         }
@@ -1776,7 +1788,7 @@ struct EditListingSheet: View {
             // every marketplace the listing is live on. The app no longer writes
             // listings/{id} here. Paid is sent only when it changed (it loads after open).
             let formPatch = ProductRepository.listingEditPatch(
-                from: fields, photoPaths: finalPhotoPaths, sendPaid: fields.paidText != original.paidText
+                from: fields, original: original, photoPaths: finalPhotoPaths, sendPaid: fields.paidText != original.paidText
             ) { StorageService.shared.publicURL(forPath: $0) }
             // Variation changes from the staged copy, then the form on top (its photo list and
             // quantity were kept in step with the variations editor).
@@ -1885,7 +1897,7 @@ struct EditListingSheet: View {
             let mercariFieldsChanged =
                 title.trimmingCharacters(in: .whitespaces) != (listing.customTitle ?? "") ||
                 description.trimmingCharacters(in: .whitespaces) != (listing.customDescription ?? "") ||
-                price != listing.price ||
+                price != original.price ||
                 condition != listing.condition ||
                 photosChanged
             if mercariIsLive && (mercariFieldsChanged && applyEditsToMercari || smartPricingChanged) {
@@ -1932,7 +1944,7 @@ private struct ProfileListingRow: View {
 
     var priceText: String {
         guard let price = listing.price else { return "Price TBD" }
-        return String(format: "$%.2f", price)
+        return String(format: "$%.2f", price) + (listing.autoLowerTileText ?? "")
     }
 
     var body: some View {
@@ -1987,7 +1999,7 @@ private struct ListingCard: View {
 
     var priceText: String {
         guard let price = listing.price else { return "Price TBD" }
-        return String(format: "$%.2f", price)
+        return String(format: "$%.2f", price) + (listing.autoLowerTileText ?? "")
     }
 
     var body: some View {

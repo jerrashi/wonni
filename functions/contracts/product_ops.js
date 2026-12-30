@@ -45,6 +45,12 @@ const ProductFieldsPatchSchema = z.object({
   description: z.string().nullish(),
   listingPrice: z.number().positive().nullish(),
   sourcePrice: z.number().nonnegative().nullish(),
+  /** Auto-lower price (auto_lower.js): `amount` off every `everyDays` down to `minPrice`. null = off. */
+  autoLower: z.object({
+    amount: z.number().positive(),
+    everyDays: z.union([z.literal(3), z.literal(5), z.literal(7), z.literal(14), z.literal(30)]),
+    minPrice: z.number().positive(),
+  }).nullish(),
   quantity: z.number().int().nonnegative().optional(),
   condition: z.string().nullish(),
   brand: z.string().nullish(),

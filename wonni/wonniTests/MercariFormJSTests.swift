@@ -54,6 +54,26 @@ final class MercariFormJSTests: XCTestCase {
         window = nil
     }
 
+    // MARK: Auto-lower price
+
+    func test_setPriceOnly_changesThePriceAndNothingElse() async throws {
+        webView.loadHTMLString("""
+        <input data-testid="Title" value="Tee"><textarea data-testid="Description">Nice</textarea>
+        <input data-testid="Price" value="$40"><script>window.events = [];
+        document.addEventListener('input', function(e) { window.events.push(e.target.dataset.testid + '=' + e.target.value); });</script>
+        """, baseURL: nil)
+        while webView.isLoading { try await Task.sleep(nanoseconds: 50_000_000) }
+        let first = try await webView.callJS(MercariFormJS.setPriceOnly, args: ["price": "38"]) as? String
+        XCTAssertEqual(first, "ok")
+        let state = try await webView.callJS("""
+        return [window.events.join(), document.querySelector('[data-testid="Title"]').value,
+                document.querySelector('[data-testid="Description"]').value].join('|');
+        """) as? String
+        XCTAssertEqual(state, "Price=38|Tee|Nice")
+        let again = try await webView.callJS(MercariFormJS.setPriceOnly, args: ["price": "38"]) as? String
+        XCTAssertEqual(again, "unchanged")
+    }
+
     // MARK: - Fixture
 
     /// The real Smart Pricing block (styled-components hashes included, since the script

@@ -59,6 +59,7 @@ class ListingRepository: ObservableObject {
         for (platform, id) in api.fallbackListingIds where ids[platform] == nil { ids[platform] = id }
         merged.crossPostStatus = status
         merged.crossPostListingIds = ids
+        merged.autoLowerTileText = api.autoLowerTileText
         return merged
     }
 

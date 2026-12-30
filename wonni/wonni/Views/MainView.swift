@@ -18,6 +18,7 @@ struct MainView: View {
     @EnvironmentObject var mercariSyncManager: MercariSyncManager
     @ObservedObject private var bulkTextRunner = BulkTextDraftRunner.shared
     @ObservedObject private var soldOutRunner = SoldOutRunner.shared
+    @ObservedObject private var mercariPriceRunner = MercariPriceRunner.shared
     @Environment(\.modelContext) private var modelContext
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
     @Environment(\.scenePhase) private var scenePhase
@@ -126,6 +127,10 @@ struct MainView: View {
         // did not live to finish is offered for resume.
         .sheet(isPresented: $soldOutRunner.showSheet) {
             SoldOutProgressView()
+        }
+        // A Mercari price drop that didn't go through: its page, from the red task row.
+        .sheet(item: $mercariPriceRunner.shownFailure, onDismiss: mercariPriceRunner.failureClosed) {
+            MercariPriceFailureSheet(failure: $0)
         }
         // Every "Mark as sold out" entry point asks the runner, which opens this.
         .sheet(isPresented: Binding(

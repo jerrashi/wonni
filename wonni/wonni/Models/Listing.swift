@@ -82,6 +82,21 @@ class Item {
     /// fallback for the asking price. Edited as "Paid" in the pencil sheet. Optional
     /// so SwiftData's lightweight migration adds the columns.
     var sourcePrice: Double?
+    /// Auto-lower price (products/{id}.autoLower). All set, or all nil = off.
+    var autoLowerAmount: Double?
+    var autoLowerDays: Int?
+    var autoLowerMinPrice: Double?
+    var autoLower: AutoLowerSchedule? {
+        get {
+            guard let autoLowerAmount, let autoLowerDays, let autoLowerMinPrice else { return nil }
+            return AutoLowerSchedule(amount: autoLowerAmount, everyDays: autoLowerDays, minPrice: autoLowerMinPrice)
+        }
+        set {
+            autoLowerAmount = newValue?.amount
+            autoLowerDays = newValue?.everyDays
+            autoLowerMinPrice = newValue?.minPrice
+        }
+    }
     var sourceUrl: String?
     var sourceName: String?
     /// Units for sale. nil means 1 (the canonical default everywhere else: `listings.
@@ -742,6 +757,10 @@ struct DraftEditFields: Codable, Equatable {
     /// by an older build still decodes; the form treats nil as "".
     var brand: String?
     var category: String?
+    /// Auto-lower price rows; nil = off.
+    var autoLower: AutoLowerFields?
+    /// Why the auto-lower rows can't be saved yet, or nil.
+    var autoLowerError: String? { autoLower?.error(price: price) }
 
     init() {}
 
@@ -843,6 +862,7 @@ struct DraftEditFields: Codable, Equatable {
         heightText = item.heightIn.map { String(format: "%.2f", $0) } ?? ""
         brand = item.aiSuggestedBrand ?? ""
         category = item.aiSuggestedCategory ?? ""
+        autoLower = item.autoLower.map(AutoLowerFields.init)
     }
 
     /// Suggestions not already among the typed tags (case-insensitive).
@@ -887,6 +907,7 @@ struct DraftEditFields: Codable, Equatable {
         item.userEditedTitle = title.isEmpty ? nil : title
         item.userEditedPrice = Self.number(priceText)
         item.sourcePrice = Self.number(paidText)
+        item.autoLower = autoLower?.schedule
         let quantity = Int(quantityText.filter(\.isNumber)) ?? 1
         item.quantity = quantity > 1 ? quantity : nil   // nil = 1 everywhere else
         item.userEditedDescription = description.isEmpty ? nil : description

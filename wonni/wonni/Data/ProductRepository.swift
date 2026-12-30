@@ -394,6 +394,7 @@ class ProductRepository: ObservableObject {
         let price = item.userEditedPrice ?? item.aiSuggestedPrice
         data["listingPrice"] = orNull(price.flatMap { $0 > 0 ? $0 : nil })
         data["sourcePrice"] = orNull(item.sourcePrice)
+        data["autoLower"] = orNull(item.autoLower?.dictionary)
         data["quantity"] = item.quantity ?? 1
         data["condition"] = orNull(item.condition.map { raw in
             ItemCondition(rawValue: raw).map(webCondition(for:)) ?? raw
@@ -420,15 +421,22 @@ class ProductRepository: ObservableObject {
     /// 2026-12-10). The app no longer writes listings/{id} here: the server saves
     /// products/{id}, updates listings/{id} from it, then pushes to every live marketplace.
     /// Cleared fields go as null. `sendPaid`: only when Paid changed, since the form
-    /// loads it from products/{id} after opening. Pure; unit-tested (ListingEditFieldsTests).
-    static func listingEditPatch(from fields: DraftEditFields, photoPaths: [String], sendPaid: Bool,
+    /// loads it from products/{id} after opening. `original`: the form as opened; a price
+    /// that wasn't edited is left out, so a drop made while Edit was open isn't undone, and
+    /// auto-lower is sent only when it changed. Pure; unit-tested (ListingEditFieldsTests).
+    static func listingEditPatch(from fields: DraftEditFields, original: DraftEditFields? = nil, photoPaths: [String], sendPaid: Bool,
                                  publicURL: (String) -> String) -> [String: Any] {
         func orNull(_ value: Any?) -> Any { value ?? NSNull() }
         var data: [String: Any] = [:]
         let title = fields.title.trimmingCharacters(in: .whitespaces)
         if !title.isEmpty { data["title"] = title }
         data["description"] = fields.description.trimmingCharacters(in: .whitespaces)
-        data["listingPrice"] = orNull(fields.price.flatMap { $0 > 0 ? $0 : nil })
+        if fields.priceText != original?.priceText {
+            data["listingPrice"] = orNull(fields.price.flatMap { $0 > 0 ? $0 : nil })
+        }
+        if let original, fields.autoLower != original.autoLower {
+            data["autoLower"] = orNull(fields.autoLower?.schedule?.dictionary)
+        }
         if sendPaid { data["sourcePrice"] = orNull(fields.paid) }
         data["quantity"] = fields.quantity
         if let condition = fields.condition { data["condition"] = webCondition(for: condition) }
@@ -565,6 +573,8 @@ class ProductRepository: ObservableObject {
         /// albums re-posted from the extension showed no badge in the app).
         var fallbackStatus: [String: String] = [:]
         var fallbackListingIds: [String: String] = [:]
+        /// Auto-lower price: " · $38 on Jan 2" for the tile.
+        var autoLowerTileText: String?
 
         var isEmpty: Bool { status.isEmpty && listingIds.isEmpty && fallbackStatus.isEmpty && fallbackListingIds.isEmpty }
     }
@@ -591,6 +601,7 @@ class ProductRepository: ObservableObject {
         // Mercari: a post made from the extension / web lands only here.
         if let value = status["mercari"] as? String, !value.isEmpty { out.fallbackStatus["mercari"] = appStatus(value) }
         if let id = ids["mercari"] as? String, !id.isEmpty { out.fallbackListingIds["mercari"] = id }
+        out.autoLowerTileText = AutoLowerStatus(product: raw)?.tileText
         return out
     }
 
@@ -600,17 +611,18 @@ class ProductRepository: ObservableObject {
     /// server writes products/{id} ("active") and the app's listings/{id} ("posted") in
     /// one transaction; the app no longer writes Mercari state itself (2026-12-11).
     enum MercariStateAction: String {
-        case pending, posted, unlink, pendingTimedOut, handled, remind, smartPricing
+        case pending, posted, unlink, pendingTimedOut, handled, remind, smartPricing, priceUpdated
     }
 
     /// The request body. nil values are left out (the contract takes them as absent).
     static func mercariStateRequest(
         productId: String, action: MercariStateAction, variantId: String? = nil, mercariId: String? = nil,
-        smartPricingLeftOn: Bool? = nil, includeSizes: Bool = false, flags: [String]? = nil
+        price: Double? = nil, smartPricingLeftOn: Bool? = nil, includeSizes: Bool = false, flags: [String]? = nil
     ) -> [String: Any] {
         var body: [String: Any] = ["productId": productId, "action": action.rawValue]
         if let variantId { body["variantId"] = variantId }
         if let mercariId { body["mercariId"] = mercariId }
+        if let price { body["price"] = price }
         if let smartPricingLeftOn { body["smartPricingLeftOn"] = smartPricingLeftOn }
         if includeSizes { body["includeSizes"] = true }
         if let flags { body["flags"] = flags }
@@ -620,11 +632,11 @@ class ProductRepository: ObservableObject {
     /// Sends one Mercari state change. Throws when the server refused or was unreachable.
     func setMercariState(
         productId: String, _ action: MercariStateAction, variantId: String? = nil, mercariId: String? = nil,
-        smartPricingLeftOn: Bool? = nil, includeSizes: Bool = false, flags: [String]? = nil
+        price: Double? = nil, smartPricingLeftOn: Bool? = nil, includeSizes: Bool = false, flags: [String]? = nil
     ) async throws {
         try await callCloudFunction("mercariListingState", Self.mercariStateRequest(
             productId: productId, action: action, variantId: variantId, mercariId: mercariId,
-            smartPricingLeftOn: smartPricingLeftOn, includeSizes: includeSizes, flags: flags))
+            price: price, smartPricingLeftOn: smartPricingLeftOn, includeSizes: includeSizes, flags: flags))
     }
 
     /// Variation photos (VariationPhotos): read the product, build the patch, write each

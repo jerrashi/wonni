@@ -14,6 +14,8 @@ import { getPlatformListingUrl, getPlatformListingUrls } from "../lib/platformLi
 import { usePostJobs } from "../lib/postJobs";
 import { SplitListingChip, PostJobChip } from "../components/ListingChips";
 import { resolveListingPrice, variantPrice, suggestedListingPrice, productCost } from "../lib/pricing";
+import { autoLowerError } from "../lib/autoLower";
+import AutoLowerFields from "../components/AutoLowerFields";
 import { confirmDeleteProduct, isLiveOnMercari } from "../lib/deleteProduct";
 import { updateProduct, deleteProduct, summarizeOutcome } from "../lib/productOps";
 
@@ -3142,6 +3144,9 @@ function ProductDetail() {
     if (!productId) return;
     const fields = localFieldsRef.current;
     if (!fields || Object.keys(fields).length === 0) return;
+    const after = { ...lastDocRef.current, ...fields };
+    const problem = autoLowerError(after.autoLower, after.listingPrice);
+    if (problem) throw new Error(`Auto-lower price: ${problem}`);
     await saveFields(fields);
     if (localFieldsRef.current === fields) { localFieldsRef.current = null; setStagedFields(null); setDirty(false); }
   }
@@ -3173,6 +3178,7 @@ function ProductDetail() {
   function markFieldsDirty(patch) {
     localFieldsRef.current = { ...(localFieldsRef.current ?? {}), ...patch };
     setStagedFields(localFieldsRef.current);
+    setSaveStatus(null); // a failed save's reason stays until the next edit
     setDirty(true);
   }
 
@@ -4665,9 +4671,9 @@ function ProductDetail() {
         <span className="spacer" />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {saving && <span className="page-subtitle">Saving…</span>}
-          {!saving && !dirty && saveStatus && (
+          {!saving && saveStatus && (!dirty || saveStatus.tone === "danger") && (
             <span className={`page-subtitle${saveStatus.tone === "danger" ? " text-danger" : ""}`} title={saveStatus.detail || undefined}>
-              {saveStatus.text}
+              {saveStatus.text === "Not saved" && saveStatus.detail ? `Not saved. ${saveStatus.detail}` : saveStatus.text}
             </span>
           )}
           {dirty && (
@@ -5628,6 +5634,8 @@ function ProductDetail() {
                   </div>
                 )}
               </div>
+
+              <AutoLowerFields product={stagedProduct} saved={product} onChange={(autoLower) => markFieldsDirty({ autoLower })} />
 
               <div style={{ marginBottom: 8 }}>
                 <label className="text-caption2">Paid (cost) - optional</label>

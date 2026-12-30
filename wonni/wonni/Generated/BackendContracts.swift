@@ -1,13 +1,9 @@
-// This file was generated from JSON Schema using quicktype, do not modify it directly.
-// To parse the JSON, add this file to your project and do:
+// To read and write JSON:
 //
 //   let backendContracts = try BackendContracts(json)
-
+//   let json = try backendContracts.jsonString()
 //
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
+// Types that contain JSONAny can't be Hashable or Equatable.
 
 import Foundation
 
@@ -652,12 +648,6 @@ extension BackendContracts {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - AdjustQuantityAndCascadeRequest
 struct AdjustQuantityAndCascadeRequest: Codable, Equatable, Sendable {
     let amount: Int
@@ -711,16 +701,10 @@ extension AdjustQuantityAndCascadeRequest {
 }
 
 enum AdjustQuantityAndCascadeRequestMode: String, Codable, Equatable, Sendable {
-    case add = "add"
-    case modeSet = "set"
     case remove = "remove"
+    case modeSet = "set"
+    case add = "add"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - AdjustQuantityAndCascadeResponse
 struct AdjustQuantityAndCascadeResponse: Codable, Equatable, Sendable {
@@ -787,17 +771,11 @@ extension AdjustQuantityAndCascadeResponse {
 }
 
 enum AdjustQuantityAndCascadeResponseOutcome: String, Codable, Equatable, Sendable {
-    case restocked = "restocked"
-    case soldOut = "sold-out"
     case unchanged = "unchanged"
     case updated = "updated"
+    case soldOut = "sold-out"
+    case restocked = "restocked"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - AliexpressCreateRestockOrderRequest
 struct AliexpressCreateRestockOrderRequest: Codable, Equatable, Sendable {
@@ -854,12 +832,6 @@ extension AliexpressCreateRestockOrderRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Address
 struct Address: Codable, Equatable, Sendable {
@@ -933,12 +905,6 @@ extension Address {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - AliexpressCreateRestockOrderResponse
 struct AliexpressCreateRestockOrderResponse: Codable, Equatable, Sendable {
     let aeOrderIds: [String]
@@ -992,19 +958,13 @@ extension AliexpressCreateRestockOrderResponse {
 }
 
 enum AliexpressCreateRestockOrderResponseStatus: String, Codable, Equatable, Sendable {
-    case cancelled = "cancelled"
-    case delivered = "delivered"
-    case paid = "paid"
     case placed = "placed"
-    case received = "received"
+    case paid = "paid"
     case shipped = "shipped"
+    case delivered = "delivered"
+    case received = "received"
+    case cancelled = "cancelled"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ApplyCrossPostRulesRequest
 struct ApplyCrossPostRulesRequest: Codable, Equatable, Sendable {
@@ -1049,12 +1009,6 @@ extension ApplyCrossPostRulesRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ApplyCrossPostRulesResponse
 struct ApplyCrossPostRulesResponse: Codable, Equatable, Sendable {
@@ -1113,15 +1067,9 @@ extension ApplyCrossPostRulesResponse {
 }
 
 enum BackgroundScope: String, Codable, Equatable, Sendable {
-    case all = "all"
     case cover = "cover"
+    case all = "all"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - BulkDraftsFromTextRequest
 struct BulkDraftsFromTextRequest: Codable, Equatable, Sendable {
@@ -1178,12 +1126,6 @@ extension BulkDraftsFromTextRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PendingItem
 struct PendingItem: Codable, Equatable, Sendable {
@@ -1322,34 +1264,28 @@ extension PendingItem {
 }
 
 enum Condition: String, Codable, Equatable, Sendable {
+    case new = "new"
+    case likenew = "likenew"
+    case good = "good"
     case fair = "fair"
     case forparts = "forparts"
-    case good = "good"
-    case likenew = "likenew"
-    case new = "new"
     case poor = "poor"
 }
 
 enum Included: String, Codable, Equatable, Sendable {
     case complete = "complete"
-    case loose = "loose"
-    case packaging = "packaging"
     case partial = "partial"
+    case loose = "loose"
     case sealed = "sealed"
+    case packaging = "packaging"
     case unknown = "unknown"
 }
 
 enum Media: String, Codable, Equatable, Sendable {
-    case cartridge = "cartridge"
     case disc = "disc"
+    case cartridge = "cartridge"
     case other = "other"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Member
 struct Member: Codable, Equatable, Sendable {
@@ -1398,12 +1334,6 @@ extension Member {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SourceProduct
 struct SourceProduct: Codable, Equatable, Sendable {
@@ -1494,24 +1424,18 @@ extension SourceProduct {
 }
 
 enum SourceProductSource: String, Codable, Equatable, Sendable {
+    case weverse = "weverse"
     case aliexpress = "aliexpress"
     case amazon = "amazon"
     case ebay = "ebay"
     case web = "web"
-    case weverse = "weverse"
 }
 
 enum SourceProductStatus: String, Codable, Equatable, Sendable {
-    case failed = "failed"
     case ok = "ok"
     case partial = "partial"
+    case failed = "failed"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - BulkDraftsFromTextResponse
 struct BulkDraftsFromTextResponse: Codable, Equatable, Sendable {
@@ -1584,12 +1508,6 @@ extension BulkDraftsFromTextResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DraftProposal
 struct DraftProposal: Codable, Equatable, Sendable {
@@ -1775,12 +1693,6 @@ extension DraftProposal {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - Comp
 struct Comp: Codable, Equatable, Sendable {
     let itemWebUrl: String?
@@ -1834,23 +1746,17 @@ extension Comp {
 }
 
 enum ImageSource: String, Codable, Equatable, Sendable {
-    case ebay = "ebay"
-    case generated = "generated"
-    case google = "google"
-    case none = "none"
     case source = "source"
+    case ebay = "ebay"
+    case google = "google"
+    case generated = "generated"
+    case none = "none"
 }
 
 enum MarketPriceSource: String, Codable, Equatable, Sendable {
-    case ai = "ai"
     case comps = "comps"
+    case ai = "ai"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PhotoCandidate
 struct PhotoCandidate: Codable, Equatable, Sendable {
@@ -1925,23 +1831,17 @@ extension PhotoCandidate {
 }
 
 enum PhotoMatch: String, Codable, Equatable, Sendable {
-    case none = "none"
-    case photoMatchWeak = "weak"
     case strong = "strong"
+    case photoMatchWeak = "weak"
+    case none = "none"
 }
 
 enum PriceSource: String, Codable, Equatable, Sendable {
-    case ai = "ai"
-    case comps = "comps"
-    case none = "none"
     case user = "user"
+    case comps = "comps"
+    case ai = "ai"
+    case none = "none"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - BulkDraftsFromTextResponseLink
 struct BulkDraftsFromTextResponseLink: Codable, Equatable, Sendable {
@@ -2003,12 +1903,6 @@ extension BulkDraftsFromTextResponseLink {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - BulkDraftsFromTextResponseNeedsDecision
 struct BulkDraftsFromTextResponseNeedsDecision: Codable, Equatable, Sendable {
     let asBundle: PendingItem
@@ -2069,12 +1963,6 @@ extension BulkDraftsFromTextResponseNeedsDecision {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - CommitError
 struct CommitError: Codable, Equatable, Sendable {
     let error: String
@@ -2123,12 +2011,6 @@ extension CommitError {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - CommitListingProposalsRequest
 struct CommitListingProposalsRequest: Codable, Equatable, Sendable {
     let proposals: [DraftProposal]
@@ -2172,12 +2054,6 @@ extension CommitListingProposalsRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - CommitListingProposalsResponse
 struct CommitListingProposalsResponse: Codable, Equatable, Sendable {
@@ -2226,12 +2102,6 @@ extension CommitListingProposalsResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DecrementAndCascadeRequest
 struct DecrementAndCascadeRequest: Codable, Equatable, Sendable {
@@ -2287,18 +2157,12 @@ extension DecrementAndCascadeRequest {
 
 enum DecrementAndCascadeRequestPlatform: String, Codable, Equatable, Sendable {
     case ebay = "ebay"
-    case etsy = "etsy"
-    case manual = "manual"
     case mercari = "mercari"
+    case etsy = "etsy"
     case tiktok = "tiktok"
     case wonni = "wonni"
+    case manual = "manual"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DecrementAndCascadeResponse
 struct DecrementAndCascadeResponse: Codable, Equatable, Sendable {
@@ -2347,12 +2211,6 @@ extension DecrementAndCascadeResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DecrementAndCascadeResponseCascade
 struct DecrementAndCascadeResponseCascade: Codable, Equatable, Sendable {
@@ -2415,17 +2273,11 @@ extension DecrementAndCascadeResponseCascade {
 }
 
 enum PlatformValue: String, Codable, Equatable, Sendable {
+    case updated = "updated"
+    case skipped = "skipped"
     case failed = "failed"
     case pendingManual = "pending-manual"
-    case skipped = "skipped"
-    case updated = "updated"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DeleteProductEverywhereRequest
 struct DeleteProductEverywhereRequest: Codable, Equatable, Sendable {
@@ -2470,12 +2322,6 @@ extension DeleteProductEverywhereRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DeleteProductEverywhereResponse
 struct DeleteProductEverywhereResponse: Codable, Equatable, Sendable {
@@ -2533,12 +2379,6 @@ extension DeleteProductEverywhereResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - DeleteProductEverywhereResponseFailed
 struct DeleteProductEverywhereResponseFailed: Codable, Equatable, Sendable {
     let error: String
@@ -2587,12 +2427,6 @@ extension DeleteProductEverywhereResponseFailed {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - DetectMercariPullSyncDiffRequest
 struct DetectMercariPullSyncDiffRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -2640,12 +2474,6 @@ extension DetectMercariPullSyncDiffRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DetectMercariPullSyncDiffRequestScraped
 struct DetectMercariPullSyncDiffRequestScraped: Codable, Equatable, Sendable {
@@ -2707,12 +2535,6 @@ extension DetectMercariPullSyncDiffRequestScraped {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - DetectMercariPullSyncDiffResponse
 struct DetectMercariPullSyncDiffResponse: Codable, Sendable {
     let diffs: [DetectMercariPullSyncDiffResponseDiff]
@@ -2764,12 +2586,6 @@ extension DetectMercariPullSyncDiffResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DetectMercariPullSyncDiffResponseDiff
 struct DetectMercariPullSyncDiffResponseDiff: Codable, Sendable {
@@ -2824,18 +2640,12 @@ extension DetectMercariPullSyncDiffResponseDiff {
 }
 
 enum Field: String, Codable, Equatable, Sendable {
-    case description = "description"
-    case photos = "photos"
-    case price = "price"
-    case status = "status"
     case title = "title"
+    case description = "description"
+    case price = "price"
+    case photos = "photos"
+    case status = "status"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DraftPhotoCandidateDetailRequest
 struct DraftPhotoCandidateDetailRequest: Codable, Equatable, Sendable {
@@ -2884,12 +2694,6 @@ extension DraftPhotoCandidateDetailRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DraftPhotoCandidateDetailResponse
 struct DraftPhotoCandidateDetailResponse: Codable, Equatable, Sendable {
@@ -2955,12 +2759,6 @@ extension DraftPhotoCandidateDetailResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - DraftPhotoCandidatesRequest
 struct DraftPhotoCandidatesRequest: Codable, Equatable, Sendable {
     let included: Included?
@@ -3009,12 +2807,6 @@ extension DraftPhotoCandidatesRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - DraftPhotoCandidatesResponse
 struct DraftPhotoCandidatesResponse: Codable, Equatable, Sendable {
     let candidates: [PhotoCandidate]
@@ -3058,12 +2850,6 @@ extension DraftPhotoCandidatesResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayApplyDriftRequest
 struct EbayApplyDriftRequest: Codable, Equatable, Sendable {
@@ -3112,12 +2898,6 @@ extension EbayApplyDriftRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayApplyDriftRequestFields
 struct EbayApplyDriftRequestFields: Codable, Equatable, Sendable {
@@ -3171,12 +2951,6 @@ extension EbayApplyDriftRequestFields {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayApplyDriftResponse
 struct EbayApplyDriftResponse: Codable, Equatable, Sendable {
     let applied: [String]
@@ -3225,12 +2999,6 @@ extension EbayApplyDriftResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayCheckDriftRequest
 struct EbayCheckDriftRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -3274,12 +3042,6 @@ extension EbayCheckDriftRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayCheckDriftResponse
 struct EbayCheckDriftResponse: Codable, Equatable, Sendable {
@@ -3336,12 +3098,6 @@ extension EbayCheckDriftResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayCheckDriftResponseDiff
 struct EbayCheckDriftResponseDiff: Codable, Equatable, Sendable {
@@ -3404,9 +3160,9 @@ extension EbayCheckDriftResponseDiff {
 }
 
 enum Key: String, Codable, Equatable, Sendable {
+    case title = "title"
     case price = "price"
     case quantity = "quantity"
-    case title = "title"
 }
 
 enum Value: Codable, Equatable, Sendable {
@@ -3436,12 +3192,6 @@ enum Value: Codable, Equatable, Sendable {
         }
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayData
 struct EbayData: Codable, Equatable, Sendable {
@@ -3503,12 +3253,6 @@ extension EbayData {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayCheckDriftResponseWonniData
 struct EbayCheckDriftResponseWonniData: Codable, Equatable, Sendable {
     let price: Double
@@ -3565,12 +3309,6 @@ extension EbayCheckDriftResponseWonniData {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayCreateListingRequest
 struct EbayCreateListingRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -3622,12 +3360,6 @@ extension EbayCreateListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayCreateListingResponse
 struct EbayCreateListingResponse: Codable, Equatable, Sendable {
@@ -3693,12 +3425,6 @@ extension EbayCreateListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayDeleteListingRequest
 struct EbayDeleteListingRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -3742,12 +3468,6 @@ extension EbayDeleteListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayDeleteListingResponse
 struct EbayDeleteListingResponse: Codable, Equatable, Sendable {
@@ -3793,12 +3513,6 @@ extension EbayDeleteListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayGetListingRequest
 struct EbayGetListingRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -3842,12 +3556,6 @@ extension EbayGetListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayGetListingResponse
 struct EbayGetListingResponse: Codable, Equatable, Sendable {
@@ -3909,12 +3617,6 @@ extension EbayGetListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayVariantGroup
 struct EbayVariantGroup: Codable, Equatable, Sendable {
     let title: String?
@@ -3967,12 +3669,6 @@ extension EbayVariantGroup {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayImportListingRequest
 struct EbayImportListingRequest: Codable, Equatable, Sendable {
     let itemId: String
@@ -4016,12 +3712,6 @@ extension EbayImportListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayImportListingResponse
 struct EbayImportListingResponse: Codable, Equatable, Sendable {
@@ -4083,12 +3773,6 @@ extension EbayImportListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EbayUpdateListingRequest
 struct EbayUpdateListingRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -4132,12 +3816,6 @@ extension EbayUpdateListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EbayUpdateListingResponse
 struct EbayUpdateListingResponse: Codable, Equatable, Sendable {
@@ -4197,50 +3875,69 @@ extension EbayUpdateListingResponse {
 
 enum EbayUpdateListingResponsePlatform: String, Codable, Equatable, Sendable {
     case ebay = "ebay"
-    case etsy = "etsy"
     case mercari = "mercari"
+    case etsy = "etsy"
     case tiktok = "tiktok"
     case wonni = "wonni"
 }
 
 enum EbayUpdateListingResponseStatus: String, Codable, Equatable, Sendable {
     case active = "active"
-    case error = "error"
     case inactive = "inactive"
-    case none = "none"
     case sold = "sold"
+    case error = "error"
+    case none = "none"
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
+enum EnrichListingRequest: Codable, Equatable, Sendable {
+    case draft(DraftEnrichListingRequest)
+    case product(ProductEnrichListingRequest)
 
-// MARK: - EnrichListingRequest
-struct EnrichListingRequest: Codable, Equatable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case discriminator = "mode"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(String.self, forKey: .discriminator) {
+        case "draft":
+            self = .draft(try DraftEnrichListingRequest(from: decoder))
+        case "product":
+            self = .product(try ProductEnrichListingRequest(from: decoder))
+        default:
+            throw DecodingError.typeMismatch(EnrichListingRequest.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for EnrichListingRequest"))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .draft(let x):
+            try container.encode(x)
+        case .product(let x):
+            try container.encode(x)
+        }
+    }
+}
+
+// MARK: - DraftEnrichListingRequest
+struct DraftEnrichListingRequest: Codable, Equatable, Sendable {
     let hints: Hints?
-    let images: [String]?
-    let mode: EnrichListingRequestMode
-    let fillBlanksOnly: Bool?
-    let persist: Bool?
-    let productId: String?
+    let images: [String]
+    let mode: DraftEnrichListingRequestMode
 
     enum CodingKeys: String, CodingKey {
         case hints = "hints"
         case images = "images"
         case mode = "mode"
-        case fillBlanksOnly = "fillBlanksOnly"
-        case persist = "persist"
-        case productId = "productId"
     }
 }
 
-// MARK: EnrichListingRequest convenience initializers and mutators
+// MARK: DraftEnrichListingRequest convenience initializers and mutators
 
-extension EnrichListingRequest {
+extension DraftEnrichListingRequest {
     init(data: Data) throws {
-        self = try newJSONDecoder().decode(EnrichListingRequest.self, from: data)
+        self = try newJSONDecoder().decode(DraftEnrichListingRequest.self, from: data)
     }
 
     init(_ json: String, using encoding: String.Encoding = .utf8) throws {
@@ -4256,19 +3953,13 @@ extension EnrichListingRequest {
 
     func with(
         hints: Hints?? = nil,
-        images: [String]?? = nil,
-        mode: EnrichListingRequestMode? = nil,
-        fillBlanksOnly: Bool?? = nil,
-        persist: Bool?? = nil,
-        productId: String?? = nil
-    ) -> EnrichListingRequest {
-        return EnrichListingRequest(
+        images: [String]? = nil,
+        mode: DraftEnrichListingRequestMode? = nil
+    ) -> DraftEnrichListingRequest {
+        return DraftEnrichListingRequest(
             hints: hints ?? self.hints,
             images: images ?? self.images,
-            mode: mode ?? self.mode,
-            fillBlanksOnly: fillBlanksOnly ?? self.fillBlanksOnly,
-            persist: persist ?? self.persist,
-            productId: productId ?? self.productId
+            mode: mode ?? self.mode
         )
     }
 
@@ -4280,12 +3971,6 @@ extension EnrichListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Hints
 struct Hints: Codable, Equatable, Sendable {
@@ -4339,16 +4024,69 @@ extension Hints {
     }
 }
 
-enum EnrichListingRequestMode: String, Codable, Equatable, Sendable {
+enum DraftEnrichListingRequestMode: String, Codable, Equatable, Sendable {
     case draft = "draft"
-    case product = "product"
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
+// MARK: - ProductEnrichListingRequest
+struct ProductEnrichListingRequest: Codable, Equatable, Sendable {
+    let fillBlanksOnly: Bool?
+    let mode: ProductEnrichListingRequestMode
+    let persist: Bool?
+    let productId: String
+
+    enum CodingKeys: String, CodingKey {
+        case fillBlanksOnly = "fillBlanksOnly"
+        case mode = "mode"
+        case persist = "persist"
+        case productId = "productId"
+    }
+}
+
+// MARK: ProductEnrichListingRequest convenience initializers and mutators
+
+extension ProductEnrichListingRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(ProductEnrichListingRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        fillBlanksOnly: Bool?? = nil,
+        mode: ProductEnrichListingRequestMode? = nil,
+        persist: Bool?? = nil,
+        productId: String? = nil
+    ) -> ProductEnrichListingRequest {
+        return ProductEnrichListingRequest(
+            fillBlanksOnly: fillBlanksOnly ?? self.fillBlanksOnly,
+            mode: mode ?? self.mode,
+            persist: persist ?? self.persist,
+            productId: productId ?? self.productId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+enum ProductEnrichListingRequestMode: String, Codable, Equatable, Sendable {
+    case product = "product"
+}
 
 // MARK: - EnrichListingResponse
 struct EnrichListingResponse: Codable, Equatable, Sendable {
@@ -4414,12 +4152,6 @@ extension EnrichListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - Proposals
 struct Proposals: Codable, Equatable, Sendable {
     let description: String?
@@ -4467,12 +4199,6 @@ extension Proposals {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Suggested
 struct Suggested: Codable, Equatable, Sendable {
@@ -4582,12 +4308,6 @@ extension Suggested {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - Writes
 struct Writes: Codable, Equatable, Sendable {
     let brand: String?
@@ -4696,12 +4416,6 @@ extension Writes {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyCheckShopSetupRequest
 struct EtsyCheckShopSetupRequest: Codable, Equatable, Sendable {
     let credentialSet: String?
@@ -4745,12 +4459,6 @@ extension EtsyCheckShopSetupRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EtsyCheckShopSetupResponse
 struct EtsyCheckShopSetupResponse: Codable, Equatable, Sendable {
@@ -4800,20 +4508,14 @@ extension EtsyCheckShopSetupResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyCreateListingRequest
 struct EtsyCreateListingRequest: Codable, Equatable, Sendable {
     let credentialSet: String?
     let isSupply: Bool?
     let productId: String
-    let returnPolicyId: ID?
-    let shippingProfileId: ID?
-    let taxonomyId: ID?
+    let returnPolicyId: Id?
+    let shippingProfileId: Id?
+    let taxonomyId: Id?
     let whenMade: String?
     let whoMade: WhoMade?
 
@@ -4851,9 +4553,9 @@ extension EtsyCreateListingRequest {
         credentialSet: String?? = nil,
         isSupply: Bool?? = nil,
         productId: String? = nil,
-        returnPolicyId: ID?? = nil,
-        shippingProfileId: ID?? = nil,
-        taxonomyId: ID?? = nil,
+        returnPolicyId: Id?? = nil,
+        shippingProfileId: Id?? = nil,
+        taxonomyId: Id?? = nil,
         whenMade: String?? = nil,
         whoMade: WhoMade?? = nil
     ) -> EtsyCreateListingRequest {
@@ -4878,7 +4580,7 @@ extension EtsyCreateListingRequest {
     }
 }
 
-enum ID: Codable, Equatable, Sendable {
+enum Id: Codable, Equatable, Sendable {
     case double(Double)
     case string(String)
     case null
@@ -4897,7 +4599,7 @@ enum ID: Codable, Equatable, Sendable {
             self = .null
             return
         }
-        throw DecodingError.typeMismatch(ID.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ID"))
+        throw DecodingError.typeMismatch(Id.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for Id"))
     }
 
     func encode(to encoder: Encoder) throws {
@@ -4914,16 +4616,10 @@ enum ID: Codable, Equatable, Sendable {
 }
 
 enum WhoMade: String, Codable, Equatable, Sendable {
-    case collective = "collective"
     case iDid = "i_did"
     case someoneElse = "someone_else"
+    case collective = "collective"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EtsyCreateListingResponse
 struct EtsyCreateListingResponse: Codable, Equatable, Sendable {
@@ -4977,12 +4673,6 @@ extension EtsyCreateListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyDeleteListingRequest
 struct EtsyDeleteListingRequest: Codable, Equatable, Sendable {
     let credentialSet: String?
@@ -5031,12 +4721,6 @@ extension EtsyDeleteListingRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyDeleteListingResponse
 struct EtsyDeleteListingResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -5080,12 +4764,6 @@ extension EtsyDeleteListingResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EtsyImportPullSyncRequest
 struct EtsyImportPullSyncRequest: Codable, Equatable, Sendable {
@@ -5139,12 +4817,6 @@ extension EtsyImportPullSyncRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyImportPullSyncRequestFields
 struct EtsyImportPullSyncRequestFields: Codable, Equatable, Sendable {
     let price: Double?
@@ -5197,12 +4869,6 @@ extension EtsyImportPullSyncRequestFields {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyImportPullSyncResponse
 struct EtsyImportPullSyncResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -5246,12 +4912,6 @@ extension EtsyImportPullSyncResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EtsyPullSyncRequest
 struct EtsyPullSyncRequest: Codable, Equatable, Sendable {
@@ -5300,12 +4960,6 @@ extension EtsyPullSyncRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EtsyPullSyncResponse
 struct EtsyPullSyncResponse: Codable, Equatable, Sendable {
@@ -5362,12 +5016,6 @@ extension EtsyPullSyncResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - EtsyPullSyncResponseDiff
 struct EtsyPullSyncResponseDiff: Codable, Equatable, Sendable {
@@ -5429,12 +5077,6 @@ extension EtsyPullSyncResponseDiff {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyData
 struct EtsyData: Codable, Equatable, Sendable {
     let listingId: String
@@ -5495,12 +5137,6 @@ extension EtsyData {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyPullSyncResponseWonniData
 struct EtsyPullSyncResponseWonniData: Codable, Equatable, Sendable {
     let price: Double
@@ -5557,12 +5193,6 @@ extension EtsyPullSyncResponseWonniData {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyUpdateListingRequest
 struct EtsyUpdateListingRequest: Codable, Equatable, Sendable {
     let credentialSet: String?
@@ -5611,12 +5241,6 @@ extension EtsyUpdateListingRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - EtsyUpdateListingResponse
 struct EtsyUpdateListingResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -5660,12 +5284,6 @@ extension EtsyUpdateListingResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - FacebookListingStateRequest
 struct FacebookListingStateRequest: Codable, Equatable, Sendable {
@@ -5724,12 +5342,6 @@ enum FacebookListingStateRequestAction: String, Codable, Equatable, Sendable {
     case unlink = "unlink"
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - FacebookListingStateResponse
 struct FacebookListingStateResponse: Codable, Equatable, Sendable {
     let productId: String
@@ -5777,12 +5389,6 @@ extension FacebookListingStateResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - GenerateListingPhotoRequest
 struct GenerateListingPhotoRequest: Codable, Equatable, Sendable {
@@ -5836,12 +5442,6 @@ extension GenerateListingPhotoRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GenerateListingPhotoResponse
 struct GenerateListingPhotoResponse: Codable, Equatable, Sendable {
     let url: String?
@@ -5885,12 +5485,6 @@ extension GenerateListingPhotoResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - GetEtsyCategoriesRequest
 struct GetEtsyCategoriesRequest: Codable, Equatable, Sendable {
@@ -5936,12 +5530,6 @@ extension GetEtsyCategoriesRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetEtsyCategoriesResponse
 struct GetEtsyCategoriesResponse: Codable, Equatable, Sendable {
     let categories: [GetEtsyCategoriesResponseCategory]
@@ -5985,12 +5573,6 @@ extension GetEtsyCategoriesResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - GetEtsyCategoriesResponseCategory
 struct GetEtsyCategoriesResponseCategory: Codable, Equatable, Sendable {
@@ -6040,12 +5622,6 @@ extension GetEtsyCategoriesResponseCategory {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetEtsyReturnPoliciesRequest
 struct GetEtsyReturnPoliciesRequest: Codable, Equatable, Sendable {
     let credentialSet: String?
@@ -6090,12 +5666,6 @@ extension GetEtsyReturnPoliciesRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetEtsyReturnPoliciesResponse
 struct GetEtsyReturnPoliciesResponse: Codable, Equatable, Sendable {
     let policies: [Policy]
@@ -6139,12 +5709,6 @@ extension GetEtsyReturnPoliciesResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Policy
 struct Policy: Codable, Equatable, Sendable {
@@ -6194,12 +5758,6 @@ extension Policy {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetEtsyShippingProfilesRequest
 struct GetEtsyShippingProfilesRequest: Codable, Equatable, Sendable {
     let credentialSet: String?
@@ -6244,12 +5802,6 @@ extension GetEtsyShippingProfilesRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetEtsyShippingProfilesResponse
 struct GetEtsyShippingProfilesResponse: Codable, Equatable, Sendable {
     let profiles: [Profile]
@@ -6293,12 +5845,6 @@ extension GetEtsyShippingProfilesResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Profile
 struct Profile: Codable, Equatable, Sendable {
@@ -6347,12 +5893,6 @@ extension Profile {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - GetOrderTakeHomeRequest
 struct GetOrderTakeHomeRequest: Codable, Equatable, Sendable {
@@ -6411,12 +5951,6 @@ enum GetOrderTakeHomeRequestPlatform: String, Codable, Equatable, Sendable {
     case etsy = "etsy"
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetOrderTakeHomeResponse
 struct GetOrderTakeHomeResponse: Codable, Equatable, Sendable {
     let fees: Double?
@@ -6473,12 +6007,6 @@ extension GetOrderTakeHomeResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - GetTiktokCategoriesResponse
 struct GetTiktokCategoriesResponse: Codable, Equatable, Sendable {
     let categories: [GetTiktokCategoriesResponseCategory]
@@ -6522,12 +6050,6 @@ extension GetTiktokCategoriesResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - GetTiktokCategoriesResponseCategory
 struct GetTiktokCategoriesResponseCategory: Codable, Equatable, Sendable {
@@ -6576,12 +6098,6 @@ extension GetTiktokCategoriesResponseCategory {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ImportMercariPullSyncRequest
 struct ImportMercariPullSyncRequest: Codable, Equatable, Sendable {
@@ -6634,12 +6150,6 @@ extension ImportMercariPullSyncRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ImportMercariPullSyncRequestScraped
 struct ImportMercariPullSyncRequestScraped: Codable, Equatable, Sendable {
@@ -6701,12 +6211,6 @@ extension ImportMercariPullSyncRequestScraped {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ImportMercariPullSyncResponse
 struct ImportMercariPullSyncResponse: Codable, Equatable, Sendable {
     let ok: Bool
@@ -6755,12 +6259,6 @@ extension ImportMercariPullSyncResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ListMercariSaleInboxResponse
 struct ListMercariSaleInboxResponse: Codable, Equatable, Sendable {
     let discarded: [ListMercariSaleInboxResponseDiscarded]
@@ -6808,12 +6306,6 @@ extension ListMercariSaleInboxResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ListMercariSaleInboxResponseDiscarded
 struct ListMercariSaleInboxResponseDiscarded: Codable, Equatable, Sendable {
@@ -6888,15 +6380,9 @@ extension ListMercariSaleInboxResponseDiscarded {
 }
 
 enum InboxState: String, Codable, Equatable, Sendable {
-    case discarded = "discarded"
     case pending = "pending"
+    case discarded = "discarded"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PurpleItem
 struct PurpleItem: Codable, Equatable, Sendable {
@@ -7026,16 +6512,10 @@ enum SoldAtUnion: Codable, Equatable, Sendable {
 }
 
 enum Missing: String, Codable, Equatable, Sendable {
-    case date = "date"
-    case price = "price"
     case title = "title"
+    case price = "price"
+    case date = "date"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ListMercariSaleInboxResponsePending
 struct ListMercariSaleInboxResponsePending: Codable, Equatable, Sendable {
@@ -7108,12 +6588,6 @@ extension ListMercariSaleInboxResponsePending {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - FluffyItem
 struct FluffyItem: Codable, Equatable, Sendable {
@@ -7207,12 +6681,6 @@ extension FluffyItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ListWeverseOrderTasksRequest
 struct ListWeverseOrderTasksRequest: Codable, Equatable, Sendable {
     let cursor: String?
@@ -7266,16 +6734,10 @@ extension ListWeverseOrderTasksRequest {
 }
 
 enum ListWeverseOrderTasksRequestStatus: String, Codable, Equatable, Sendable {
-    case cancelled = "cancelled"
-    case ordered = "ordered"
     case pending = "pending"
+    case ordered = "ordered"
+    case cancelled = "cancelled"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ListWeverseOrderTasksResponse
 struct ListWeverseOrderTasksResponse: Codable, Equatable, Sendable {
@@ -7324,12 +6786,6 @@ extension ListWeverseOrderTasksResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - WeverseOrderTaskWithId
 struct WeverseOrderTaskWithId: Codable, Equatable, Sendable {
@@ -7427,12 +6883,6 @@ extension WeverseOrderTaskWithId {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - WeverseOrderTaskWithIdCreatedAt
 struct WeverseOrderTaskWithIdCreatedAt: Codable, Equatable, Sendable {
     let nanoseconds: Int
@@ -7481,12 +6931,6 @@ extension WeverseOrderTaskWithIdCreatedAt {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - OrderedAt
 struct OrderedAt: Codable, Equatable, Sendable {
     let nanoseconds: Int
@@ -7534,12 +6978,6 @@ extension OrderedAt {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ListingFields
 struct ListingFields: Codable, Equatable, Sendable {
@@ -7649,12 +7087,6 @@ extension ListingFields {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - MarkPurchaseOrderReceivedRequest
 struct MarkPurchaseOrderReceivedRequest: Codable, Equatable, Sendable {
     let purchaseOrderId: String
@@ -7702,12 +7134,6 @@ extension MarkPurchaseOrderReceivedRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MarkPurchaseOrderReceivedResponse
 struct MarkPurchaseOrderReceivedResponse: Codable, Equatable, Sendable {
@@ -7761,12 +7187,6 @@ extension MarkPurchaseOrderReceivedResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - MarkSoldOutAndCascadeRequest
 struct MarkSoldOutAndCascadeRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -7818,15 +7238,9 @@ extension MarkSoldOutAndCascadeRequest {
 enum SkipPlatform: String, Codable, Equatable, Sendable {
     case ebay = "ebay"
     case etsy = "etsy"
-    case mercari = "mercari"
     case tiktok = "tiktok"
+    case mercari = "mercari"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MarkSoldOutAndCascadeResponse
 struct MarkSoldOutAndCascadeResponse: Codable, Equatable, Sendable {
@@ -7883,12 +7297,6 @@ extension MarkSoldOutAndCascadeResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MercariBatchResult
 struct MercariBatchResult: Codable, Equatable, Sendable {
@@ -7955,17 +7363,11 @@ extension MercariBatchResult {
 }
 
 enum MercariBatchResultOutcome: String, Codable, Equatable, Sendable {
+    case recorded = "recorded"
     case duplicate = "duplicate"
     case noMatch = "no-match"
     case parseFailed = "parse-failed"
-    case recorded = "recorded"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MercariBatchRow
 struct MercariBatchRow: Codable, Equatable, Sendable {
@@ -8011,18 +7413,13 @@ extension MercariBatchRow {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - MercariListingStateRequest
 struct MercariListingStateRequest: Codable, Equatable, Sendable {
     let action: MercariListingStateRequestAction
     let flags: [Flag]?
     let includeSizes: Bool?
     let mercariId: String?
+    let price: Double?
     let productId: String
     let smartPricingLeftOn: Bool?
     let variantId: String?
@@ -8032,6 +7429,7 @@ struct MercariListingStateRequest: Codable, Equatable, Sendable {
         case flags = "flags"
         case includeSizes = "includeSizes"
         case mercariId = "mercariId"
+        case price = "price"
         case productId = "productId"
         case smartPricingLeftOn = "smartPricingLeftOn"
         case variantId = "variantId"
@@ -8061,6 +7459,7 @@ extension MercariListingStateRequest {
         flags: [Flag]?? = nil,
         includeSizes: Bool?? = nil,
         mercariId: String?? = nil,
+        price: Double?? = nil,
         productId: String? = nil,
         smartPricingLeftOn: Bool?? = nil,
         variantId: String?? = nil
@@ -8070,6 +7469,7 @@ extension MercariListingStateRequest {
             flags: flags ?? self.flags,
             includeSizes: includeSizes ?? self.includeSizes,
             mercariId: mercariId ?? self.mercariId,
+            price: price ?? self.price,
             productId: productId ?? self.productId,
             smartPricingLeftOn: smartPricingLeftOn ?? self.smartPricingLeftOn,
             variantId: variantId ?? self.variantId
@@ -8086,25 +7486,20 @@ extension MercariListingStateRequest {
 }
 
 enum MercariListingStateRequestAction: String, Codable, Equatable, Sendable {
-    case handled = "handled"
     case pending = "pending"
-    case pendingTimedOut = "pendingTimedOut"
     case posted = "posted"
+    case unlink = "unlink"
+    case pendingTimedOut = "pendingTimedOut"
+    case handled = "handled"
     case remind = "remind"
     case smartPricing = "smartPricing"
-    case unlink = "unlink"
+    case priceUpdated = "priceUpdated"
 }
 
 enum Flag: String, Codable, Equatable, Sendable {
     case deactivation = "deactivation"
     case relist = "relist"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MercariListingStateResponse
 struct MercariListingStateResponse: Codable, Equatable, Sendable {
@@ -8153,12 +7548,6 @@ extension MercariListingStateResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MercariReviewRow
 struct MercariReviewRow: Codable, Equatable, Sendable {
@@ -8233,18 +7622,12 @@ extension MercariReviewRow {
 }
 
 enum ReviewState: String, Codable, Equatable, Sendable {
-    case autoRecorded = "autoRecorded"
-    case discarded = "discarded"
-    case invalid = "invalid"
     case new = "new"
     case recorded = "recorded"
+    case discarded = "discarded"
+    case invalid = "invalid"
+    case autoRecorded = "autoRecorded"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - MercariScrapeItem
 struct MercariScrapeItem: Codable, Equatable, Sendable {
@@ -8338,12 +7721,6 @@ extension MercariScrapeItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - Option
 struct Option: Codable, Equatable, Sendable {
     let id: String?
@@ -8396,12 +7773,6 @@ extension Option {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - PhotoSwap
 struct PhotoSwap: Codable, Equatable, Sendable {
     let from: String
@@ -8449,12 +7820,6 @@ extension PhotoSwap {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PlatformOutcome
 struct PlatformOutcome: Codable, Equatable, Sendable {
@@ -8505,21 +7870,15 @@ extension PlatformOutcome {
 }
 
 enum PlatformOutcomeState: String, Codable, Equatable, Sendable {
-    case failed = "failed"
-    case needsClient = "needsClient"
-    case skipped = "skipped"
     case updated = "updated"
+    case failed = "failed"
+    case skipped = "skipped"
+    case needsClient = "needsClient"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PostToWonniRequest
 struct PostToWonniRequest: Codable, Equatable, Sendable {
-    let aiTracking: AITracking?
+    let aiTracking: AiTracking?
     let productId: String
 
     enum CodingKeys: String, CodingKey {
@@ -8547,7 +7906,7 @@ extension PostToWonniRequest {
     }
 
     func with(
-        aiTracking: AITracking?? = nil,
+        aiTracking: AiTracking?? = nil,
         productId: String? = nil
     ) -> PostToWonniRequest {
         return PostToWonniRequest(
@@ -8565,14 +7924,8 @@ extension PostToWonniRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
-// MARK: - AITracking
-struct AITracking: Codable, Equatable, Sendable {
+// MARK: - AiTracking
+struct AiTracking: Codable, Equatable, Sendable {
     let undoCount: Int?
     let visionTitle: String?
     let visionTitleAccepted: Bool?
@@ -8584,11 +7937,11 @@ struct AITracking: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: AITracking convenience initializers and mutators
+// MARK: AiTracking convenience initializers and mutators
 
-extension AITracking {
+extension AiTracking {
     init(data: Data) throws {
-        self = try newJSONDecoder().decode(AITracking.self, from: data)
+        self = try newJSONDecoder().decode(AiTracking.self, from: data)
     }
 
     init(_ json: String, using encoding: String.Encoding = .utf8) throws {
@@ -8606,8 +7959,8 @@ extension AITracking {
         undoCount: Int?? = nil,
         visionTitle: String?? = nil,
         visionTitleAccepted: Bool?? = nil
-    ) -> AITracking {
-        return AITracking(
+    ) -> AiTracking {
+        return AiTracking(
             undoCount: undoCount ?? self.undoCount,
             visionTitle: visionTitle ?? self.visionTitle,
             visionTitleAccepted: visionTitleAccepted ?? self.visionTitleAccepted
@@ -8622,12 +7975,6 @@ extension AITracking {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PostToWonniResponse
 struct PostToWonniResponse: Codable, Equatable, Sendable {
@@ -8680,12 +8027,6 @@ extension PostToWonniResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ProductDoc
 struct ProductDoc: Codable, Equatable, Sendable {
@@ -8759,12 +8100,6 @@ extension ProductDoc {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - OptionElement
 struct OptionElement: Codable, Equatable, Sendable {
     let id: String?
@@ -8816,12 +8151,6 @@ extension OptionElement {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Variant
 struct Variant: Codable, Equatable, Sendable {
@@ -8915,12 +8244,6 @@ extension Variant {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - VariantCrossPostListingIds
 struct VariantCrossPostListingIds: Codable, Equatable, Sendable {
     let ebay: String?
@@ -8976,12 +8299,6 @@ extension VariantCrossPostListingIds {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - VariantCrossPostStatus
 struct VariantCrossPostStatus: Codable, Equatable, Sendable {
@@ -9039,12 +8356,6 @@ extension VariantCrossPostStatus {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ProductUpdateRequest
 struct ProductUpdateRequest: Codable, Sendable {
     let fields: ProductUpdateRequestFields
@@ -9093,14 +8404,9 @@ extension ProductUpdateRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ProductUpdateRequestFields
 struct ProductUpdateRequestFields: Codable, Sendable {
+    let autoLower: AutoLower?
     let brand: String?
     let condition: String?
     let description: String?
@@ -9121,6 +8427,7 @@ struct ProductUpdateRequestFields: Codable, Sendable {
     let widthIn: Double?
 
     enum CodingKeys: String, CodingKey {
+        case autoLower = "autoLower"
         case brand = "brand"
         case condition = "condition"
         case description = "description"
@@ -9161,6 +8468,7 @@ extension ProductUpdateRequestFields {
     }
 
     func with(
+        autoLower: AutoLower?? = nil,
         brand: String?? = nil,
         condition: String?? = nil,
         description: String?? = nil,
@@ -9181,6 +8489,7 @@ extension ProductUpdateRequestFields {
         widthIn: Double?? = nil
     ) -> ProductUpdateRequestFields {
         return ProductUpdateRequestFields(
+            autoLower: autoLower ?? self.autoLower,
             brand: brand ?? self.brand,
             condition: condition ?? self.condition,
             description: description ?? self.description,
@@ -9211,11 +8520,57 @@ extension ProductUpdateRequestFields {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
+// MARK: - AutoLower
+struct AutoLower: Codable, Equatable, Sendable {
+    let amount: Double
+    let everyDays: Double
+    let minPrice: Double
+
+    enum CodingKeys: String, CodingKey {
+        case amount = "amount"
+        case everyDays = "everyDays"
+        case minPrice = "minPrice"
+    }
+}
+
+// MARK: AutoLower convenience initializers and mutators
+
+extension AutoLower {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(AutoLower.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        amount: Double? = nil,
+        everyDays: Double? = nil,
+        minPrice: Double? = nil
+    ) -> AutoLower {
+        return AutoLower(
+            amount: amount ?? self.amount,
+            everyDays: everyDays ?? self.everyDays,
+            minPrice: minPrice ?? self.minPrice
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
 
 // MARK: - ProductUpdateResponse
 struct ProductUpdateResponse: Codable, Equatable, Sendable {
@@ -9273,12 +8628,6 @@ extension ProductUpdateResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - PushEbayQuantityUpdateRequest
 struct PushEbayQuantityUpdateRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -9327,12 +8676,6 @@ extension PushEbayQuantityUpdateRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - PushEbayQuantityUpdateResponse
 struct PushEbayQuantityUpdateResponse: Codable, Equatable, Sendable {
     let outcome: PushEbayQuantityUpdateResponseOutcome
@@ -9378,16 +8721,10 @@ extension PushEbayQuantityUpdateResponse {
 }
 
 enum PushEbayQuantityUpdateResponseOutcome: String, Codable, Equatable, Sendable {
-    case failed = "failed"
-    case skipped = "skipped"
     case updated = "updated"
+    case skipped = "skipped"
+    case failed = "failed"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PushProductEditsRequest
 struct PushProductEditsRequest: Codable, Equatable, Sendable {
@@ -9432,12 +8769,6 @@ extension PushProductEditsRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PushProductEditsResponse
 struct PushProductEditsResponse: Codable, Equatable, Sendable {
@@ -9491,12 +8822,6 @@ extension PushProductEditsResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - PushProductEditsResponseFailed
 struct PushProductEditsResponseFailed: Codable, Equatable, Sendable {
     let error: String
@@ -9544,12 +8869,6 @@ extension PushProductEditsResponseFailed {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ReassignSaleStageRequest
 struct ReassignSaleStageRequest: Codable, Equatable, Sendable {
@@ -9599,12 +8918,6 @@ extension ReassignSaleStageRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ReassignSaleStageResponse
 struct ReassignSaleStageResponse: Codable, Equatable, Sendable {
     let count: Int
@@ -9652,12 +8965,6 @@ extension ReassignSaleStageResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RecordMercariSalesBatchRequest
 struct RecordMercariSalesBatchRequest: Codable, Equatable, Sendable {
@@ -9715,12 +9022,6 @@ extension RecordMercariSalesBatchRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - LinkValue
 struct LinkValue: Codable, Equatable, Sendable {
     let productId: String
@@ -9768,12 +9069,6 @@ extension LinkValue {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RecordMercariSalesBatchResponse
 struct RecordMercariSalesBatchResponse: Codable, Equatable, Sendable {
@@ -9830,12 +9125,6 @@ extension RecordMercariSalesBatchResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RecordSaleRequest
 struct RecordSaleRequest: Codable, Equatable, Sendable {
@@ -9953,12 +9242,6 @@ extension RecordSaleRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RecordSaleRequestBuyerAddress
 struct RecordSaleRequestBuyerAddress: Codable, Equatable, Sendable {
     let city: String?
@@ -10028,18 +9311,12 @@ extension RecordSaleRequestBuyerAddress {
 }
 
 enum SaleCarrier: String, Codable, Equatable, Sendable {
-    case dhl = "DHL"
-    case fedEx = "FedEx"
-    case other = "other"
-    case ups = "UPS"
     case usps = "USPS"
+    case ups = "UPS"
+    case fedEx = "FedEx"
+    case dhl = "DHL"
+    case other = "other"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RecordSaleResponse
 struct RecordSaleResponse: Codable, Equatable, Sendable {
@@ -10092,12 +9369,6 @@ extension RecordSaleResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RecordSaleResponseCascade
 struct RecordSaleResponseCascade: Codable, Equatable, Sendable {
@@ -10159,12 +9430,6 @@ extension RecordSaleResponseCascade {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RecordWeverseOrderPlacedRequest
 struct RecordWeverseOrderPlacedRequest: Codable, Equatable, Sendable {
     let costPaid: Double
@@ -10217,12 +9482,6 @@ extension RecordWeverseOrderPlacedRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RecordWeverseOrderPlacedResponse
 struct RecordWeverseOrderPlacedResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -10266,12 +9525,6 @@ extension RecordWeverseOrderPlacedResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RemovePhotoBackgroundRequest
 struct RemovePhotoBackgroundRequest: Codable, Equatable, Sendable {
@@ -10325,12 +9578,6 @@ extension RemovePhotoBackgroundRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RemovePhotoBackgroundResponse
 struct RemovePhotoBackgroundResponse: Codable, Equatable, Sendable {
     let imageBase64: String?
@@ -10383,12 +9630,6 @@ extension RemovePhotoBackgroundResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RemoveProductBackgroundsRequest
 struct RemoveProductBackgroundsRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -10436,12 +9677,6 @@ extension RemoveProductBackgroundsRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - RemoveProductBackgroundsResponse
 struct RemoveProductBackgroundsResponse: Codable, Equatable, Sendable {
@@ -10499,12 +9734,6 @@ extension RemoveProductBackgroundsResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RestockAndCascadeRequest
 struct RestockAndCascadeRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -10557,12 +9786,6 @@ extension RestockAndCascadeRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - RestockAndCascadeResponse
 struct RestockAndCascadeResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -10606,12 +9829,6 @@ extension RestockAndCascadeResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ReviewMercariSalesRequest
 struct ReviewMercariSalesRequest: Codable, Equatable, Sendable {
@@ -10665,12 +9882,6 @@ extension ReviewMercariSalesRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ReviewMercariSalesRequestItem
 struct ReviewMercariSalesRequestItem: Codable, Equatable, Sendable {
     let mercariItemId: String
@@ -10714,12 +9925,6 @@ extension ReviewMercariSalesRequestItem {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - ReviewMercariSalesResponse
 struct ReviewMercariSalesResponse: Codable, Equatable, Sendable {
@@ -10777,12 +9982,6 @@ extension ReviewMercariSalesResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ReviewMercariSalesResponseInbox
 struct ReviewMercariSalesResponseInbox: Codable, Equatable, Sendable {
     let discarded: [PurpleDiscarded]
@@ -10830,12 +10029,6 @@ extension ReviewMercariSalesResponseInbox {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - PurpleDiscarded
 struct PurpleDiscarded: Codable, Equatable, Sendable {
@@ -10908,12 +10101,6 @@ extension PurpleDiscarded {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - TentacledItem
 struct TentacledItem: Codable, Equatable, Sendable {
@@ -11007,12 +10194,6 @@ extension TentacledItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - PurplePending
 struct PurplePending: Codable, Equatable, Sendable {
     let inboxState: InboxState
@@ -11084,12 +10265,6 @@ extension PurplePending {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - StickyItem
 struct StickyItem: Codable, Equatable, Sendable {
@@ -11182,12 +10357,6 @@ extension StickyItem {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SaleDoc
 struct SaleDoc: Codable, Equatable, Sendable {
@@ -11353,12 +10522,6 @@ extension SaleDoc {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - SaleDocBuyerAddress
 struct SaleDocBuyerAddress: Codable, Equatable, Sendable {
     let city: String?
@@ -11427,12 +10590,6 @@ extension SaleDocBuyerAddress {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - SaleDocCreatedAt
 struct SaleDocCreatedAt: Codable, Equatable, Sendable {
     let nanoseconds: Int
@@ -11480,12 +10637,6 @@ extension SaleDocCreatedAt {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - DeletedAt
 struct DeletedAt: Codable, Equatable, Sendable {
@@ -11535,12 +10686,6 @@ extension DeletedAt {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - ShippedAt
 struct ShippedAt: Codable, Equatable, Sendable {
     let nanoseconds: Int
@@ -11588,12 +10733,6 @@ extension ShippedAt {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SoldAt
 struct SoldAt: Codable, Equatable, Sendable {
@@ -11644,18 +10783,12 @@ extension SoldAt {
 }
 
 enum SaleDocSource: String, Codable, Equatable, Sendable {
-    case crossPostDrift = "cross-post-drift"
-    case ebayPoll = "ebay-poll"
-    case etsyPoll = "etsy-poll"
     case manual = "manual"
     case mercariScan = "mercari-scan"
+    case ebayPoll = "ebay-poll"
+    case etsyPoll = "etsy-poll"
+    case crossPostDrift = "cross-post-drift"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - UpdatedAt
 struct UpdatedAt: Codable, Equatable, Sendable {
@@ -11705,12 +10838,6 @@ extension UpdatedAt {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - SetMercariSalesDiscardedRequest
 struct SetMercariSalesDiscardedRequest: Codable, Equatable, Sendable {
     let discarded: Bool
@@ -11758,12 +10885,6 @@ extension SetMercariSalesDiscardedRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SetMercariSalesDiscardedRequestItem
 struct SetMercariSalesDiscardedRequestItem: Codable, Equatable, Sendable {
@@ -11821,12 +10942,6 @@ extension SetMercariSalesDiscardedRequestItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - SetMercariSalesDiscardedResponse
 struct SetMercariSalesDiscardedResponse: Codable, Equatable, Sendable {
     let updated: Int
@@ -11870,12 +10985,6 @@ extension SetMercariSalesDiscardedResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - StartPostJobRequest
 struct StartPostJobRequest: Codable, Equatable, Sendable {
@@ -11925,12 +11034,6 @@ extension StartPostJobRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - StartPostJobResponse
 struct StartPostJobResponse: Codable, Equatable, Sendable {
     let alreadyRunning: Bool
@@ -11978,12 +11081,6 @@ extension StartPostJobResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SuggestEtsyCategoryRequest
 struct SuggestEtsyCategoryRequest: Codable, Equatable, Sendable {
@@ -12037,12 +11134,6 @@ extension SuggestEtsyCategoryRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - SuggestEtsyCategoryResponse
 struct SuggestEtsyCategoryResponse: Codable, Equatable, Sendable {
     let taxonomyId: Double
@@ -12090,12 +11181,6 @@ extension SuggestEtsyCategoryResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SyncPurchaseOrdersResponse
 struct SyncPurchaseOrdersResponse: Codable, Equatable, Sendable {
@@ -12145,12 +11230,6 @@ extension SyncPurchaseOrdersResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - SyncSalesPlatformError
 struct SyncSalesPlatformError: Codable, Equatable, Sendable {
     let message: String
@@ -12198,12 +11277,6 @@ extension SyncSalesPlatformError {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SyncSalesRequest
 struct SyncSalesRequest: Codable, Equatable, Sendable {
@@ -12258,12 +11331,6 @@ enum SyncSalesRequestPlatform: String, Codable, Equatable, Sendable {
     case etsy = "etsy"
     case tiktok = "tiktok"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - SyncSalesResponse
 struct SyncSalesResponse: Codable, Equatable, Sendable {
@@ -12321,12 +11388,6 @@ extension SyncSalesResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TextToListingsRequest
 struct TextToListingsRequest: Codable, Equatable, Sendable {
     let context: String?
@@ -12382,12 +11443,6 @@ extension TextToListingsRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - TextToListingsResponse
 struct TextToListingsResponse: Codable, Equatable, Sendable {
@@ -12461,12 +11516,6 @@ extension TextToListingsResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TextToListingsResponseLink
 struct TextToListingsResponseLink: Codable, Equatable, Sendable {
     let error: String?
@@ -12526,12 +11575,6 @@ extension TextToListingsResponseLink {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - TextToListingsResponseNeedsDecision
 struct TextToListingsResponseNeedsDecision: Codable, Equatable, Sendable {
@@ -12593,12 +11636,6 @@ extension TextToListingsResponseNeedsDecision {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokCreateListingRequest
 struct TiktokCreateListingRequest: Codable, Equatable, Sendable {
     let categoryId: String?
@@ -12650,12 +11687,6 @@ extension TiktokCreateListingRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - TiktokCreateListingResponse
 struct TiktokCreateListingResponse: Codable, Equatable, Sendable {
@@ -12709,12 +11740,6 @@ extension TiktokCreateListingResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokDeleteListingRequest
 struct TiktokDeleteListingRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -12759,12 +11784,6 @@ extension TiktokDeleteListingRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokDeleteListingResponse
 struct TiktokDeleteListingResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -12808,12 +11827,6 @@ extension TiktokDeleteListingResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - TiktokMarkShippedRequest
 struct TiktokMarkShippedRequest: Codable, Equatable, Sendable {
@@ -12871,12 +11884,6 @@ extension TiktokMarkShippedRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokMarkShippedResponse
 struct TiktokMarkShippedResponse: Codable, Equatable, Sendable {
     let packageId: String?
@@ -12925,12 +11932,6 @@ extension TiktokMarkShippedResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokShippingProvidersRequest
 struct TiktokShippingProvidersRequest: Codable, Equatable, Sendable {
     let saleId: String
@@ -12975,12 +11976,6 @@ extension TiktokShippingProvidersRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokShippingProvidersResponse
 struct TiktokShippingProvidersResponse: Codable, Equatable, Sendable {
     let providers: [Provider]
@@ -13024,12 +12019,6 @@ extension TiktokShippingProvidersResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Provider
 struct Provider: Codable, Equatable, Sendable {
@@ -13079,12 +12068,6 @@ extension Provider {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - TiktokSuggestCategoryRequest
 struct TiktokSuggestCategoryRequest: Codable, Equatable, Sendable {
     let categoryId: String?
@@ -13132,12 +12115,6 @@ extension TiktokSuggestCategoryRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - TiktokSuggestCategoryResponse
 struct TiktokSuggestCategoryResponse: Codable, Equatable, Sendable {
@@ -13207,12 +12184,6 @@ extension TiktokSuggestCategoryResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UndoMercariAutoImportRequest
 struct UndoMercariAutoImportRequest: Codable, Equatable, Sendable {
     let items: [UndoMercariAutoImportRequestItem]
@@ -13256,12 +12227,6 @@ extension UndoMercariAutoImportRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - UndoMercariAutoImportRequestItem
 struct UndoMercariAutoImportRequestItem: Codable, Equatable, Sendable {
@@ -13311,12 +12276,6 @@ extension UndoMercariAutoImportRequestItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UndoMercariAutoImportResponse
 struct UndoMercariAutoImportResponse: Codable, Equatable, Sendable {
     let inbox: UndoMercariAutoImportResponseInbox
@@ -13365,12 +12324,6 @@ extension UndoMercariAutoImportResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UndoMercariAutoImportResponseInbox
 struct UndoMercariAutoImportResponseInbox: Codable, Equatable, Sendable {
     let discarded: [FluffyDiscarded]
@@ -13418,12 +12371,6 @@ extension UndoMercariAutoImportResponseInbox {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - FluffyDiscarded
 struct FluffyDiscarded: Codable, Equatable, Sendable {
@@ -13496,12 +12443,6 @@ extension FluffyDiscarded {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - IndigoItem
 struct IndigoItem: Codable, Equatable, Sendable {
@@ -13595,12 +12536,6 @@ extension IndigoItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - FluffyPending
 struct FluffyPending: Codable, Equatable, Sendable {
     let inboxState: InboxState
@@ -13672,12 +12607,6 @@ extension FluffyPending {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - IndecentItem
 struct IndecentItem: Codable, Equatable, Sendable {
@@ -13771,12 +12700,6 @@ extension IndecentItem {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UpdateMercariListingStatusRequest
 struct UpdateMercariListingStatusRequest: Codable, Equatable, Sendable {
     let category: String?
@@ -13863,17 +12786,11 @@ extension UpdateMercariListingStatusRequest {
 
 enum UpdateMercariListingStatusRequestStatus: String, Codable, Equatable, Sendable {
     case active = "active"
-    case draft = "draft"
-    case error = "error"
     case inactive = "inactive"
     case sold = "sold"
+    case error = "error"
+    case draft = "draft"
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - UpdateMercariListingStatusResponse
 struct UpdateMercariListingStatusResponse: Codable, Equatable, Sendable {
@@ -13919,12 +12836,6 @@ extension UpdateMercariListingStatusResponse {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UpdateSaleStagesRequest
 struct UpdateSaleStagesRequest: Codable, Equatable, Sendable {
     let stages: [Stage]
@@ -13968,12 +12879,6 @@ extension UpdateSaleStagesRequest {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - Stage
 struct Stage: Codable, Equatable, Sendable {
@@ -14027,12 +12932,6 @@ extension Stage {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UpdateSaleStagesResponse
 struct UpdateSaleStagesResponse: Codable, Equatable, Sendable {
     let ok: Bool
@@ -14076,12 +12975,6 @@ extension UpdateSaleStagesResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - UpdateSaleStatusRequest
 struct UpdateSaleStatusRequest: Codable, Equatable, Sendable {
@@ -14131,12 +13024,6 @@ extension UpdateSaleStatusRequest {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - UpdateSaleStatusResponse
 struct UpdateSaleStatusResponse: Codable, Equatable, Sendable {
     let success: Bool
@@ -14180,12 +13067,6 @@ extension UpdateSaleStatusResponse {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - VariantClass
 struct VariantClass: Codable, Equatable, Sendable {
@@ -14279,12 +13160,6 @@ extension VariantClass {
     }
 }
 
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
-
 // MARK: - VariantCrossPostListingIdsClass
 struct VariantCrossPostListingIdsClass: Codable, Equatable, Sendable {
     let ebay: String?
@@ -14340,12 +13215,6 @@ extension VariantCrossPostListingIdsClass {
         return String(data: try self.jsonData(), encoding: encoding)
     }
 }
-
-//
-// Hashable or Equatable:
-// The compiler will not be able to synthesize the implementation of Hashable or Equatable
-// for types that require the use of JSONAny, nor will the implementation of Hashable be
-// synthesized for types that have collections (such as arrays or dictionaries).
 
 // MARK: - VariantCrossPostStatusClass
 struct VariantCrossPostStatusClass: Codable, Equatable, Sendable {
@@ -14423,18 +13292,14 @@ func newJSONEncoder() -> JSONEncoder {
 
 // MARK: - Encode/decode helpers
 
-class JSONNull: Codable, Hashable {
+final class JSONNull: Codable, Hashable, Sendable {
 
     public static func == (lhs: JSONNull, rhs: JSONNull) -> Bool {
         return true
     }
 
-    public var hashValue: Int {
-        return 0
-    }
-
     public func hash(into hasher: inout Hasher) {
-        // No-op
+        hasher.combine(0)
     }
 
     public init() {}
@@ -14666,3 +13531,5 @@ class JSONAny: Codable {
         }
     }
 }
+
+// Generated by https://quicktype.io

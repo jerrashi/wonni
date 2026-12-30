@@ -359,4 +359,20 @@ enum MercariFormJS {
         return seen.slice(0, 12).join(', ');
     })();
     """#
+
+    /// Auto-lower price: changes only the price on the edit form. Takes `price` (whole
+    /// dollars, as text). Returns `ok`, `unchanged` (already there) or `no-price`.
+    static let setPriceOnly = #"""
+    var el = document.querySelector('input[data-testid="Price"]');
+    if (!el) { return 'no-price'; }
+    var number = function() { return parseFloat(el.value.replace(/[^0-9.]/g, '')); };
+    if (number() === parseFloat(price)) { return 'unchanged'; }
+    var last = el.value;
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, price);
+    if (el._valueTracker) { el._valueTracker.setValue(last); }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.focus(); el.blur();
+    return number() === parseFloat(price) ? 'ok' : 'no-price';
+    """#
 }

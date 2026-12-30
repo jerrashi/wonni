@@ -21,6 +21,7 @@ import { orderProducts, moveId } from "../lib/productOrder";
 import { splitSoldOut } from "../lib/soldOut";
 import SoldOutSection from "../components/SoldOutSection";
 import { platformName, platformShortName } from "../lib/platforms";
+import { nextDropText } from "../lib/autoLower";
 import Modal from "../components/ui/Modal";
 
 // Phone / PC tag, shown only while phone drafts are mixed in (see lib/draftOrigin.js).
@@ -435,7 +436,7 @@ function ProductRow({ product, selected = false, onSelect = null, selectMode = f
         {showOrigin && <OriginTag product={product} />}
       </div>
       <div className="draft-tile-price">
-        {typeof product.listingPrice === "number" && !waiting ? `$${product.listingPrice.toFixed(2)}` : "No price"}
+        {typeof product.listingPrice === "number" && !waiting ? `$${product.listingPrice.toFixed(2)}${nextDropText(product)}` : "No price"}
       </div>
       <div className="draft-tile-strip">
         {(product.images ?? []).slice(0, 8).map((url) => <img key={url} src={url} alt="" loading="lazy" />)}
@@ -563,7 +564,7 @@ function ProductCard({ product, selected = false, onSelect = null, selectMode = 
 
           <div className="product-card-price-row">
             <span className="product-card-price">
-              {typeof product.listingPrice === "number" ? `$${product.listingPrice.toFixed(2)}` : "No price"}
+              {typeof product.listingPrice === "number" ? `$${product.listingPrice.toFixed(2)}${nextDropText(product)}` : "No price"}
             </span>
             {(product.quantity ?? 1) > 1 && <span className="product-card-qty">Qty {product.quantity}</span>}
           </div>

@@ -220,3 +220,85 @@ final class ListingEditFieldsTests: XCTestCase {
         XCTAssertTrue(ProductRepository.mercariComparePatch(price: 0, title: nil, description: nil).isEmpty)
     }
 }
+
+/// Auto-lower price: same cases as web/src/lib/autoLower.test.js.
+final class AutoLowerTests: XCTestCase {
+    private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 12))!
+    private let jan1 = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 12))!
+    private let fields = AutoLowerFields(AutoLowerSchedule(amount: 2, everyDays: 3, minPrice: 27))
+
+    private func product(_ extra: [String: Any] = [:]) -> [String: Any] {
+        ["listingPrice": 40, "autoLower": ["amount": 2, "everyDays": 3, "minPrice": 27],
+         "autoLowerState": ["nextAt": jan1.timeIntervalSince1970 * 1000, "nextPrice": 38]].merging(extra) { _, new in new }
+    }
+
+    func testSummaryMatchesTheWeb() {
+        func text(_ f: AutoLowerFields, _ price: Double?, paid: Double? = nil, draft: Bool = false, status: AutoLowerStatus? = nil) -> String {
+            AutoLowerText.summary(f, price: price, paid: paid, isDraft: draft, status: status, now: now).text
+        }
+        XCTAssertEqual(text(fields, 40), "Next drop Jan 2 to $38. Reaches $27 on Jan 20.")
+        XCTAssertEqual(text(fields, 40, draft: true), "Drops to $38 3 days after you post it, down to $27 after 21 days.")
+        XCTAssertEqual(text(fields, 28.5), "Next drop Jan 2 to $27.")
+        XCTAssertEqual(text(fields, 27), "At your minimum price.")
+        XCTAssertEqual(text(fields, 28, paid: 30), "Next drop Jan 2 to $27. The minimum is below the $30 you paid.")
+        let status = AutoLowerStatus(product: product())
+        XCTAssertTrue(text(fields, 40, status: status).hasPrefix("Next drop Jan 1 to $38."), "the planned date holds")
+        XCTAssertTrue(text(fields, 41, status: status).hasPrefix("Next drop Jan 2 to $39."), "a new price restarts the wait")
+        XCTAssertEqual(status?.tileText, " · $38 on Jan 1")
+    }
+
+    func testAnUnfinishedScheduleCannotBeSaved() {
+        XCTAssertNotNil(AutoLowerFields().error(price: 40))
+        XCTAssertNotNil(fields.error(price: 20))
+        XCTAssertNil(fields.error(price: 27), "a finished schedule still saves")
+        XCTAssertNil(fields.error(price: nil), "a draft can wait for its price")
+    }
+
+    func testProblemsAndOff() {
+        XCTAssertNil(AutoLowerStatus(product: product(["autoLower": NSNull()])))
+        let status = AutoLowerStatus(product: product([
+            "autoLowerState": ["error": "ebay: no"], "mercariPrice": ["items": [["mercariId": "m1", "price": 38]]]
+        ]))
+        XCTAssertEqual(status?.problems.count, 2)
+        XCTAssertEqual(status?.tileText, "")
+    }
+
+    func testEditListingSendsPriceAndScheduleOnlyWhenEdited() {
+        var original = DraftEditFields()
+        original.priceText = "40.00"
+        original.autoLower = fields
+        var edited = original
+        edited.title = "New"
+        var patch = ProductRepository.listingEditPatch(from: edited, original: original, photoPaths: [], sendPaid: false) { $0 }
+        XCTAssertNil(patch["listingPrice"], "a drop made while Edit was open must not be undone")
+        XCTAssertNil(patch["autoLower"])
+        edited.priceText = "45"
+        edited.autoLower = nil
+        patch = ProductRepository.listingEditPatch(from: edited, original: original, photoPaths: [], sendPaid: false) { $0 }
+        XCTAssertEqual(patch["listingPrice"] as? Double, 45)
+        XCTAssertTrue(patch["autoLower"] is NSNull)
+    }
+
+    func testDraftKeepsTheScheduleAndSendsIt() {
+        let item = Item(firestoreListingId: "p1")
+        XCTAssertTrue(ProductRepository.draftEditPatch(from: item)["autoLower"] is NSNull)
+        var form = DraftEditFields(item: item)
+        form.autoLower = fields
+        form.apply(to: item)
+        XCTAssertEqual(DraftEditFields(item: item).autoLower, fields)
+        let sent = ProductRepository.draftEditPatch(from: item)["autoLower"] as? [String: Any]
+        XCTAssertEqual(sent?["amount"] as? Double, 2)
+        XCTAssertEqual(sent?["everyDays"] as? Int, 3)
+        XCTAssertEqual(sent?["minPrice"] as? Double, 27)
+    }
+
+    func testQueuedMercariPrices() {
+        let jobs = MercariPriceJob.jobs(productId: "p1", product: [
+            "title": "Tee", "mercariPrice": ["pending": true, "items": [["mercariId": "m1", "price": 38], ["mercariId": "", "price": 5]]]
+        ])
+        XCTAssertEqual(jobs, [MercariPriceJob(productId: "p1", title: "Tee", mercariId: "m1", price: 38, smartPricing: nil)])
+        let body = ProductRepository.mercariStateRequest(productId: "p1", action: .priceUpdated, mercariId: "m1", price: 38)
+        XCTAssertEqual(body["price"] as? Double, 38)
+        XCTAssertEqual(body["action"] as? String, "priceUpdated")
+    }
+}

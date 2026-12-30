@@ -64,6 +64,7 @@ const { postToWonni } = require("./wonni_listing");
 const { deleteProductEverywhere } = require("./cascade_delete");
 const { pushProductEdits } = require("./push_product_edits");
 const { productUpdate } = require("./product_update");
+const { autoLowerPrices } = require("./auto_lower");
 const { removePhotoBackground, removeProductBackgrounds } = require("./remove_background");
 const { startPostJob, onPostJobCreated } = require("./post_jobs");
 const { watchStockSourcesScheduled } = require("./stock_watch");
@@ -179,6 +180,7 @@ module.exports = {
   deleteProductEverywhere,
   pushProductEdits,
   productUpdate,
+  autoLowerPrices,
   removePhotoBackground,
   removeProductBackgrounds,
   startPostJob,

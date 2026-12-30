@@ -623,6 +623,7 @@ struct DraftEditSheet: View {
                     saveToDraft()
                     dismiss()
                 }
+                .disabled(fields.autoLowerError != nil)
                 .accessibilityIdentifier("draftEditSaveButton")
             }
             .onChange(of: fields) { _, newValue in

@@ -94,3 +94,27 @@ test("leaving while a photo uploads asks first, and Discard saves nothing", asyn
   await page.waitForTimeout(1500);
   expect(await writes(page)).toEqual([]);
 });
+
+test("auto-lower waits for Save, refuses an unfinished schedule, and Discard drops it", async ({ page }) => {
+  await open(page);
+  const toggle = page.getByRole("switch", { name: "Auto-lower price" });
+  await toggle.click();
+  await page.getByLabel("Lower by").fill("2");
+  await saveButton(page).click();
+  await expect(page.getByText("Not saved")).toBeVisible();
+  expect(await writes(page)).toEqual([]);
+
+  await page.getByLabel("Minimum price").fill("12.5");
+  await expect(page.getByText(/Next drop .* to \$18\. Reaches \$12\.50 on/)).toBeVisible();
+  await saveButton(page).click();
+  await expect(discardButton(page)).toBeHidden();
+  const saved = await writes(page);
+  expect(saved).toHaveLength(1);
+  expect(saved[0].data.fields).toEqual({ autoLower: { amount: 2, everyDays: 3, minPrice: 12.5 } });
+
+  await toggle.click();
+  await expect(page.getByLabel("Lower by")).toBeHidden();
+  await discardButton(page).click();
+  await expect(page.getByLabel("Lower by")).toHaveValue("2");
+  expect(await writes(page)).toHaveLength(1);
+});

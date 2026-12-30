@@ -179,6 +179,9 @@ struct UserListing: Identifiable, Codable {
     // ── Identity ──────────────────────────────────────────────────────────────
     @DocumentID var id: String?
     var userId: String              // FK → /users/{userId}
+    /// The planned price drop, filled in from products/{id} for the seller's own list.
+    /// Never on listings/{id}: buyers can read that.
+    var autoLowerTileText: String?
     var catalogItemId: String       // FK → /catalog/{catalogItemId}
 
     // ── Inventory references ──────────────────────────────────────────────────

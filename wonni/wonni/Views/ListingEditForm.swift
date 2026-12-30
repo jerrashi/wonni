@@ -25,6 +25,9 @@ struct ListingEditForm<Photos: View, Variations: View, Trailing: View>: View {
     /// After the form (posted: Post to, Mark as sold out).
     @ViewBuilder var trailing: () -> Trailing
 
+    /// The stored auto-lower plan of a posted item.
+    var autoLowerStatus: AutoLowerStatus?
+
     @State private var showMore = false
     @AppStorage("mercariKeepSmartPricing") private var accountSmartPricing = false
 
@@ -60,6 +63,8 @@ struct ListingEditForm<Photos: View, Variations: View, Trailing: View>: View {
                 }
             }
 
+            autoLowerSection
+
             Section("Condition") {
                 ConditionChips(selection: $fields.condition)
             }
@@ -91,6 +96,37 @@ struct ListingEditForm<Photos: View, Variations: View, Trailing: View>: View {
     }
 
     // MARK: More details
+
+    private var autoLowerSection: some View {
+        Section {
+            Toggle("Auto-lower price", isOn: Binding(
+                get: { fields.autoLower != nil },
+                set: { fields.autoLower = $0 ? AutoLowerFields() : nil }
+            ))
+            .accessibilityIdentifier("autoLowerToggle")
+            if let autoLower = fields.autoLower {
+                moneyRow("Lower by", text: autoLowerBinding(\.amountText, ""), id: "autoLowerAmountField")
+                Picker("Every", selection: autoLowerBinding(\.everyDays, 3)) {
+                    ForEach(AutoLowerSchedule.intervals, id: \.self) { Text("\($0) days").tag($0) }
+                }
+                .pickerStyle(.menu)
+                moneyRow("Minimum price", text: autoLowerBinding(\.minText, ""), id: "autoLowerMinField")
+                let summary = AutoLowerText.summary(autoLower, price: fields.price, paid: fields.paid,
+                                                    isDraft: kind == .draft, status: autoLowerStatus)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(summary.text)
+                        .foregroundStyle(summary.warn ? .orange : .secondary)
+                        .accessibilityIdentifier("autoLowerSummary")
+                    ForEach(autoLowerStatus?.problems ?? [], id: \.self) { Text($0).foregroundStyle(.orange) }
+                }
+                .font(.footnote)
+            }
+        }
+    }
+
+    private func autoLowerBinding<Value>(_ key: WritableKeyPath<AutoLowerFields, Value>, _ empty: Value) -> Binding<Value> {
+        Binding(get: { fields.autoLower?[keyPath: key] ?? empty }, set: { fields.autoLower?[keyPath: key] = $0 })
+    }
 
     @ViewBuilder private var moreDetails: some View {
         Section {

@@ -732,3 +732,51 @@ extension SellingFlowTests {
         XCTAssertEqual(app.state, .runningForeground)
     }
 }
+
+extension SellingFlowTests {
+    /// Auto-lower price on Edit: Save waits for a whole schedule, and the draft keeps it.
+    func testAutoLowerPriceOnDraftEdit() throws {
+        app.tabBars.buttons["Sell"].tap()
+        let galleryButton = app.buttons["cameraGalleryButton"]
+        XCTAssert(galleryButton.waitForExistence(timeout: 5))
+        galleryButton.tap()
+        app.tap()
+        waitForPhotoGridItem(reopeningVia: galleryButton).tap()
+        app.buttons.matching(identifier: "draftsCarousel").firstMatch.tap()
+        let backButton = app.buttons["pickerBackButton"]
+        XCTAssert(backButton.waitForExistence(timeout: 5))
+        backButton.tap()
+        app.buttons["cameraProceedButton"].tap()
+
+        let pencil = app.buttons.matching(identifier: "draftEditButton").firstMatch
+        XCTAssert(pencil.waitForExistence(timeout: 10))
+        pencil.tap()
+        let price = app.textFields["editPriceField"]
+        XCTAssert(price.waitForExistence(timeout: 10))
+        price.tap()
+        price.typeText("40")
+
+        let toggle = app.switches["autoLowerToggle"]
+        for _ in 0..<4 where !toggle.isHittable { app.swipeUp() }
+        toggle.switches.firstMatch.tap()
+        let save = app.buttons["draftEditSaveButton"]
+        XCTAssertFalse(save.isEnabled, "A schedule with no amounts can't be saved")
+        app.textFields["autoLowerAmountField"].tap()
+        app.textFields["autoLowerAmountField"].typeText("2")
+        app.textFields["autoLowerMinField"].tap()
+        app.textFields["autoLowerMinField"].typeText("27")
+        let summary = app.staticTexts["Drops to $38 3 days after you post it, down to $27 after 21 days."]
+        XCTAssert(summary.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "auto-lower"
+        shot.lifetime = .keepAlways
+        add(shot)
+        save.tap()
+
+        XCTAssert(pencil.waitForExistence(timeout: 10))
+        pencil.tap()
+        XCTAssert(price.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !summary.exists { app.swipeUp() }
+        XCTAssert(summary.exists, "The saved draft keeps its schedule")
+    }
+}

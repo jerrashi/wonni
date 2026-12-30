@@ -2717,3 +2717,9 @@ span.vp-ph { cursor: default; }
 /* File drop target. */
 .dropzone { border: 2px dashed var(--border); border-radius: var(--radius-md); padding: 24px;
   text-align: center; color: var(--muted); background: var(--surface); }
+
+/* Auto-lower price (AutoLowerFields) */
+.auto-lower { margin-bottom: 12px; }
+.auto-lower-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 6px; }
+.auto-lower-amount { width: 84px; }
+.auto-lower-days { width: auto; }

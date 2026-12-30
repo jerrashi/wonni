@@ -18,6 +18,7 @@
  *   handled          the "go deactivate / re-list on Mercari" reminders are done.
  *   remind           the seller asks for one of those reminders (flags, e.g. relist).
  *   smartPricing     the edit flow reports whether Smart Pricing stayed on.
+ *   priceUpdated     a queued price (auto_lower.js) is now on Mercari (mercariId, price).
  * With variantId, posted / unlink change that size's own listing (whole variants
  * array, never a dotted path) and the listing's marker follows "any size on Mercari".
  *
@@ -30,6 +31,8 @@
 const admin = require("firebase-admin");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { validated } = require("./contracts");
+
+const { mercariPriceWithout } = require("./auto_lower")._internal;
 
 const mercariUrl = (id) => `https://www.mercari.com/us/item/${id}/`;
 const LIVE = new Set(["active", "posted"]);
@@ -63,7 +66,7 @@ const variantOnMercari = (v) => !!(v?.crossPostListingIds?.mercari || LIVE.has(v
  * The two patches for one action. `product` / `listing` are the stored docs (either
  * may be null). Pure, so the rules are tested without Firestore.
  */
-function planMercariState({ product, listing, action, variantId, mercariId, smartPricingLeftOn, includeSizes, flags }) {
+function planMercariState({ product, listing, action, variantId, mercariId, price, smartPricingLeftOn, includeSizes, flags }) {
   const del = admin.firestore.FieldValue.delete();
   const p = {};
   const l = {};
@@ -72,11 +75,18 @@ function planMercariState({ product, listing, action, variantId, mercariId, smar
   const setId = (patch, doc, value) => { patch.crossPostListingIds = withKey(doc?.crossPostListingIds, "mercari", value); };
   const setUrl = (patch, doc, value) => { patch.crossPostUrls = withKey(doc?.crossPostUrls, "mercari", value); };
 
+  // A listing that leaves Mercari here has no price left to update.
+  const dropQueuedPrice = (id, at) => {
+    const left = id ? mercariPriceWithout(product?.mercariPrice, id, at) : undefined;
+    if (left !== undefined) p.mercariPrice = left ?? del;
+  };
+
   if (variantId && (action === "posted" || action === "unlink")) {
     const variants = Array.isArray(product?.variants) ? product.variants : [];
     if (!variants.some((v) => v?.id === variantId)) throw new HttpsError("not-found", "That size isn't on this listing.");
     const next = variants.map((v) => (v?.id === variantId ? variantWithMercari(v, action === "posted" ? mercariId : null) : v));
     p.variants = next;
+    if (action === "unlink") dropQueuedPrice(variants.find((v) => v?.id === variantId)?.crossPostListingIds?.mercari);
     // The Profile list shows Mercari for a per-size post through the listing's marker.
     if (listing) setStatus(l, listing, next.some(variantOnMercari) ? "posted" : undefined);
     return { product: p, listing: l, status: next.some(variantOnMercari) ? "posted" : null };
@@ -110,6 +120,8 @@ function planMercariState({ product, listing, action, variantId, mercariId, smar
         patch.pendingMercariRelist = del;
       }
       if (listing) l.mercariSmartPricingOn = del;
+      if (includeSizes && product?.mercariPrice) p.mercariPrice = del;
+      else dropQueuedPrice(product?.crossPostListingIds?.mercari);
       if (includeSizes && Array.isArray(product?.variants) && product.variants.some(variantOnMercari)) {
         p.variants = product.variants.map((v) => (variantOnMercari(v) ? variantWithMercari(v, null) : v));
       }
@@ -140,6 +152,11 @@ function planMercariState({ product, listing, action, variantId, mercariId, smar
     }
     case "smartPricing": {
       if (listing) l.mercariSmartPricingOn = smartPricingLeftOn ? true : del;
+      break;
+    }
+    case "priceUpdated": {
+      if (!mercariId || price == null) throw new HttpsError("invalid-argument", "priceUpdated needs the Mercari item id and price.");
+      dropQueuedPrice(mercariId, price);
       break;
     }
     default:

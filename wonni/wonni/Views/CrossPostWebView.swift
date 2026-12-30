@@ -3905,6 +3905,8 @@ final class MercariAutoEditState: NSObject, ObservableObject, WKNavigationDelega
 
     /// The listing's own Smart Pricing choice (EditListingSheet toggle); nil = account setting.
     private let smartPricingOverride: Bool?
+    private var priceOnly = false
+    static let signInReason = "Sign in to Mercari first"
 
     init(mercariItemId: String, title: String, listingDescription: String, price: Double, condition: String, manualReason: String? = nil, smartPricing: Bool? = nil) {
         self.mercariItemId = mercariItemId
@@ -3923,12 +3925,31 @@ final class MercariAutoEditState: NSObject, ObservableObject, WKNavigationDelega
         if manualReason != nil { isWebViewVisible = true }
     }
 
+    /// Changes only the price, for a host that shows its own progress (MercariPriceRunner).
+    convenience init(priceOnly price: Double, mercariItemId: String, smartPricing: Bool?) {
+        self.init(mercariItemId: mercariItemId, title: "", listingDescription: "", price: price, condition: "", smartPricing: smartPricing)
+        priceOnly = true
+    }
+
+    /// Starts and waits for the result.
+    func run(timeout: TimeInterval = 90) async -> Phase {
+        start()
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            switch phase {
+            case .success, .manualFallback: return phase
+            case .navigating, .injecting: try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+        return .manualFallback("Mercari took too long")
+    }
+
     func start(photoBase64Strings: [String] = [], photosWereUpdated: Bool = false) {
         guard !hasStarted else { return }
         hasStarted = true
         self.photoBase64Strings = photoBase64Strings
         self.photosWereUpdated = photosWereUpdated
-        if manualReason == nil {
+        if manualReason == nil && !priceOnly {
             AppTaskQueue.shared.begin(id: taskId, label: "Updating Mercari listing…")
         }
         let urlStr = "https://www.mercari.com/sell/edit/\(mercariItemId)/"
@@ -4013,7 +4034,7 @@ final class MercariAutoEditState: NSObject, ObservableObject, WKNavigationDelega
             """)) as? String
             if result == "form" { formReady = true; break }
             if result == "login" {
-                phase = .manualFallback("Sign in to Mercari first")
+                phase = .manualFallback(Self.signInReason)
                 isWebViewVisible = true
                 return
             }
@@ -4063,9 +4084,14 @@ final class MercariAutoEditState: NSObject, ObservableObject, WKNavigationDelega
         return (titleEl ? 'ok' : 'no-title');
         """
         let priceStr = String(format: "%.0f", price)
-        let injectResult = (try? await webView.callJS(injectJS, args: [
+        let injectResult = (try? await webView.callJS(priceOnly ? MercariFormJS.setPriceOnly : injectJS, args: [
             "title": title, "description": listingDescription, "price": priceStr, "conditionTestId": conditionTestId
         ])) as? String ?? "error"
+        // Already at that price (the seller set it by hand): Save would stay disabled.
+        if injectResult == "unchanged" {
+            phase = .success
+            return
+        }
 
         guard injectResult.hasPrefix("ok") else {
             phase = .manualFallback("Couldn't fill form fields — edit manually")
