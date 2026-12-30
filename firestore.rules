@@ -84,7 +84,11 @@ service cloud.firestore {
     // only ever becomes a `listings` doc via the explicit "Post to Wonni"
     // action (see wonni_dropship's postToWonni function), never automatically.
     match /products/{productId} {
-      allow read, write: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow read, delete: if request.auth != null && request.auth.uid == resource.data.userId;
+      // The owner can't be changed: scheduled jobs (auto_lower.js, …) and the app's Mercari
+      // price runner use the marketplace sign-ins of whoever `userId` names (2026-12-30).
+      allow update: if request.auth != null && request.auth.uid == resource.data.userId
+                    && request.resource.data.userId == resource.data.userId;
       // Not at the id of someone else's listing: productUpdate / postToWonni key the
       // listing off the product id (2026-12-11, security review; the functions'
       // client_product_id.js refuses the same ids for imports).

@@ -294,7 +294,7 @@ final class AutoLowerTests: XCTestCase {
 
     func testQueuedMercariPrices() {
         let jobs = MercariPriceJob.jobs(productId: "p1", product: [
-            "title": "Tee", "mercariPrice": ["pending": true, "items": [["mercariId": "m1", "price": 38], ["mercariId": "", "price": 5]]]
+            "title": "Tee", "mercariPrice": ["pending": true, "items": [["mercariId": "m1", "price": 38], ["mercariId": "", "price": 5], ["mercariId": "m1/../x", "price": 5]]]
         ])
         XCTAssertEqual(jobs, [MercariPriceJob(productId: "p1", title: "Tee", mercariId: "m1", price: 38, smartPricing: nil)])
         let body = ProductRepository.mercariStateRequest(productId: "p1", action: .priceUpdated, mercariId: "m1", price: 38)

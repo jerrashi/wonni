@@ -26,7 +26,8 @@ struct MercariPriceJob: Equatable {
     static func jobs(productId: String, product: [String: Any]) -> [MercariPriceJob] {
         let items = (product["mercariPrice"] as? [String: Any])?["items"] as? [[String: Any]] ?? []
         return items.compactMap { item in
-            guard let mercariId = item["mercariId"] as? String, !mercariId.isEmpty,
+            guard let mercariId = item["mercariId"] as? String,
+                  mercariId.range(of: "^m[0-9]+$", options: .regularExpression) != nil, // goes into the page address
                   let price = (item["price"] as? NSNumber)?.doubleValue, price > 0 else { return nil }
             return MercariPriceJob(productId: productId, title: product["title"] as? String ?? "Untitled",
                                    mercariId: mercariId, price: price, smartPricing: product["mercariSmartPricing"] as? Bool)
