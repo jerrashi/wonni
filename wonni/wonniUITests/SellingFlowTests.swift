@@ -746,6 +746,10 @@ extension SellingFlowTests {
             return false
         }
         defer { removeUIInterruptionMonitor(photosInterruption) }
+        // Unsaved edits reopen on the next launch, so a failure here would also fail the retry.
+        addTeardownBlock { @MainActor [app] in
+            if let cancel = app?.buttons["draftEditCancelButton"], cancel.exists { cancel.tap() }
+        }
 
         app.tabBars.buttons["Sell"].tap()
         let galleryButton = app.buttons["cameraGalleryButton"]
@@ -767,10 +771,17 @@ extension SellingFlowTests {
         price.tap()
         price.typeText("40")
 
-        let toggle = app.switches["autoLowerToggle"]
-        for _ in 0..<4 where !toggle.isHittable { app.swipeUp() }
-        toggle.switches.firstMatch.tap()
+        // Slow drags that stop dead: after a swipe the list is still moving, and a tap then
+        // only stops it.
+        let toggle = app.switches["autoLowerToggle"].switches.firstMatch
         let save = app.buttons["draftEditSaveButton"]
+        for _ in 0..<6 where !(toggle.exists && toggle.frame.maxY < save.frame.minY - 20) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        toggle.tap()
+        XCTAssert(app.textFields["autoLowerAmountField"].waitForExistence(timeout: 5), "The switch should open its rows")
         XCTAssertFalse(save.isEnabled, "A schedule with no amounts can't be saved")
         app.textFields["autoLowerAmountField"].tap()
         app.textFields["autoLowerAmountField"].typeText("2")
@@ -784,6 +795,8 @@ extension SellingFlowTests {
         add(shot)
         save.tap()
 
+        // Edit has to be gone first: a tap while it slides away is lost.
+        XCTAssert(save.waitForNonExistence(timeout: 10))
         XCTAssert(pencil.waitForExistence(timeout: 10))
         pencil.tap()
         XCTAssert(price.waitForExistence(timeout: 10))
