@@ -58,7 +58,7 @@ const millis = (v) => (v == null ? null : typeof v === "number" ? v : typeof v.t
 const orders = (db) => db.collection("purchaseOrders");
 
 const shortHash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 24);
-const purchaseIdForSale = (saleId) => `sale_${shortHash(saleId)}`;
+const purchaseIdForSale = (uid, saleId) => `sale_${shortHash(`${uid}|${saleId}`)}`;
 const purchaseIdForRequest = (uid, requestId) => `req_${shortHash(`${uid}|${requestId}`)}`;
 
 /** AliExpress order_status → ours. Unknown statuses keep the current one. */
@@ -126,6 +126,28 @@ async function loadOwned(db, uid, collection, id, what) {
   return data;
 }
 
+/**
+ * The sale a purchase is for, or null. Sale ids can be reused by another account
+ * once a sale is deleted, so a link only counts while the owner still matches.
+ */
+async function linkedSale(db, po, tx = null) {
+  if (!po.saleId) return null;
+  const ref = db.collection("sales").doc(po.saleId);
+  const snap = await (tx ? tx.get(ref) : ref.get());
+  const sale = snap.exists ? snap.data() : null;
+  return sale && sale.userId === po.userId ? sale : null;
+}
+
+/** Patch the linked sale; `patchOf(sale)` → patch or null. Ownership is re-checked with the write. */
+async function patchLinkedSale(db, po, patchOf) {
+  return db.runTransaction(async (tx) => {
+    const sale = await linkedSale(db, po, tx);
+    const patch = sale && patchOf(sale);
+    if (patch) tx.update(db.collection("sales").doc(po.saleId), patch);
+    return !!patch;
+  });
+}
+
 // ── placing ─────────────────────────────────────────────────────────────────
 
 /**
@@ -190,7 +212,7 @@ async function placePurchaseOrderCore(db, id, { callApi = callAliexpressApi, fet
   let cost = {};
   try {
     const product = await loadOwned(db, uid, "products", po.productId, "Product");
-    const sale = po.saleId ? (await db.collection("sales").doc(po.saleId).get()).data() : null;
+    const sale = await linkedSale(db, po);
     if (po.saleId && (!sale || sale.isDeleted || DEAD_SALE.has(sale.status))) {
       return await save({ status: "cancelled", reason: "The sale was cancelled before this was ordered.", saleCancelled: true });
     }
@@ -390,8 +412,12 @@ async function planPurchaseForSale(db, uid, { product, productId, saleId, sale }
 
   let purchaseOrderId = null;
   if (left > 0) {
-    purchaseOrderId = purchaseIdForSale(saleId);
-    await createOnce(db, purchaseOrderId, newPurchase({ userId: uid, productId, variantSku, kind: "sale", saleId, quantity: left }, now()));
+    purchaseOrderId = purchaseIdForSale(uid, saleId);
+    const created = await createOnce(db, purchaseOrderId, newPurchase({ userId: uid, productId, variantSku, kind: "sale", saleId, quantity: left }, now()));
+    if (!created) {
+      const prev = (await orders(db).doc(purchaseOrderId).get()).data();
+      if (prev?.userId !== uid || prev?.saleId !== saleId) throw new Error(`purchase ${purchaseOrderId} belongs to something else`);
+    }
   }
   const sourcing = { status: left > 0 ? "ordering" : "in-hand", purchaseOrderId, fromStock: used };
   const patch = { sourcing };
@@ -447,7 +473,7 @@ async function syncOne(db, uid, id, po, { callApi, now }) {
   const combined = combineAeOrders(aeOrders);
   const next = { aeOrders, ...combined, totalCost: combined.totalCost ?? po.totalCost ?? null };
 
-  const sale = po.saleId ? (await db.collection("sales").doc(po.saleId).get()).data() : null;
+  const sale = await linkedSale(db, po);
   next.saleCancelled = !!po.saleId && (!sale || !!sale.isDeleted || DEAD_SALE.has(sale.status));
   if (next.saleCancelled && next.status === "placed") next.reason = "The sale was cancelled. Don't pay for this order.";
 
@@ -469,7 +495,7 @@ async function syncOne(db, uid, id, po, { callApi, now }) {
     const fromStock = sale.sourcing?.fromStock ?? [];
     if (fromStock.every((u) => u.unitCost != null)) {
       const cost = round2(next.totalCost + fromStock.reduce((s, u) => s + u.unitCost * u.quantity, 0));
-      if (sale.actualCostPaid !== cost) await db.collection("sales").doc(po.saleId).set({ actualCostPaid: cost }, { merge: true });
+      await patchLinkedSale(db, po, (cur) => (cur.actualCostPaid !== cost ? { actualCostPaid: cost } : null));
     }
   }
   return changed;
@@ -512,16 +538,14 @@ async function markReceivedCore(db, uid, { purchaseOrderId, quantity }, { restoc
     if (!OPEN.has(cur.status)) throw new HttpsError("failed-precondition", "This order hasn't been placed on AliExpress.");
     const n = quantity == null ? cur.quantity : Math.floor(Number(quantity));
     if (!(n >= 0 && n <= MAX_QTY)) throw new HttpsError("invalid-argument", "Enter how many arrived.");
-    const sale = cur.saleId ? (await tx.get(db.collection("sales").doc(cur.saleId))).data() : null;
+    const sale = await linkedSale(db, cur, tx);
     const keep = !!sale && !sale.isDeleted && !DEAD_SALE.has(sale.status);
     tx.update(ref, { status: "received", receivedQuantity: n, receivedAt: now(), updatedAt: now(), saleCancelled: !!cur.saleId && !keep });
     return { po: cur, qty: n, forSale: keep };
   });
 
   if (forSale) {
-    const sale = (await db.collection("sales").doc(po.saleId).get()).data();
-    await db.collection("sales").doc(po.saleId).set(
-      { sourcing: { ...(sale.sourcing ?? {}), status: qty >= po.quantity ? "in-hand" : "short" } }, { merge: true });
+    await patchLinkedSale(db, po, (sale) => ({ sourcing: { ...(sale.sourcing ?? {}), status: qty >= po.quantity ? "in-hand" : "short" } }));
     return { success: true, added: 0, newQuantity: null, forSaleId: po.saleId };
   }
   let r = { newQuantity: null };

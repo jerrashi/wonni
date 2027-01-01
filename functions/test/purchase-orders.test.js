@@ -289,3 +289,23 @@ test("markReceivedCore: fewer arrived → that many; a failed restock puts the o
   await assert.rejects(P.markReceivedCore(db, "u", { purchaseOrderId: "po2" }, { restock: async () => { throw new Error("eBay down"); } }), /eBay down/);
   assert.equal(db.peek("purchaseOrders", "po2").status, "shipped");
 });
+
+test("security: a purchase whose sale id now belongs to another account never reads or writes that sale", async () => {
+  const theirs = { userId: "other", status: "pending", priceSoldFor: 99 };
+  const db = withAddress();
+  await db.collection("sales").doc("s").set(theirs);
+  const po = { userId: "u", kind: "sale", saleId: "s", productId: "plain", quantity: 1, aeOrderIds: ["1"] };
+  await db.collection("purchaseOrders").doc("q").set({ ...po, status: "queued" });
+  await db.collection("purchaseOrders").doc("p").set({ ...po, status: "placed" });
+  const callApi = api();
+  await P.placePurchaseOrderCore(db, "q", { callApi, fetchProduct: async () => FRESH });
+  assert.deepEqual([db.peek("purchaseOrders", "q").status, callApi.calls.length], ["cancelled", 0]);
+  await P.syncPurchaseOrdersForUser(db, "u", { callApi: byId({ 1: aeOrder("WAIT_BUYER_ACCEPT_GOODS", 5, "T") }) });
+  const r = await P.markReceivedCore(db, "u", { purchaseOrderId: "p" }, { restock: async () => ({ newQuantity: 3 }) });
+  assert.deepEqual([r.forSaleId, r.added], [null, 1], "the units become the owner's stock");
+  assert.deepEqual(db.peek("sales", "s"), theirs);
+});
+
+test("security: two accounts with the same sale id get separate purchases", () => {
+  assert.notEqual(P.purchaseIdForSale("a", "ebay_1"), P.purchaseIdForSale("b", "ebay_1"));
+});
