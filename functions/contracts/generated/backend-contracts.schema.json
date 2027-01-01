@@ -13,6 +13,12 @@
     "RecordSaleResponse": {
       "$ref": "#/definitions/RecordSaleResponse"
     },
+    "MarkSaleShippedRequest": {
+      "$ref": "#/definitions/MarkSaleShippedRequest"
+    },
+    "MarkSaleShippedResponse": {
+      "$ref": "#/definitions/MarkSaleShippedResponse"
+    },
     "DecrementAndCascadeRequest": {
       "$ref": "#/definitions/DecrementAndCascadeRequest"
     },
@@ -406,6 +412,24 @@
     "MarkPurchaseOrderReceivedResponse": {
       "$ref": "#/definitions/MarkPurchaseOrderReceivedResponse"
     },
+    "RetryPurchaseOrderRequest": {
+      "$ref": "#/definitions/RetryPurchaseOrderRequest"
+    },
+    "RetryPurchaseOrderResponse": {
+      "$ref": "#/definitions/RetryPurchaseOrderResponse"
+    },
+    "ResolvePurchaseOrderRequest": {
+      "$ref": "#/definitions/ResolvePurchaseOrderRequest"
+    },
+    "ResolvePurchaseOrderResponse": {
+      "$ref": "#/definitions/ResolvePurchaseOrderResponse"
+    },
+    "CancelPurchaseOrderRequest": {
+      "$ref": "#/definitions/CancelPurchaseOrderRequest"
+    },
+    "CancelPurchaseOrderResponse": {
+      "$ref": "#/definitions/CancelPurchaseOrderResponse"
+    },
     "RemovePhotoBackgroundRequest": {
       "$ref": "#/definitions/RemovePhotoBackgroundRequest"
     },
@@ -768,6 +792,63 @@
         "saleId",
         "created",
         "cascade"
+      ]
+    },
+    "MarkSaleShippedRequest": {
+      "type": "object",
+      "properties": {
+        "saleId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trackingNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "carrier": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SaleCarrier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shippingProviderId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "saleId",
+        "trackingNumber"
+      ]
+    },
+    "MarkSaleShippedResponse": {
+      "type": "object",
+      "properties": {
+        "success": {
+          "type": "boolean",
+          "const": true
+        },
+        "alreadySent": {
+          "type": "boolean"
+        },
+        "saleIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "success",
+        "alreadySent",
+        "saleIds"
       ]
     },
     "DecrementAndCascadeRequest": {
@@ -6388,6 +6469,18 @@
             "state",
             "zip"
           ]
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -6411,6 +6504,11 @@
         "status": {
           "type": "string",
           "enum": [
+            "queued",
+            "placing",
+            "review",
+            "failed",
+            "unknown",
             "placed",
             "paid",
             "shipped",
@@ -6491,12 +6589,165 @@
             "number",
             "null"
           ]
+        },
+        "forSaleId": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "success",
         "added",
-        "newQuantity"
+        "newQuantity",
+        "forSaleId"
+      ]
+    },
+    "RetryPurchaseOrderRequest": {
+      "type": "object",
+      "properties": {
+        "purchaseOrderId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "purchaseOrderId"
+      ]
+    },
+    "RetryPurchaseOrderResponse": {
+      "type": "object",
+      "properties": {
+        "purchaseOrderId": {
+          "type": "string"
+        },
+        "aeOrderIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "placing",
+            "review",
+            "failed",
+            "unknown",
+            "placed",
+            "paid",
+            "shipped",
+            "delivered",
+            "received",
+            "cancelled"
+          ]
+        }
+      },
+      "required": [
+        "purchaseOrderId",
+        "aeOrderIds",
+        "status"
+      ]
+    },
+    "ResolvePurchaseOrderRequest": {
+      "type": "object",
+      "properties": {
+        "purchaseOrderId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aeOrderIds": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "purchaseOrderId"
+      ]
+    },
+    "ResolvePurchaseOrderResponse": {
+      "type": "object",
+      "properties": {
+        "purchaseOrderId": {
+          "type": "string"
+        },
+        "aeOrderIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "placing",
+            "review",
+            "failed",
+            "unknown",
+            "placed",
+            "paid",
+            "shipped",
+            "delivered",
+            "received",
+            "cancelled"
+          ]
+        }
+      },
+      "required": [
+        "purchaseOrderId",
+        "aeOrderIds",
+        "status"
+      ]
+    },
+    "CancelPurchaseOrderRequest": {
+      "type": "object",
+      "properties": {
+        "purchaseOrderId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "purchaseOrderId"
+      ]
+    },
+    "CancelPurchaseOrderResponse": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "placing",
+            "review",
+            "failed",
+            "unknown",
+            "placed",
+            "paid",
+            "shipped",
+            "delivered",
+            "received",
+            "cancelled"
+          ]
+        },
+        "manual": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "manual",
+        "message"
       ]
     },
     "RemovePhotoBackgroundRequest": {
@@ -7255,7 +7506,100 @@
                 "mercari-scan",
                 "ebay-poll",
                 "etsy-poll",
+                "tiktok-poll",
                 "cross-post-drift"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platformOrder": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "orderId": {
+                  "type": "string"
+                },
+                "lineItemId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "orderId"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourcing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ordering",
+                    "in-hand",
+                    "short"
+                  ]
+                },
+                "purchaseOrderId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fromStock": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purchaseOrderId": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "unitCost": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "purchaseOrderId",
+                          "quantity"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "status"
               ]
             },
             {

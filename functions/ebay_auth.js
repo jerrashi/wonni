@@ -283,6 +283,8 @@ async function ebayRequest(uid, method, path, body, opts = {}) {
     }
     throw err;
   }
+  // createShippingFulfillment answers 201 with an empty body (the id is in Location).
+  if (response.status === 201) return response.json().catch(() => ({}));
   return response.json();
 }
 

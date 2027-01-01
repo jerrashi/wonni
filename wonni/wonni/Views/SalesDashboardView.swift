@@ -66,7 +66,7 @@ struct SalesDashboardView: View {
             return true
         }
     }
-    private var totalRevenue: Double { filteredSales.reduce(0) { $0 + $1.priceSoldFor } }
+    private var totalRevenue: Double { filteredSales.reduce(0) { $0 + $1.priceSoldFor * Double($1.quantity ?? 1) } }
     private var totalTakeHome: Double { filteredSales.reduce(0) { $0 + ($1.takeHome ?? 0) } }
     private var platforms: [String] { Array(Set(sales.map { $0.platform })).sorted() }
     private var allTags: [String] { Array(Set(sales.flatMap { $0.productTags ?? [] })).sorted() }
@@ -363,7 +363,7 @@ struct SalesDashboardView: View {
                                     }
                                 }
                                 Spacer()
-                                Text(String(format: "$%.2f", sale.priceSoldFor))
+                                Text(String(format: "$%.2f", sale.priceSoldFor * Double(sale.quantity ?? 1)))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                 Button("Restore") {
@@ -862,7 +862,7 @@ private struct SaleRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(String(format: "$%.2f", sale.priceSoldFor))
+                Text(String(format: "$%.2f", sale.priceSoldFor * Double(sale.quantity ?? 1)))
                     .font(.subheadline.weight(.semibold))
                 if let take = sale.takeHome {
                     Text(String(format: "≈$%.2f", take))

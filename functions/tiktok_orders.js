@@ -90,7 +90,6 @@ const num = (v) => {
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : 0;
 };
-const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
  * Lookup tables for matching a line item to a product:
@@ -186,7 +185,8 @@ function tiktokOrderToSales(order, maps, nowMs = Date.now()) {
         platform: "tiktok",
         productId: match?.productId ?? null,
         variantSku: match?.variantSku ?? null,
-        soldPrice: round2(g.items.reduce((s, x) => s + num(x.sale_price), 0)),
+        // Per unit: priceSoldFor is multiplied by quantity everywhere it is read.
+        soldPrice: Math.round((g.items.reduce((s, x) => s + num(x.sale_price), 0) / g.items.length) * 10000) / 10000,
         shippingRevenue: single && order.payment?.shipping_fee != null ? num(order.payment.shipping_fee) || null : null,
         quantity: g.items.length,
         soldAt: (Number(order.create_time) || Math.floor(Date.now() / 1000)) * 1000,

@@ -4,7 +4,7 @@ admin.initializeApp();
 const { aliexpressExchangeToken } = require("./aliexpress_auth");
 const { aliexpressImportProduct } = require("./aliexpress_product");
 const { checkAliexpressSources } = require("./aliexpress_monitor");
-const { aliexpressCreateRestockOrder, syncPurchaseOrders, markPurchaseOrderReceived, syncPurchaseOrdersScheduled } = require("./purchase_orders");
+const { aliexpressCreateRestockOrder, retryPurchaseOrder, resolvePurchaseOrder, cancelPurchaseOrder, onPurchaseOrderCreated, syncPurchaseOrders, markPurchaseOrderReceived, syncPurchaseOrdersScheduled } = require("./purchase_orders");
 const { weverseImportProduct } = require("./weverse_product");
 const { weverseBulkImportProducts } = require("./weverse_bulk_import");
 const { weverseShopPreview } = require("./weverse_shop");
@@ -60,6 +60,7 @@ const {
 } = require("./sales");
 const { recordMercariSalesBatch, reviewMercariSales, setMercariSalesDiscarded, listMercariSaleInbox, undoMercariAutoImport } = require("./mercari_sales");
 const { syncSales, syncSalesScheduled, getOrderTakeHome } = require("./sale_poller");
+const { markSaleShipped } = require("./sale_shipping");
 const { postToWonni } = require("./wonni_listing");
 const { deleteProductEverywhere } = require("./cascade_delete");
 const { pushProductEdits } = require("./push_product_edits");
@@ -84,6 +85,10 @@ module.exports = {
   aliexpressImportProduct,
   checkAliexpressSources,
   aliexpressCreateRestockOrder,
+  retryPurchaseOrder,
+  resolvePurchaseOrder,
+  cancelPurchaseOrder,
+  onPurchaseOrderCreated,
   syncPurchaseOrders,
   markPurchaseOrderReceived,
   syncPurchaseOrdersScheduled,
@@ -174,6 +179,7 @@ module.exports = {
   syncSales,
   syncSalesScheduled,
   getOrderTakeHome,
+  markSaleShipped,
   updateSaleStatus,
   reassignSaleStage,
   postToWonni,

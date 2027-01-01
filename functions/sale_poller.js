@@ -29,7 +29,7 @@ const { getActiveEtsyToken } = require("./etsy_auth");
 const { variantSkuFor } = require("./ebay_listing");
 const { _internal, EBAY_SECRETS } = require("./sales");
 
-const { recordSaleCore } = _internal;
+const { recordSaleCore, resolveSaleId } = _internal;
 const DEFAULT_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ── product matching ───────────────────────────────────────────────────────
@@ -106,24 +106,44 @@ function ebayBuyerAddress(order) {
   };
 }
 
+const unitOf = (total, quantity) => Math.round((total / quantity) * 10000) / 10000;
+const cents = (v) => (v == null ? null : Math.round(v * 100) / 100);
+
+/** What one line item sold for in total (all units, after the seller's discount). */
+const ebayLineTotal = (li) => num(li.discountedLineItemCost?.value ?? li.lineItemCost?.value);
+
+/** This line's part of the order, for splitting order-level money (shipping, take-home, label). */
+function ebayLineShare(order, lineItem) {
+  const lines = order.lineItems ?? [];
+  if (lines.length <= 1) return 1;
+  const all = lines.reduce((s, li) => s + ebayLineTotal(li), 0);
+  return all > 0 ? ebayLineTotal(lineItem) / all : 1 / lines.length;
+}
+
 /**
  * One eBay order + one matched line item → the `fields` arg for recordSaleCore.
- * `tracking` / `finance` are the (optional) results of the per-order lookups.
+ * One sale per line item: an order of two products is two sales (before
+ * 2026-12-31 the second one merged into the first and never left stock).
+ * `soldPrice` is PER UNIT. `tracking` / `finance` are the optional order lookups.
  */
-function ebayOrderToSaleFields(order, lineItem, match, { tracking, finance } = {}) {
+function ebayOrderToSaleFields(order, lineItem, match, { tracking, finance, platformOrderId } = {}) {
   const hasTracking = !!tracking?.trackingNumber;
+  const quantity = Number(lineItem.quantity) || 1;
+  const share = ebayLineShare(order, lineItem);
+  const lineTotal = ebayLineTotal(lineItem) || num(order.pricingSummary?.priceSubtotal?.value ?? order.pricingSummary?.total?.value) * share;
   return {
     platform: "ebay",
     productId: match.productId,
     variantSku: match.variantSku,
-    soldPrice: num(order.pricingSummary?.priceSubtotal?.value ?? order.pricingSummary?.total?.value),
-    shippingRevenue: num(order.pricingSummary?.deliveryCost?.value) || null,
-    shippingLabelCost: finance?.labelCost ?? null,
-    takeHome: finance?.takeHome ?? null,
-    quantity: Number(lineItem.quantity) || 1,
+    soldPrice: unitOf(lineTotal, quantity),
+    shippingRevenue: cents(num(order.pricingSummary?.deliveryCost?.value) * share) || null,
+    shippingLabelCost: cents(finance?.labelCost == null ? null : finance.labelCost * share),
+    takeHome: cents(finance?.takeHome == null ? null : finance.takeHome * share),
+    quantity,
     soldAt: order.creationDate ?? null,
-    platformOrderId: order.orderId,
+    platformOrderId: platformOrderId ?? order.orderId,
     platformItemId: lineItem.legacyItemId ?? null,
+    platformOrder: { orderId: order.orderId, lineItemId: lineItem.lineItemId ?? null, share },
     buyerName: order.buyer?.username ?? null,
     buyerAddress: ebayBuyerAddress(order),
     trackingNumber: tracking?.trackingNumber ?? null,
@@ -136,46 +156,103 @@ function ebayOrderToSaleFields(order, lineItem, match, { tracking, finance } = {
   };
 }
 
-/** Etsy receipt → recordSaleCore fields. */
-function etsyReceiptToSaleFields(receipt, match, takeHome) {
-  const price = num(receipt.total_price?.amount) / (receipt.total_price?.divisor || 100);
-  const etsyStatus = receipt.status;
+/**
+ * Dedupe ids for an order's lines: the order id itself when there is one line
+ * (every sale recorded so far), else `<order>-<line id>`. A multi-line order
+ * recorded before 2026-12-31 already sits at the plain id as ONE sale; the line
+ * it stands for keeps that id, so a re-read doesn't take its stock twice.
+ * `lines` = [{lineId, productId, variantSku}] for the WHOLE order.
+ */
+function saleIdsForLines(orderId, lines, legacySale) {
+  if (lines.length <= 1) return [orderId];
+  let owner = -1;
+  if (legacySale) {
+    owner = lines.findIndex((l) => legacySale.platformOrder?.lineItemId != null
+      ? String(legacySale.platformOrder.lineItemId) === String(l.lineId)
+      : (l.productId ?? null) === (legacySale.productId ?? null) && (l.variantSku ?? null) === (legacySale.variantSku ?? null));
+  }
+  return lines.map((l, i) => (i === owner ? orderId : `${orderId}-${l.lineId}`));
+}
+
+async function findSale(db, uid, platform, platformOrderId) {
+  const snap = await db.collection("sales").doc(await resolveSaleId(db, uid, platform, platformOrderId)).get();
+  return snap.exists && snap.data()?.userId === uid ? snap.data() : null;
+}
+
+/**
+ * Orders are read by LAST CHANGE, so shipped / cancelled come back around. One
+ * that isn't recorded yet is only added while it's recent and not cancelled:
+ * anything else would take stock for a sale that is over.
+ */
+function mayCreateSale(status, createdMs, nowMs = Date.now()) {
+  return status !== "cancelled" && (createdMs == null || nowMs - createdMs <= DEFAULT_LOOKBACK_MS);
+}
+
+const etsyMoney = (m) => (m ? num(m.amount) / (m.divisor || 100) : 0);
+
+/** Etsy receipt → one recordSaleCore `fields` per transaction (line item). */
+function etsyReceiptToSales(receipt, matchOf, takeHome, legacySale = null) {
+  const receiptId = String(receipt.receipt_id);
+  const etsyStatus = String(receipt.status ?? "").toLowerCase();
   const status =
     etsyStatus === "completed" ? "complete"
       : etsyStatus === "canceled" ? "cancelled"
         : receipt.is_shipped ? "shipped"
           : "pending";
-  return {
-    platform: "etsy",
-    productId: match?.productId ?? null,
-    variantSku: match?.variantSku ?? null,
-    soldPrice: Math.round(price * 100) / 100,
-    takeHome: takeHome ?? null,
-    quantity: 1,
-    soldAt: (receipt.created_timestamp ?? receipt.creation_tsz ?? Math.floor(Date.now() / 1000)) * 1000,
-    platformOrderId: String(receipt.receipt_id),
-    listingTitle: receipt.transactions?.[0]?.title ?? null,
-    buyerName: receipt.name ?? null,
-    buyerAddress: {
-      name: receipt.name ?? null,
-      line1: receipt.first_line ?? null,
-      line2: receipt.second_line ?? null,
-      city: receipt.city ?? null,
-      state: receipt.state ?? null,
-      zip: receipt.zip ?? null,
-      country: receipt.country_iso ?? "US",
-    },
-    status,
-    source: "etsy-poll",
-    cascade: true,
-  };
+  const txs = receipt.transactions?.length ? receipt.transactions : [{}];
+  const matches = txs.map((t) => matchOf(t) ?? null);
+  const ids = saleIdsForLines(receiptId, txs.map((t, i) => ({ lineId: t.transaction_id ?? i + 1, ...matches[i] })), legacySale);
+  const qtyOf = (t) => Number(t.quantity) || 1;
+  const listTotal = txs.reduce((s, t) => s + etsyMoney(t.price) * qtyOf(t), 0);
+  const receiptTotal = etsyMoney(receipt.total_price);
+  const shipment = (receipt.shipments ?? []).find((s) => s.tracking_code);
+  return txs.map((t, i) => {
+    const quantity = qtyOf(t);
+    const share = txs.length === 1 ? 1 : listTotal > 0 ? (etsyMoney(t.price) * quantity) / listTotal : 1 / txs.length;
+    return {
+      platform: "etsy",
+      productId: matches[i]?.productId ?? null,
+      variantSku: matches[i]?.variantSku ?? null,
+      soldPrice: unitOf((receiptTotal || listTotal) * share, quantity),
+      takeHome: cents(takeHome == null ? null : takeHome * share),
+      quantity,
+      soldAt: (receipt.created_timestamp ?? receipt.creation_tsz ?? Math.floor(Date.now() / 1000)) * 1000,
+      platformOrderId: ids[i],
+      platformOrder: { orderId: receiptId, lineItemId: t.transaction_id != null ? String(t.transaction_id) : null, share },
+      listingTitle: t.title ?? null,
+      buyerName: receipt.name ?? null,
+      buyerAddress: {
+        name: receipt.name ?? null,
+        line1: receipt.first_line ?? null,
+        line2: receipt.second_line ?? null,
+        city: receipt.city ?? null,
+        state: receipt.state ?? null,
+        zip: receipt.zip ?? null,
+        country: receipt.country_iso ?? "US",
+      },
+      trackingNumber: shipment?.tracking_code ?? null,
+      carrier: shipment?.carrier_name ?? null,
+      status,
+      source: "etsy-poll",
+      cascade: true,
+    };
+  });
+}
+
+/** Etsy transaction → product + variant. One listing can hold every variant, so its SKU decides. */
+function matchEtsyTransaction(listingMap, productById, t) {
+  const match = t.listing_id != null ? listingMap.get(String(t.listing_id)) : null;
+  if (!match || match.variantSku) return match ?? null;
+  const variants = productById.get(match.productId)?.variants;
+  const v = t.sku && Array.isArray(variants) ? variants.find((x) => x?.sku === t.sku) : null;
+  return v ? { productId: match.productId, variantSku: v.sku } : match;
 }
 
 // ── eBay per-order lookups (best-effort — a failure never fails the sale) ───
 
-async function ebayFetchTracking(uid, orderId) {
+async function ebayFetchTracking(uid, orderId, request = ebayRequest) {
   try {
-    const res = await ebayRequest(
+    const res = await request(
       uid, "GET",
       `/sell/fulfillment/v1/order/${encodeURIComponent(orderId)}/shipping_fulfillment`,
       null, { marketplaceId: "EBAY_US" },
@@ -225,12 +302,12 @@ function summarizeEbayTransactions(transactions, orderId) {
  * net of eBay fees; SHIPPING_LABEL rows are costs, tracked separately and
  * deducted. apiz.* host.
  */
-async function ebayFetchFinance(uid, orderId) {
+async function ebayFetchFinance(uid, orderId, request = ebayRequest) {
   try {
     let takeHome = null;
     let labelCost = 0;
     for (let offset = 0, page = 0; page < 5; page++, offset += 20) {
-      const res = await ebayRequest(
+      const res = await request(
         uid, "GET",
         `/sell/finances/v1/transaction?limit=20&offset=${offset}`,
         null, { host: "apiz", marketplaceId: "EBAY_US" },
@@ -255,6 +332,12 @@ async function ebayFetchFinance(uid, orderId) {
   }
 }
 
+/** The marketplace's own order id for a sale, and the sale's part of that order. */
+const orderRefOf = (sale) => ({
+  orderId: sale.platformOrder?.orderId ?? sale.platformOrderId,
+  share: sale.platformOrder?.share ?? 1,
+});
+
 /**
  * Re-fetch + persist a sale's take-home from the platform API — the same work
  * `getOrderTakeHome` does, factored out so `sales.js`'s `updateSaleStatusCore`
@@ -268,13 +351,14 @@ async function ebayFetchFinance(uid, orderId) {
 async function refetchTakeHomeForSale(db, uid, saleRef, sale) {
   try {
     if (!sale.platformOrderId) return null;
+    const { orderId, share } = orderRefOf(sale);
     let result = null;
     if (sale.platform === "ebay") {
-      const f = await ebayFetchFinance(uid, sale.platformOrderId);
-      if (f) result = { takeHome: f.takeHome, shippingLabelCost: f.labelCost };
+      const f = await ebayFetchFinance(uid, orderId);
+      if (f) result = { takeHome: cents(f.takeHome * share), shippingLabelCost: f.labelCost == null ? null : cents(f.labelCost * share) };
     } else if (sale.platform === "etsy") {
-      const takeHome = await etsyReceiptTakeHome(await getActiveEtsyToken(uid), sale.platformOrderId);
-      if (takeHome != null) result = { takeHome };
+      const takeHome = await etsyReceiptTakeHome(await getActiveEtsyToken(uid), orderId);
+      if (takeHome != null) result = { takeHome: cents(takeHome * share) };
     } else {
       return null;
     }
@@ -294,7 +378,11 @@ async function refetchTakeHomeForSale(db, uid, saleRef, sale) {
 
 // ── platform sync passes ──────────────────────────────────────────────────
 
-async function syncEbay(db, uid, productDocs, productById, sinceMs) {
+const EBAY_PAGE = 50;
+const ETSY_PAGE = 100;
+const MAX_PAGES = 20;
+
+async function syncEbay(db, uid, productDocs, productById, sinceMs, { request = ebayRequest } = {}) {
   const integ = (await db.doc(`users/${uid}/integrations/ebay`).get()).data();
   if (!integ?.isConnected) return { imported: 0, skipped: 0, saleIds: [] };
   if (!hasOrderReadScopes(integ)) {
@@ -304,21 +392,36 @@ async function syncEbay(db, uid, productDocs, productById, sinceMs) {
   const skuMap = buildEbaySkuMap(productDocs);
   const from = new Date(sinceMs).toISOString();
   const to = new Date().toISOString();
-  const res = await ebayRequest(
-    uid, "GET",
-    `/sell/fulfillment/v1/order?filter=creationdate:[${from}..${to}]&limit=50`,
-    null, { marketplaceId: "EBAY_US" },
-  );
+  const ordersRead = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await request(
+      uid, "GET",
+      `/sell/fulfillment/v1/order?filter=lastmodifieddate:[${from}..${to}]&limit=${EBAY_PAGE}&offset=${page * EBAY_PAGE}`,
+      null, { marketplaceId: "EBAY_US" },
+    );
+    ordersRead.push(...(res?.orders ?? []));
+    if ((res?.orders ?? []).length < EBAY_PAGE) break;
+  }
 
   let imported = 0;
   let skipped = 0;
   const saleIds = [];
 
-  for (const order of res?.orders ?? []) {
-    if (order.orderPaymentStatus !== "PAID") continue;
-    const matches = (order.lineItems ?? [])
-      .map((li) => ({ li, match: skuMap.get(li.sku ?? "") }))
-      .filter((x) => x.match);
+  for (const order of ordersRead) {
+    // A refunded order is no longer PAID; it still has to reach the sale it cancels.
+    const cancelled = order.cancelStatus?.cancelState === "CANCELED";
+    if (order.orderPaymentStatus !== "PAID" && !cancelled) continue;
+    const lines = (order.lineItems ?? []).map((li) => ({ li, match: skuMap.get(li.sku ?? "") }));
+    const ids = saleIdsForLines(order.orderId,
+      lines.map(({ li, match }, i) => ({ lineId: li.lineItemId ?? i + 1, ...match })),
+      lines.length > 1 ? await findSale(db, uid, "ebay", order.orderId) : null);
+    const matches = [];
+    const mayCreate = mayCreateSale(cancelled ? "cancelled" : "pending", Date.parse(order.creationDate) || null);
+    for (const [i, line] of lines.entries()) {
+      if (!line.match) continue;
+      if (mayCreate || await findSale(db, uid, "ebay", ids[i])) matches.push({ ...line, platformOrderId: ids[i] });
+    }
+    if (lines.some((l) => l.match) && !matches.length) { skipped++; continue; }
     if (!matches.length) {
       // Not silent: the scheduled poll's window moves on, so an order skipped here
       // is only picked up again by a push or the 30-day button.
@@ -328,12 +431,12 @@ async function syncEbay(db, uid, productDocs, productById, sinceMs) {
     }
 
     const [tracking, finance] = await Promise.all([
-      ebayFetchTracking(uid, order.orderId),
-      ebayFetchFinance(uid, order.orderId),
+      ebayFetchTracking(uid, order.orderId, request),
+      ebayFetchFinance(uid, order.orderId, request),
     ]);
 
-    for (const { li, match } of matches) {
-      const fields = ebayOrderToSaleFields(order, li, match, { tracking, finance });
+    for (const { li, match, platformOrderId } of matches) {
+      const fields = ebayOrderToSaleFields(order, li, match, { tracking, finance, platformOrderId });
       try {
         const { saleId, created } = await recordSaleCore(
           db, uid, fields, productById.get(match.productId) ?? null,
@@ -354,41 +457,47 @@ async function syncEbay(db, uid, productDocs, productById, sinceMs) {
   return { imported, skipped, saleIds };
 }
 
-async function syncEtsy(db, uid, productDocs, productById, sinceMs) {
+async function syncEtsy(db, uid, productDocs, productById, sinceMs, { getToken = getActiveEtsyToken, fetchImpl = fetch } = {}) {
   const integ = (await db.doc(`users/${uid}/integrations/etsy`).get()).data();
   if (!integ?.isConnected) return { imported: 0, skipped: 0, saleIds: [] };
   // getActiveEtsyToken refreshes the token (added with the Etsy CRUD port) and
   // recovers a missing shopId; throws failed-precondition -> caught as an error.
-  const { accessToken, shopId, clientId } = await getActiveEtsyToken(uid);
+  const { accessToken, shopId, clientId } = await getToken(uid);
   const etsyAuth = { accessToken, shopId, clientId };
 
   const listingMap = buildEtsyListingMap(productDocs);
-  const minCreated = Math.floor(sinceMs / 1000);
-  const receiptsRes = await fetch(
-    `https://openapi.etsy.com/v3/application/shops/${shopId}/receipts?was_paid=true&min_created=${minCreated}&limit=100`,
-    { headers: { "x-api-key": clientId, Authorization: `Bearer ${accessToken}` } },
-  );
-  if (!receiptsRes.ok) throw new Error(`Etsy receipts ${receiptsRes.status}`);
-  const receipts = (await receiptsRes.json()).results ?? [];
+  const since = Math.floor(sinceMs / 1000);
+  const receipts = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await fetchImpl(
+      `https://openapi.etsy.com/v3/application/shops/${shopId}/receipts?was_paid=true&min_last_modified=${since}&limit=${ETSY_PAGE}&offset=${page * ETSY_PAGE}`,
+      { headers: { "x-api-key": clientId, Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!res.ok) throw new Error(`Etsy receipts ${res.status}`);
+    const rows = (await res.json()).results ?? [];
+    receipts.push(...rows);
+    if (rows.length < ETSY_PAGE) break;
+  }
 
   let imported = 0;
   let skipped = 0;
   const saleIds = [];
 
   for (const receipt of receipts) {
-    const etsyListingId = receipt.transactions?.[0]?.listing_id;
-    const match = etsyListingId != null ? listingMap.get(String(etsyListingId)) : null;
-    const takeHome = await etsyReceiptTakeHome(etsyAuth, receipt.receipt_id).catch(() => null);
-    const fields = etsyReceiptToSaleFields(receipt, match, takeHome);
-    try {
-      const { saleId, created } = await recordSaleCore(
-        db, uid, fields, match ? productById.get(match.productId) ?? null : null,
-      );
-      saleIds.push(saleId);
-      created ? imported++ : skipped++;
-    } catch (e) {
-      console.error(`[syncSales] etsy receipt ${receipt.receipt_id} uid=${uid}: ${e.message}`);
-      skipped++;
+    const takeHome = await etsyReceiptTakeHome(etsyAuth, receipt.receipt_id, fetchImpl).catch(() => null);
+    const legacy = (receipt.transactions ?? []).length > 1 ? await findSale(db, uid, "etsy", String(receipt.receipt_id)) : null;
+    for (const fields of etsyReceiptToSales(receipt, (t) => matchEtsyTransaction(listingMap, productById, t), takeHome, legacy)) {
+      try {
+        if (!mayCreateSale(fields.status, fields.soldAt) && !(await findSale(db, uid, "etsy", fields.platformOrderId))) { skipped++; continue; }
+        const { saleId, created } = await recordSaleCore(
+          db, uid, fields, fields.productId ? productById.get(fields.productId) ?? null : null,
+        );
+        saleIds.push(saleId);
+        created ? imported++ : skipped++;
+      } catch (e) {
+        console.error(`[syncSales] etsy receipt ${receipt.receipt_id} uid=${uid}: ${e.message}`);
+        skipped++;
+      }
     }
   }
 
@@ -415,8 +524,8 @@ function sumEtsyPayments(results) {
   return Math.round(net * 100) / 100;
 }
 
-async function etsyReceiptTakeHome({ shopId, accessToken, clientId }, receiptId) {
-  const res = await fetch(
+async function etsyReceiptTakeHome({ shopId, accessToken, clientId }, receiptId, fetchImpl = fetch) {
+  const res = await fetchImpl(
     `https://openapi.etsy.com/v3/application/shops/${shopId}/payments?receipt_id=${encodeURIComponent(receiptId)}`,
     { headers: { "x-api-key": clientId, Authorization: `Bearer ${accessToken}` } },
   );
@@ -552,7 +661,7 @@ exports.getOrderTakeHome = onCall(
     const db = admin.firestore();
 
     // Resolve platform + orderId either from a recorded sale or directly.
-    let platform, platformOrderId, saleRef = null;
+    let platform, platformOrderId, saleRef = null, share = 1;
     if (data.saleId) {
       const saleSnap = await db.collection("sales").doc(data.saleId).get();
       if (!saleSnap.exists) throw new HttpsError("not-found", "Sale not found.");
@@ -561,7 +670,8 @@ exports.getOrderTakeHome = onCall(
       if (!sale.platformOrderId) {
         throw new HttpsError("failed-precondition", "This sale has no platform order id.");
       }
-      ({ platform, platformOrderId } = sale);
+      platform = sale.platform;
+      ({ orderId: platformOrderId, share } = orderRefOf(sale));
       saleRef = saleSnap.ref;
     } else {
       platform = data.platform;
@@ -571,9 +681,10 @@ exports.getOrderTakeHome = onCall(
     let out = { takeHome: null, fees: null, shippingLabelCost: null, provisional: true };
     if (platform === "ebay") {
       const f = await ebayFetchFinance(uid, platformOrderId);
-      if (f) out = { takeHome: f.takeHome, fees: f.fees, shippingLabelCost: f.labelCost, provisional: false };
+      if (f) out = { takeHome: cents(f.takeHome * share), fees: f.fees, shippingLabelCost: f.labelCost == null ? null : cents(f.labelCost * share), provisional: false };
     } else if (platform === "etsy") {
-      const takeHome = await etsyReceiptTakeHome(await getActiveEtsyToken(uid), platformOrderId);
+      const whole = await etsyReceiptTakeHome(await getActiveEtsyToken(uid), platformOrderId);
+      const takeHome = whole == null ? null : cents(whole * share);
       out = { takeHome, fees: null, shippingLabelCost: null, provisional: takeHome == null };
     } else {
       throw new HttpsError("failed-precondition", `Take-home is not available for ${platform}.`);
@@ -592,7 +703,8 @@ exports.getOrderTakeHome = onCall(
 
 exports._internal = {
   buildEbaySkuMap, buildEtsyListingMap, ebayOrderToSaleFields,
-  etsyReceiptToSaleFields, resolveEbayStatus, ebayBuyerAddress,
+  etsyReceiptToSales, matchEtsyTransaction, saleIdsForLines, mayCreateSale, syncEbay, syncEtsy,
+  resolveEbayStatus, ebayBuyerAddress,
   summarizeEbayTransactions, sumEtsyPayments, refetchTakeHomeForSale,
   scheduledSince, uidsWithSalesIntegration, syncSalesForUser,
 };

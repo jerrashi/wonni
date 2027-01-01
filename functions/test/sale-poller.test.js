@@ -18,7 +18,7 @@ const { _internal: sales } = require("../sales");
 
 const {
   buildEbaySkuMap, buildEtsyListingMap, ebayOrderToSaleFields,
-  etsyReceiptToSaleFields, resolveEbayStatus, ebayBuyerAddress,
+  etsyReceiptToSales, resolveEbayStatus, ebayBuyerAddress,
   summarizeEbayTransactions, sumEtsyPayments,
 } = poller;
 
@@ -177,8 +177,8 @@ test("sumEtsyPayments: no rows at all -> null (distinct from a real zero/negativ
 
 // ── Etsy receipt → sale fields ─────────────────────────────────────────────
 
-test("etsyReceiptToSaleFields: divisor math, status, unmatched receipt still maps", () => {
-  const f = etsyReceiptToSaleFields({
+test("etsyReceiptToSales: divisor math, status, unmatched receipt still maps", () => {
+  const [f] = etsyReceiptToSales({
     receipt_id: 987654,
     status: "completed",
     is_shipped: true,
@@ -189,7 +189,7 @@ test("etsyReceiptToSaleFields: divisor math, status, unmatched receipt still map
     city: "Austin",
     country_iso: "US",
     transactions: [{ title: "Handmade Thing", listing_id: 333 }],
-  }, null, 15.25);
+  }, () => null, 15.25);
 
   assert.equal(f.soldPrice, 18.99);
   assert.equal(f.status, "complete");
@@ -300,4 +300,115 @@ test("syncSalesForUser: a TikTok failure lands in errors, never throws", async (
     tiktokSync: async () => { throw new Error("Reconnect TikTok Shop"); },
   });
   assert.deepEqual(r.errors, [{ platform: "tiktok", message: "Reconnect TikTok Shop" }]);
+});
+
+// ── several items in one order (2026-12-31) ────────────────────────────────
+
+const { syncEbay, syncEtsy, saleIdsForLines } = poller;
+const money = (v) => ({ value: String(v), currency: "USD" });
+const TWO_LINE = {
+  ...EBAY_ORDER,
+  orderId: "77-1", creationDate: new Date(Date.now() - 3600e3).toISOString(),
+  pricingSummary: { priceSubtotal: money(40), deliveryCost: money(4) },
+  lineItems: [
+    { lineItemId: "L1", sku: "p1", title: "A", quantity: 2, lineItemCost: money(30) },
+    { lineItemId: "L2", sku: "p2", title: "B", quantity: 1, lineItemCost: money(10) },
+  ],
+};
+const ebayApi = (orders) => {
+  const paths = [];
+  const fn = async (_uid, _m, path) => {
+    paths.push(path);
+    if (path.includes("/transaction")) return { transactions: orders.map((o) => ({ orderId: o.orderId, transactionType: "SALE", amount: money(32) })) };
+    if (path.includes("shipping_fulfillment")) return { fulfillments: [] };
+    const offset = Number(/offset=(\d+)/.exec(path)[1]);
+    return { orders: orders.slice(offset, offset + 50) };
+  };
+  fn.paths = paths;
+  return fn;
+};
+const ebayDb = (extra = {}) => new FakeFirestore({
+  "users/user_1/integrations": {
+    ebay: { isConnected: true, grantedScopes: "https://api.ebay.com/oauth/api_scope/sell.fulfillment https://api.ebay.com/oauth/api_scope/sell.finances" },
+    etsy: { isConnected: true },
+  },
+  products: { p1: { userId: UID, quantity: 5 }, p2: { userId: UID, quantity: 5 } }, ...extra,
+});
+async function runEbay(db, orders) {
+  const snap = await db.collection("products").where("userId", "==", UID).get();
+  const request = ebayApi(orders);
+  return { ...(await syncEbay(db, UID, snap.docs, new Map(snap.docs.map((d) => [d.id, d.data()])), 0, { request })), request };
+}
+
+test("regression: each item of a multi-item eBay order is its own sale and leaves stock", async () => {
+  const db = ebayDb();
+  assert.equal((await runEbay(db, [TWO_LINE])).imported, 2);
+  assert.equal(db.peek("products", "p1").quantity, 3);
+  assert.equal(db.peek("products", "p2").quantity, 4);
+  const a = db.peek("sales", "ebay_77-1-L1");
+  const b = db.peek("sales", "ebay_77-1-L2");
+  assert.deepEqual([a.priceSoldFor, a.quantity, a.takeHome, a.shippingRevenue], [15, 2, 24, 3], "per unit; order money split 30:10");
+  assert.deepEqual([b.priceSoldFor, b.quantity, b.takeHome, b.shippingRevenue], [10, 1, 8, 1]);
+  assert.equal((await runEbay(db, [TWO_LINE])).imported, 0, "re-poll adds nothing");
+  assert.equal(db.peek("products", "p1").quantity, 3);
+});
+
+test("a multi-item order recorded the old way: its item keeps its sale, only the missed one is added", async () => {
+  const db = ebayDb({ sales: { "ebay_77-1": { userId: UID, platform: "ebay", productId: "p1", variantSku: null, quantity: 2, priceSoldFor: 40, status: "pending" } } });
+  assert.equal((await runEbay(db, [TWO_LINE])).imported, 1);
+  assert.equal(db.peek("products", "p1").quantity, 5, "not taken again");
+  assert.equal(db.peek("products", "p2").quantity, 4);
+  assert.equal(db.peek("sales", "ebay_77-1").priceSoldFor, 15, "corrected to its own price");
+  assert.equal((await runEbay(db, [TWO_LINE])).imported, 0);
+});
+
+test("saleIdsForLines: one line keeps the order id; two equal lines never share an id", () => {
+  assert.deepEqual(saleIdsForLines("O", [{ lineId: "1" }], null), ["O"]);
+  const same = [{ lineId: "1", productId: "p", variantSku: null }, { lineId: "2", productId: "p", variantSku: null }];
+  assert.deepEqual(saleIdsForLines("O", same, { productId: "p", variantSku: null }), ["O", "O-2"]);
+});
+
+test("eBay: a later cancellation reaches the recorded sale; an unrecorded cancelled or old order takes no stock", async () => {
+  const one = { ...TWO_LINE, orderId: "88-1", lineItems: [TWO_LINE.lineItems[1]] };
+  const cancelled = { ...one, orderPaymentStatus: "FULLY_REFUNDED", cancelStatus: { cancelState: "CANCELED" } };
+  const db = ebayDb();
+  await runEbay(db, [one]);
+  await runEbay(db, [cancelled]);
+  assert.equal(db.peek("sales", "ebay_88-1").status, "cancelled");
+
+  const fresh = ebayDb();
+  const old = { ...one, orderId: "88-2", creationDate: new Date(Date.now() - 90 * 86400e3).toISOString() };
+  assert.equal((await runEbay(fresh, [cancelled, old])).imported, 0);
+  assert.equal(fresh.peek("products", "p2").quantity, 5);
+});
+
+test("eBay: reads every page", async () => {
+  const many = Array.from({ length: 51 }, (_, i) => ({ ...TWO_LINE, orderId: `m-${i}`, lineItems: [{ lineItemId: "x", sku: "none", quantity: 1 }] }));
+  const { request } = await runEbay(ebayDb(), many);
+  assert.equal(request.paths.filter((p) => p.includes("/order?")).length, 2);
+  assert.match(request.paths[0], /lastmodifieddate/);
+});
+
+test("regression: each item of an Etsy receipt is its own sale, with its quantity and its variant by SKU", async () => {
+  const db = ebayDb({ products: {
+    p1: { userId: UID, quantity: 5, etsyListingId: "1" },
+    tee: { userId: UID, etsyListingId: "2", hasVariants: true, quantityVariesByVariant: true, variants: [{ id: "a", sku: "S", quantity: 4 }, { id: "b", sku: "M", quantity: 4 }] },
+  } });
+  const usd = (n) => ({ amount: n * 100, divisor: 100 });
+  const receipt = {
+    receipt_id: 9, status: "Paid", created_timestamp: Math.floor(Date.now() / 1000), total_price: usd(40),
+    transactions: [
+      { transaction_id: 91, listing_id: 1, quantity: 2, price: usd(10), title: "A" },
+      { transaction_id: 92, listing_id: 2, quantity: 1, price: usd(20), sku: "M", title: "Tee" },
+    ],
+  };
+  const fetchImpl = async (url) => ({ ok: true, json: async () => ({ results: url.includes("/payments") ? [{ amount_net: usd(36) }] : [receipt] }) });
+  const snap = await db.collection("products").where("userId", "==", UID).get();
+  const r = await syncEtsy(db, UID, snap.docs, new Map(snap.docs.map((d) => [d.id, d.data()])), 0,
+    { getToken: async () => ({ accessToken: "t", shopId: "s", clientId: "c" }), fetchImpl });
+  assert.equal(r.imported, 2);
+  assert.equal(db.peek("products", "p1").quantity, 3);
+  assert.deepEqual(db.peek("products", "tee").variants.map((v) => v.quantity), [4, 3]);
+  const a = db.peek("sales", "etsy_9-91");
+  assert.deepEqual([a.priceSoldFor, a.quantity, a.takeHome], [10, 2, 18]);
 });

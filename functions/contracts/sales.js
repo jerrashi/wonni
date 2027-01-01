@@ -46,7 +46,7 @@ const SaleDocSchema = z.object({
   /** Platform's item/listing id on that platform (Mercari item id, eBay item id). */
   platformItemId: z.string().nullish(),
 
-  priceSoldFor: PositiveMoneySchema,     // item price only
+  priceSoldFor: PositiveMoneySchema,     // item price only, PER UNIT
   shippingRevenue: MoneySchema.nullish(), // shipping charged to buyer
   shippingLabelCost: MoneySchema.nullish(),
   takeHome: z.number().nullish(),         // net after fees + label; may be provisional
@@ -84,7 +84,20 @@ const SaleDocSchema = z.object({
   deletedAt: TimestampReadSchema.nullish(),
 
   /** Provenance: which flow created this row. */
-  source: z.enum(["manual", "mercari-scan", "ebay-poll", "etsy-poll", "cross-post-drift"]).nullish(),
+  source: z.enum(["manual", "mercari-scan", "ebay-poll", "etsy-poll", "tiktok-poll", "cross-post-drift"]).nullish(),
+
+  /** The marketplace's own order + line, and this sale's part (0-1) of the order's money. */
+  platformOrder: z.object({
+    orderId: z.string(),
+    lineItemId: z.string().nullish(),
+    share: z.number().nullish(),
+  }).nullish(),
+  /** Where the units come from (AliExpress products, purchase_orders.js). */
+  sourcing: z.object({
+    status: z.enum(["ordering", "in-hand", "short"]),
+    purchaseOrderId: z.string().nullish(),
+    fromStock: z.array(z.object({ purchaseOrderId: z.string(), quantity: z.number().int(), unitCost: z.number().nullish() })).nullish(),
+  }).nullish(),
 });
 
 // ── recordSale — the ONE write path ─────────────────────────────────────────
@@ -250,6 +263,18 @@ module.exports = {
       summary: "The single sale-write path: writes sales/{id} + fires the quantity cascade.",
       request: RecordSaleRequestSchema,
       response: RecordSaleResponseSchema,
+    },
+    {
+      name: "markSaleShipped",
+      summary: "Send a sale's tracking to eBay, Etsy or TikTok and mark it shipped.",
+      request: z.object({
+        saleId: z.string().min(1),
+        trackingNumber: z.string().min(1).max(60),
+        carrier: CarrierSchema.nullish(),
+        /** TikTok only: from tiktokShippingProviders. */
+        shippingProviderId: z.string().nullish(),
+      }),
+      response: z.object({ success: z.literal(true), alreadySent: z.boolean(), saleIds: z.array(z.string()) }),
     },
     {
       name: "decrementAndCascade",

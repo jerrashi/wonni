@@ -34,7 +34,7 @@ test("regression: every line item counts — units of one SKU group into one sal
   const order = { id: "O1", status: "AWAITING_SHIPMENT", create_time: 1700000000, line_items: [line(), line()], payment: { shipping_fee: "4.99" } };
   const [s] = O.tiktokOrderToSales(order, maps());
   assert.equal(s.fields.quantity, 2);
-  assert.equal(s.fields.soldPrice, 30);
+  assert.equal(s.fields.soldPrice, 15, "per unit: readers multiply by quantity");
   assert.equal(s.fields.platformOrderId, "O1");
   assert.equal(s.fields.shippingRevenue, 4.99);
   assert.equal(s.fields.productId, "plain");

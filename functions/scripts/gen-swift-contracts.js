@@ -137,6 +137,7 @@ function add(name, schema, refs) {
 // (`Result`, `Task`) or an app type (`Carrier` in CrossPostWebView.swift).
 const REQUEST_REFS = {
   recordSale: { SaleCarrier: CarrierSchema },
+  markSaleShipped: { SaleCarrier: CarrierSchema },
   textToListings: { PendingItem: PendingItemSchema, SourceProduct: SourceProductSchema },
   bulkDraftsFromText: { PendingItem: PendingItemSchema, SourceProduct: SourceProductSchema },
   commitListingProposals: { DraftProposal: DraftProposalSchema, PhotoCandidate: PhotoCandidateSchema },

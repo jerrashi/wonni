@@ -19,6 +19,8 @@ struct BackendContracts: Codable, Sendable {
     let backgroundScope: BackgroundScope?
     let bulkDraftsFromTextRequest: BulkDraftsFromTextRequest?
     let bulkDraftsFromTextResponse: BulkDraftsFromTextResponse?
+    let cancelPurchaseOrderRequest: CancelPurchaseOrderRequest?
+    let cancelPurchaseOrderResponse: CancelPurchaseOrderResponse?
     let commitError: CommitError?
     let commitListingProposalsRequest: CommitListingProposalsRequest?
     let commitListingProposalsResponse: CommitListingProposalsResponse?
@@ -85,6 +87,8 @@ struct BackendContracts: Codable, Sendable {
     let listWeverseOrderTasksResponse: ListWeverseOrderTasksResponse?
     let markPurchaseOrderReceivedRequest: MarkPurchaseOrderReceivedRequest?
     let markPurchaseOrderReceivedResponse: MarkPurchaseOrderReceivedResponse?
+    let markSaleShippedRequest: MarkSaleShippedRequest?
+    let markSaleShippedResponse: MarkSaleShippedResponse?
     let markSoldOutAndCascadeRequest: MarkSoldOutAndCascadeRequest?
     let markSoldOutAndCascadeResponse: MarkSoldOutAndCascadeResponse?
     let mercariBatchResult: MercariBatchResult?
@@ -120,8 +124,12 @@ struct BackendContracts: Codable, Sendable {
     let removePhotoBackgroundResponse: RemovePhotoBackgroundResponse?
     let removeProductBackgroundsRequest: RemoveProductBackgroundsRequest?
     let removeProductBackgroundsResponse: RemoveProductBackgroundsResponse?
+    let resolvePurchaseOrderRequest: ResolvePurchaseOrderRequest?
+    let resolvePurchaseOrderResponse: ResolvePurchaseOrderResponse?
     let restockAndCascadeRequest: RestockAndCascadeRequest?
     let restockAndCascadeResponse: RestockAndCascadeResponse?
+    let retryPurchaseOrderRequest: RetryPurchaseOrderRequest?
+    let retryPurchaseOrderResponse: RetryPurchaseOrderResponse?
     let reviewMercariSalesRequest: ReviewMercariSalesRequest?
     let reviewMercariSalesResponse: ReviewMercariSalesResponse?
     let saleCarrier: SaleCarrier?
@@ -171,6 +179,8 @@ struct BackendContracts: Codable, Sendable {
         case backgroundScope = "BackgroundScope"
         case bulkDraftsFromTextRequest = "BulkDraftsFromTextRequest"
         case bulkDraftsFromTextResponse = "BulkDraftsFromTextResponse"
+        case cancelPurchaseOrderRequest = "CancelPurchaseOrderRequest"
+        case cancelPurchaseOrderResponse = "CancelPurchaseOrderResponse"
         case commitError = "CommitError"
         case commitListingProposalsRequest = "CommitListingProposalsRequest"
         case commitListingProposalsResponse = "CommitListingProposalsResponse"
@@ -237,6 +247,8 @@ struct BackendContracts: Codable, Sendable {
         case listWeverseOrderTasksResponse = "ListWeverseOrderTasksResponse"
         case markPurchaseOrderReceivedRequest = "MarkPurchaseOrderReceivedRequest"
         case markPurchaseOrderReceivedResponse = "MarkPurchaseOrderReceivedResponse"
+        case markSaleShippedRequest = "MarkSaleShippedRequest"
+        case markSaleShippedResponse = "MarkSaleShippedResponse"
         case markSoldOutAndCascadeRequest = "MarkSoldOutAndCascadeRequest"
         case markSoldOutAndCascadeResponse = "MarkSoldOutAndCascadeResponse"
         case mercariBatchResult = "MercariBatchResult"
@@ -272,8 +284,12 @@ struct BackendContracts: Codable, Sendable {
         case removePhotoBackgroundResponse = "RemovePhotoBackgroundResponse"
         case removeProductBackgroundsRequest = "RemoveProductBackgroundsRequest"
         case removeProductBackgroundsResponse = "RemoveProductBackgroundsResponse"
+        case resolvePurchaseOrderRequest = "ResolvePurchaseOrderRequest"
+        case resolvePurchaseOrderResponse = "ResolvePurchaseOrderResponse"
         case restockAndCascadeRequest = "RestockAndCascadeRequest"
         case restockAndCascadeResponse = "RestockAndCascadeResponse"
+        case retryPurchaseOrderRequest = "RetryPurchaseOrderRequest"
+        case retryPurchaseOrderResponse = "RetryPurchaseOrderResponse"
         case reviewMercariSalesRequest = "ReviewMercariSalesRequest"
         case reviewMercariSalesResponse = "ReviewMercariSalesResponse"
         case saleCarrier = "SaleCarrier"
@@ -343,6 +359,8 @@ extension BackendContracts {
         backgroundScope: BackgroundScope?? = nil,
         bulkDraftsFromTextRequest: BulkDraftsFromTextRequest?? = nil,
         bulkDraftsFromTextResponse: BulkDraftsFromTextResponse?? = nil,
+        cancelPurchaseOrderRequest: CancelPurchaseOrderRequest?? = nil,
+        cancelPurchaseOrderResponse: CancelPurchaseOrderResponse?? = nil,
         commitError: CommitError?? = nil,
         commitListingProposalsRequest: CommitListingProposalsRequest?? = nil,
         commitListingProposalsResponse: CommitListingProposalsResponse?? = nil,
@@ -409,6 +427,8 @@ extension BackendContracts {
         listWeverseOrderTasksResponse: ListWeverseOrderTasksResponse?? = nil,
         markPurchaseOrderReceivedRequest: MarkPurchaseOrderReceivedRequest?? = nil,
         markPurchaseOrderReceivedResponse: MarkPurchaseOrderReceivedResponse?? = nil,
+        markSaleShippedRequest: MarkSaleShippedRequest?? = nil,
+        markSaleShippedResponse: MarkSaleShippedResponse?? = nil,
         markSoldOutAndCascadeRequest: MarkSoldOutAndCascadeRequest?? = nil,
         markSoldOutAndCascadeResponse: MarkSoldOutAndCascadeResponse?? = nil,
         mercariBatchResult: MercariBatchResult?? = nil,
@@ -444,8 +464,12 @@ extension BackendContracts {
         removePhotoBackgroundResponse: RemovePhotoBackgroundResponse?? = nil,
         removeProductBackgroundsRequest: RemoveProductBackgroundsRequest?? = nil,
         removeProductBackgroundsResponse: RemoveProductBackgroundsResponse?? = nil,
+        resolvePurchaseOrderRequest: ResolvePurchaseOrderRequest?? = nil,
+        resolvePurchaseOrderResponse: ResolvePurchaseOrderResponse?? = nil,
         restockAndCascadeRequest: RestockAndCascadeRequest?? = nil,
         restockAndCascadeResponse: RestockAndCascadeResponse?? = nil,
+        retryPurchaseOrderRequest: RetryPurchaseOrderRequest?? = nil,
+        retryPurchaseOrderResponse: RetryPurchaseOrderResponse?? = nil,
         reviewMercariSalesRequest: ReviewMercariSalesRequest?? = nil,
         reviewMercariSalesResponse: ReviewMercariSalesResponse?? = nil,
         saleCarrier: SaleCarrier?? = nil,
@@ -495,6 +519,8 @@ extension BackendContracts {
             backgroundScope: backgroundScope ?? self.backgroundScope,
             bulkDraftsFromTextRequest: bulkDraftsFromTextRequest ?? self.bulkDraftsFromTextRequest,
             bulkDraftsFromTextResponse: bulkDraftsFromTextResponse ?? self.bulkDraftsFromTextResponse,
+            cancelPurchaseOrderRequest: cancelPurchaseOrderRequest ?? self.cancelPurchaseOrderRequest,
+            cancelPurchaseOrderResponse: cancelPurchaseOrderResponse ?? self.cancelPurchaseOrderResponse,
             commitError: commitError ?? self.commitError,
             commitListingProposalsRequest: commitListingProposalsRequest ?? self.commitListingProposalsRequest,
             commitListingProposalsResponse: commitListingProposalsResponse ?? self.commitListingProposalsResponse,
@@ -561,6 +587,8 @@ extension BackendContracts {
             listWeverseOrderTasksResponse: listWeverseOrderTasksResponse ?? self.listWeverseOrderTasksResponse,
             markPurchaseOrderReceivedRequest: markPurchaseOrderReceivedRequest ?? self.markPurchaseOrderReceivedRequest,
             markPurchaseOrderReceivedResponse: markPurchaseOrderReceivedResponse ?? self.markPurchaseOrderReceivedResponse,
+            markSaleShippedRequest: markSaleShippedRequest ?? self.markSaleShippedRequest,
+            markSaleShippedResponse: markSaleShippedResponse ?? self.markSaleShippedResponse,
             markSoldOutAndCascadeRequest: markSoldOutAndCascadeRequest ?? self.markSoldOutAndCascadeRequest,
             markSoldOutAndCascadeResponse: markSoldOutAndCascadeResponse ?? self.markSoldOutAndCascadeResponse,
             mercariBatchResult: mercariBatchResult ?? self.mercariBatchResult,
@@ -596,8 +624,12 @@ extension BackendContracts {
             removePhotoBackgroundResponse: removePhotoBackgroundResponse ?? self.removePhotoBackgroundResponse,
             removeProductBackgroundsRequest: removeProductBackgroundsRequest ?? self.removeProductBackgroundsRequest,
             removeProductBackgroundsResponse: removeProductBackgroundsResponse ?? self.removeProductBackgroundsResponse,
+            resolvePurchaseOrderRequest: resolvePurchaseOrderRequest ?? self.resolvePurchaseOrderRequest,
+            resolvePurchaseOrderResponse: resolvePurchaseOrderResponse ?? self.resolvePurchaseOrderResponse,
             restockAndCascadeRequest: restockAndCascadeRequest ?? self.restockAndCascadeRequest,
             restockAndCascadeResponse: restockAndCascadeResponse ?? self.restockAndCascadeResponse,
+            retryPurchaseOrderRequest: retryPurchaseOrderRequest ?? self.retryPurchaseOrderRequest,
+            retryPurchaseOrderResponse: retryPurchaseOrderResponse ?? self.retryPurchaseOrderResponse,
             reviewMercariSalesRequest: reviewMercariSalesRequest ?? self.reviewMercariSalesRequest,
             reviewMercariSalesResponse: reviewMercariSalesResponse ?? self.reviewMercariSalesResponse,
             saleCarrier: saleCarrier ?? self.saleCarrier,
@@ -782,12 +814,14 @@ struct AliexpressCreateRestockOrderRequest: Codable, Equatable, Sendable {
     let address: Address
     let productId: String
     let quantity: Int
+    let requestId: String?
     let variantSku: String?
 
     enum CodingKeys: String, CodingKey {
         case address = "address"
         case productId = "productId"
         case quantity = "quantity"
+        case requestId = "requestId"
         case variantSku = "variantSku"
     }
 }
@@ -814,12 +848,14 @@ extension AliexpressCreateRestockOrderRequest {
         address: Address? = nil,
         productId: String? = nil,
         quantity: Int? = nil,
+        requestId: String?? = nil,
         variantSku: String?? = nil
     ) -> AliexpressCreateRestockOrderRequest {
         return AliexpressCreateRestockOrderRequest(
             address: address ?? self.address,
             productId: productId ?? self.productId,
             quantity: quantity ?? self.quantity,
+            requestId: requestId ?? self.requestId,
             variantSku: variantSku ?? self.variantSku
         )
     }
@@ -958,6 +994,11 @@ extension AliexpressCreateRestockOrderResponse {
 }
 
 enum AliexpressCreateRestockOrderResponseStatus: String, Codable, Equatable, Sendable {
+    case queued = "queued"
+    case placing = "placing"
+    case review = "review"
+    case failed = "failed"
+    case unknown = "unknown"
     case placed = "placed"
     case paid = "paid"
     case shipped = "shipped"
@@ -1951,6 +1992,102 @@ extension BulkDraftsFromTextResponseNeedsDecision {
             memberTitles: memberTitles ?? self.memberTitles,
             sourceText: sourceText ?? self.sourceText,
             title: title ?? self.title
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - CancelPurchaseOrderRequest
+struct CancelPurchaseOrderRequest: Codable, Equatable, Sendable {
+    let purchaseOrderId: String
+
+    enum CodingKeys: String, CodingKey {
+        case purchaseOrderId = "purchaseOrderId"
+    }
+}
+
+// MARK: CancelPurchaseOrderRequest convenience initializers and mutators
+
+extension CancelPurchaseOrderRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(CancelPurchaseOrderRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        purchaseOrderId: String? = nil
+    ) -> CancelPurchaseOrderRequest {
+        return CancelPurchaseOrderRequest(
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - CancelPurchaseOrderResponse
+struct CancelPurchaseOrderResponse: Codable, Equatable, Sendable {
+    let manual: Bool
+    let message: String
+    let status: AliexpressCreateRestockOrderResponseStatus
+
+    enum CodingKeys: String, CodingKey {
+        case manual = "manual"
+        case message = "message"
+        case status = "status"
+    }
+}
+
+// MARK: CancelPurchaseOrderResponse convenience initializers and mutators
+
+extension CancelPurchaseOrderResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(CancelPurchaseOrderResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        manual: Bool? = nil,
+        message: String? = nil,
+        status: AliexpressCreateRestockOrderResponseStatus? = nil
+    ) -> CancelPurchaseOrderResponse {
+        return CancelPurchaseOrderResponse(
+            manual: manual ?? self.manual,
+            message: message ?? self.message,
+            status: status ?? self.status
         )
     }
 
@@ -7138,11 +7275,13 @@ extension MarkPurchaseOrderReceivedRequest {
 // MARK: - MarkPurchaseOrderReceivedResponse
 struct MarkPurchaseOrderReceivedResponse: Codable, Equatable, Sendable {
     let added: Int
+    let forSaleId: String?
     let newQuantity: Double?
     let success: Bool
 
     enum CodingKeys: String, CodingKey {
         case added = "added"
+        case forSaleId = "forSaleId"
         case newQuantity = "newQuantity"
         case success = "success"
     }
@@ -7168,12 +7307,130 @@ extension MarkPurchaseOrderReceivedResponse {
 
     func with(
         added: Int? = nil,
+        forSaleId: String?? = nil,
         newQuantity: Double?? = nil,
         success: Bool? = nil
     ) -> MarkPurchaseOrderReceivedResponse {
         return MarkPurchaseOrderReceivedResponse(
             added: added ?? self.added,
+            forSaleId: forSaleId ?? self.forSaleId,
             newQuantity: newQuantity ?? self.newQuantity,
+            success: success ?? self.success
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - MarkSaleShippedRequest
+struct MarkSaleShippedRequest: Codable, Equatable, Sendable {
+    let carrier: SaleCarrier?
+    let saleId: String
+    let shippingProviderId: String?
+    let trackingNumber: String
+
+    enum CodingKeys: String, CodingKey {
+        case carrier = "carrier"
+        case saleId = "saleId"
+        case shippingProviderId = "shippingProviderId"
+        case trackingNumber = "trackingNumber"
+    }
+}
+
+// MARK: MarkSaleShippedRequest convenience initializers and mutators
+
+extension MarkSaleShippedRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(MarkSaleShippedRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        carrier: SaleCarrier?? = nil,
+        saleId: String? = nil,
+        shippingProviderId: String?? = nil,
+        trackingNumber: String? = nil
+    ) -> MarkSaleShippedRequest {
+        return MarkSaleShippedRequest(
+            carrier: carrier ?? self.carrier,
+            saleId: saleId ?? self.saleId,
+            shippingProviderId: shippingProviderId ?? self.shippingProviderId,
+            trackingNumber: trackingNumber ?? self.trackingNumber
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+enum SaleCarrier: String, Codable, Equatable, Sendable {
+    case usps = "USPS"
+    case ups = "UPS"
+    case fedEx = "FedEx"
+    case dhl = "DHL"
+    case other = "other"
+}
+
+// MARK: - MarkSaleShippedResponse
+struct MarkSaleShippedResponse: Codable, Equatable, Sendable {
+    let alreadySent: Bool
+    let saleIds: [String]
+    let success: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case alreadySent = "alreadySent"
+        case saleIds = "saleIds"
+        case success = "success"
+    }
+}
+
+// MARK: MarkSaleShippedResponse convenience initializers and mutators
+
+extension MarkSaleShippedResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(MarkSaleShippedResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        alreadySent: Bool? = nil,
+        saleIds: [String]? = nil,
+        success: Bool? = nil
+    ) -> MarkSaleShippedResponse {
+        return MarkSaleShippedResponse(
+            alreadySent: alreadySent ?? self.alreadySent,
+            saleIds: saleIds ?? self.saleIds,
             success: success ?? self.success
         )
     }
@@ -9310,14 +9567,6 @@ extension RecordSaleRequestBuyerAddress {
     }
 }
 
-enum SaleCarrier: String, Codable, Equatable, Sendable {
-    case usps = "USPS"
-    case ups = "UPS"
-    case fedEx = "FedEx"
-    case dhl = "DHL"
-    case other = "other"
-}
-
 // MARK: - RecordSaleResponse
 struct RecordSaleResponse: Codable, Equatable, Sendable {
     let cascade: RecordSaleResponseCascade?
@@ -9734,6 +9983,106 @@ extension RemoveProductBackgroundsResponse {
     }
 }
 
+// MARK: - ResolvePurchaseOrderRequest
+struct ResolvePurchaseOrderRequest: Codable, Equatable, Sendable {
+    let aeOrderIds: [String]?
+    let purchaseOrderId: String
+
+    enum CodingKeys: String, CodingKey {
+        case aeOrderIds = "aeOrderIds"
+        case purchaseOrderId = "purchaseOrderId"
+    }
+}
+
+// MARK: ResolvePurchaseOrderRequest convenience initializers and mutators
+
+extension ResolvePurchaseOrderRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(ResolvePurchaseOrderRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        aeOrderIds: [String]?? = nil,
+        purchaseOrderId: String? = nil
+    ) -> ResolvePurchaseOrderRequest {
+        return ResolvePurchaseOrderRequest(
+            aeOrderIds: aeOrderIds ?? self.aeOrderIds,
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - ResolvePurchaseOrderResponse
+struct ResolvePurchaseOrderResponse: Codable, Equatable, Sendable {
+    let aeOrderIds: [String]
+    let purchaseOrderId: String
+    let status: AliexpressCreateRestockOrderResponseStatus
+
+    enum CodingKeys: String, CodingKey {
+        case aeOrderIds = "aeOrderIds"
+        case purchaseOrderId = "purchaseOrderId"
+        case status = "status"
+    }
+}
+
+// MARK: ResolvePurchaseOrderResponse convenience initializers and mutators
+
+extension ResolvePurchaseOrderResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(ResolvePurchaseOrderResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        aeOrderIds: [String]? = nil,
+        purchaseOrderId: String? = nil,
+        status: AliexpressCreateRestockOrderResponseStatus? = nil
+    ) -> ResolvePurchaseOrderResponse {
+        return ResolvePurchaseOrderResponse(
+            aeOrderIds: aeOrderIds ?? self.aeOrderIds,
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId,
+            status: status ?? self.status
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
 // MARK: - RestockAndCascadeRequest
 struct RestockAndCascadeRequest: Codable, Equatable, Sendable {
     let productId: String
@@ -9818,6 +10167,102 @@ extension RestockAndCascadeResponse {
     ) -> RestockAndCascadeResponse {
         return RestockAndCascadeResponse(
             success: success ?? self.success
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - RetryPurchaseOrderRequest
+struct RetryPurchaseOrderRequest: Codable, Equatable, Sendable {
+    let purchaseOrderId: String
+
+    enum CodingKeys: String, CodingKey {
+        case purchaseOrderId = "purchaseOrderId"
+    }
+}
+
+// MARK: RetryPurchaseOrderRequest convenience initializers and mutators
+
+extension RetryPurchaseOrderRequest {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(RetryPurchaseOrderRequest.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        purchaseOrderId: String? = nil
+    ) -> RetryPurchaseOrderRequest {
+        return RetryPurchaseOrderRequest(
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - RetryPurchaseOrderResponse
+struct RetryPurchaseOrderResponse: Codable, Equatable, Sendable {
+    let aeOrderIds: [String]
+    let purchaseOrderId: String
+    let status: AliexpressCreateRestockOrderResponseStatus
+
+    enum CodingKeys: String, CodingKey {
+        case aeOrderIds = "aeOrderIds"
+        case purchaseOrderId = "purchaseOrderId"
+        case status = "status"
+    }
+}
+
+// MARK: RetryPurchaseOrderResponse convenience initializers and mutators
+
+extension RetryPurchaseOrderResponse {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(RetryPurchaseOrderResponse.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        aeOrderIds: [String]? = nil,
+        purchaseOrderId: String? = nil,
+        status: AliexpressCreateRestockOrderResponseStatus? = nil
+    ) -> RetryPurchaseOrderResponse {
+        return RetryPurchaseOrderResponse(
+            aeOrderIds: aeOrderIds ?? self.aeOrderIds,
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId,
+            status: status ?? self.status
         )
     }
 
@@ -10373,6 +10818,7 @@ struct SaleDoc: Codable, Equatable, Sendable {
     let notes: String?
     let platform: DecrementAndCascadeRequestPlatform
     let platformItemId: String?
+    let platformOrder: PlatformOrder?
     let platformOrderId: String?
     let priceSoldFor: Double
     let productId: String?
@@ -10383,6 +10829,7 @@ struct SaleDoc: Codable, Equatable, Sendable {
     let shippingRevenue: Double?
     let soldAt: SoldAt
     let source: SaleDocSource?
+    let sourcing: Sourcing?
     let status: String
     let takeHome: Double?
     let thumbnailUrl: String?
@@ -10406,6 +10853,7 @@ struct SaleDoc: Codable, Equatable, Sendable {
         case notes = "notes"
         case platform = "platform"
         case platformItemId = "platformItemId"
+        case platformOrder = "platformOrder"
         case platformOrderId = "platformOrderId"
         case priceSoldFor = "priceSoldFor"
         case productId = "productId"
@@ -10416,6 +10864,7 @@ struct SaleDoc: Codable, Equatable, Sendable {
         case shippingRevenue = "shippingRevenue"
         case soldAt = "soldAt"
         case source = "source"
+        case sourcing = "sourcing"
         case status = "status"
         case takeHome = "takeHome"
         case thumbnailUrl = "thumbnailUrl"
@@ -10459,6 +10908,7 @@ extension SaleDoc {
         notes: String?? = nil,
         platform: DecrementAndCascadeRequestPlatform? = nil,
         platformItemId: String?? = nil,
+        platformOrder: PlatformOrder?? = nil,
         platformOrderId: String?? = nil,
         priceSoldFor: Double? = nil,
         productId: String?? = nil,
@@ -10469,6 +10919,7 @@ extension SaleDoc {
         shippingRevenue: Double?? = nil,
         soldAt: SoldAt? = nil,
         source: SaleDocSource?? = nil,
+        sourcing: Sourcing?? = nil,
         status: String? = nil,
         takeHome: Double?? = nil,
         thumbnailUrl: String?? = nil,
@@ -10492,6 +10943,7 @@ extension SaleDoc {
             notes: notes ?? self.notes,
             platform: platform ?? self.platform,
             platformItemId: platformItemId ?? self.platformItemId,
+            platformOrder: platformOrder ?? self.platformOrder,
             platformOrderId: platformOrderId ?? self.platformOrderId,
             priceSoldFor: priceSoldFor ?? self.priceSoldFor,
             productId: productId ?? self.productId,
@@ -10502,6 +10954,7 @@ extension SaleDoc {
             shippingRevenue: shippingRevenue ?? self.shippingRevenue,
             soldAt: soldAt ?? self.soldAt,
             source: source ?? self.source,
+            sourcing: sourcing ?? self.sourcing,
             status: status ?? self.status,
             takeHome: takeHome ?? self.takeHome,
             thumbnailUrl: thumbnailUrl ?? self.thumbnailUrl,
@@ -10686,6 +11139,58 @@ extension DeletedAt {
     }
 }
 
+// MARK: - PlatformOrder
+struct PlatformOrder: Codable, Equatable, Sendable {
+    let lineItemId: String?
+    let orderId: String
+    let share: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case lineItemId = "lineItemId"
+        case orderId = "orderId"
+        case share = "share"
+    }
+}
+
+// MARK: PlatformOrder convenience initializers and mutators
+
+extension PlatformOrder {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(PlatformOrder.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        lineItemId: String?? = nil,
+        orderId: String? = nil,
+        share: Double?? = nil
+    ) -> PlatformOrder {
+        return PlatformOrder(
+            lineItemId: lineItemId ?? self.lineItemId,
+            orderId: orderId ?? self.orderId,
+            share: share ?? self.share
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
 // MARK: - ShippedAt
 struct ShippedAt: Codable, Equatable, Sendable {
     let nanoseconds: Int
@@ -10787,7 +11292,118 @@ enum SaleDocSource: String, Codable, Equatable, Sendable {
     case mercariScan = "mercari-scan"
     case ebayPoll = "ebay-poll"
     case etsyPoll = "etsy-poll"
+    case tiktokPoll = "tiktok-poll"
     case crossPostDrift = "cross-post-drift"
+}
+
+// MARK: - Sourcing
+struct Sourcing: Codable, Equatable, Sendable {
+    let fromStock: [FromStock]?
+    let purchaseOrderId: String?
+    let status: SourcingStatus
+
+    enum CodingKeys: String, CodingKey {
+        case fromStock = "fromStock"
+        case purchaseOrderId = "purchaseOrderId"
+        case status = "status"
+    }
+}
+
+// MARK: Sourcing convenience initializers and mutators
+
+extension Sourcing {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(Sourcing.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        fromStock: [FromStock]?? = nil,
+        purchaseOrderId: String?? = nil,
+        status: SourcingStatus? = nil
+    ) -> Sourcing {
+        return Sourcing(
+            fromStock: fromStock ?? self.fromStock,
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId,
+            status: status ?? self.status
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+// MARK: - FromStock
+struct FromStock: Codable, Equatable, Sendable {
+    let purchaseOrderId: String
+    let quantity: Int
+    let unitCost: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case purchaseOrderId = "purchaseOrderId"
+        case quantity = "quantity"
+        case unitCost = "unitCost"
+    }
+}
+
+// MARK: FromStock convenience initializers and mutators
+
+extension FromStock {
+    init(data: Data) throws {
+        self = try newJSONDecoder().decode(FromStock.self, from: data)
+    }
+
+    init(_ json: String, using encoding: String.Encoding = .utf8) throws {
+        guard let data = json.data(using: encoding) else {
+            throw NSError(domain: "JSONDecoding", code: 0, userInfo: nil)
+        }
+        try self.init(data: data)
+    }
+
+    init(fromURL url: URL) throws {
+        try self.init(data: try Data(contentsOf: url))
+    }
+
+    func with(
+        purchaseOrderId: String? = nil,
+        quantity: Int? = nil,
+        unitCost: Double?? = nil
+    ) -> FromStock {
+        return FromStock(
+            purchaseOrderId: purchaseOrderId ?? self.purchaseOrderId,
+            quantity: quantity ?? self.quantity,
+            unitCost: unitCost ?? self.unitCost
+        )
+    }
+
+    func jsonData() throws -> Data {
+        return try newJSONEncoder().encode(self)
+    }
+
+    func jsonString(encoding: String.Encoding = .utf8) throws -> String? {
+        return String(data: try self.jsonData(), encoding: encoding)
+    }
+}
+
+enum SourcingStatus: String, Codable, Equatable, Sendable {
+    case ordering = "ordering"
+    case inHand = "in-hand"
+    case short = "short"
 }
 
 // MARK: - UpdatedAt

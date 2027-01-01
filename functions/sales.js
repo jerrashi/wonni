@@ -614,7 +614,7 @@ async function recordSaleCore(db, uid, fields, product) {
     quantity = 1, soldAt = null, platformOrderId = null, platformItemId = null,
     buyerName = null, buyerAddress = null, trackingNumber = null, carrier = null,
     listingTitle = null, thumbnailUrl = null, notes = null, externalUrl = null,
-    cascade: doCascade = true, source = null, status: statusIn = null,
+    cascade: doCascade = true, source = null, status: statusIn = null, platformOrder = null,
   } = fields;
 
   const variant = product && variantSku && Array.isArray(product.variants)
@@ -647,6 +647,7 @@ async function recordSaleCore(db, uid, fields, product) {
     thumbnailUrl: thumbnailUrl ?? ((Array.isArray(product?.images) && product.images[0]) || null),
     productTags: Array.isArray(product?.tags) ? product.tags : null,
     platformItemId,
+    platformOrder,
   };
   // Mutable fields — a later pass (poller re-seeing the order) may have better
   // data. On a re-record these OVERWRITE, but only when this pass carries a
@@ -729,6 +730,18 @@ async function recordSaleCore(db, uid, fields, product) {
       await createWeverseOrderTaskIfNeeded(db, uid, { product, productId, saleId, variantSku });
     } catch (e) {
       console.error(`[recordSaleCore] weverse order task creation failed for sale ${saleId}:`, e.message);
+    }
+  }
+
+  // AliExpress: take the units from restock that already arrived, else queue an
+  // (unpaid) order to the seller. Same best-effort rule. Lazy require: cycle.
+  if (productId && product?.source === "aliexpress" && !existing.exists) {
+    try {
+      await require("./purchase_orders")._internal.planPurchaseForSale(db, uid, {
+        product, productId, saleId, sale: { platform, platformOrderId, variantSku, quantity, status: statusIn, trackingNumber, soldAt },
+      });
+    } catch (e) {
+      console.error(`[recordSaleCore] AliExpress order planning failed for sale ${saleId}:`, e.message);
     }
   }
 
