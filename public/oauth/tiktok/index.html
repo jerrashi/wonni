@@ -97,69 +97,71 @@
       statusText.innerText = "No Code Received";
       subText.innerText = "Please close this window and try connecting again.";
     } else {
-      let notifiedOpener = false;
+      // This page finishes the connection itself whenever it is signed in to
+      // Wonni (same origin as the dashboard, so the sign-in is shared). Settings
+      // updates on its own from Firestore. Handing the code to window.opener is
+      // only for a dashboard on localhost: the opener can be a TikTok Shop window
+      // or a reloaded Settings page, and then nobody ever answers.
+      const user = await signedInUser();
+      if (user) {
+        await exchangeHere();
+      } else if (window.opener) {
+        handToOpener();
+      } else {
+        // iOS app flow: forward to the custom URL scheme
+        let redirect = "wonni://oauth/tiktok?code=" + encodeURIComponent(code);
+        if (state) redirect += "&state=" + encodeURIComponent(state);
+        window.location.href = redirect;
+      }
+    }
 
-      // Handle Web Popup Flow via postMessage to window.opener
-      if (window.opener) {
-        statusText.innerText = "Connecting TikTok Shop…";
-        subText.innerText = "Finalizing connection with your dashboard…";
+    async function signedInUser() {
+      const timeout = new Promise((resolve) => setTimeout(resolve, 8000));
+      await Promise.race([auth.authStateReady().catch(() => {}), timeout]);
+      return auth.currentUser;
+    }
 
-        window.addEventListener("message", (event) => {
-          if (!ALLOWED_OPENER_ORIGINS.includes(event.origin)) return;
-          if (event.data?.type === "TIKTOK_AUTH_SUCCESS") {
-            statusText.innerText = "✓ TikTok Shop Connected!";
-            subText.innerText = event.data.username
-              ? `Connected as ${event.data.username}. Closing window…`
-              : "You can close this window.";
-            setTimeout(() => window.close(), 1500);
-          } else if (event.data?.type === "TIKTOK_AUTH_ERROR") {
-            statusText.innerText = "Connection Failed";
-            subText.innerText = event.data.error || "Failed to exchange token.";
-          }
+    function showConnected(username) {
+      statusText.innerText = "✓ TikTok Shop Connected!";
+      subText.innerText = username ? `Connected as ${username}. Closing window…` : "You can close this window.";
+      setTimeout(() => window.close(), 1800);
+    }
+
+    function showFailed(message) {
+      statusText.innerText = "Connection Failed";
+      subText.innerText = message || "Failed to exchange token.";
+    }
+
+    async function exchangeHere() {
+      subText.innerText = "Linking your TikTok Shop…";
+      try {
+        const res = await httpsCallable(functions, "tiktokExchangeToken")({
+          code,
+          state,
+          redirectUri: window.location.origin + window.location.pathname,
         });
-
-        notifiedOpener = relayToOpener({ type: "TIKTOK_AUTH_CALLBACK", code, state });
+        showConnected(res.data?.connectedUsername || res.data?.shopName || res.data?.username);
+      } catch (e) {
+        console.error("TikTok Shop exchange error:", e);
+        showFailed(e.message);
       }
+    }
 
-      // Standalone web fallback or iOS app redirect
-      if (!notifiedOpener) {
-        function handleExchange(user) {
-          if (!user) {
-            // iOS App Flow: forward to custom URL scheme
-            var redirect = 'wonni://oauth/tiktok?code=' + encodeURIComponent(code);
-            if (state) redirect += '&state=' + encodeURIComponent(state);
-            window.location.href = redirect;
-            return;
-          }
-
-          statusText.innerText = "Exchanging TikTok Token…";
-          subText.innerText = "Linking your TikTok Shop…";
-
-          httpsCallable(functions, "tiktokExchangeToken")({
-            code,
-            state,
-            redirectUri: window.location.origin + window.location.pathname,
-          }).then((res) => {
-            statusText.innerText = "✓ TikTok Shop Connected!";
-            const username = res.data?.connectedUsername || res.data?.shopName || res.data?.username;
-            subText.innerText = username ? `Connected as ${username}. Closing window…` : "You can close this window.";
-            setTimeout(() => window.close(), 1800);
-          }).catch((e) => {
-            console.error("TikTok exchange error:", e);
-            statusText.innerText = "Error Connecting TikTok Shop";
-            subText.innerText = e.message || "Failed to exchange token.";
-          });
+    function handToOpener() {
+      subText.innerText = "Finalizing connection with your dashboard…";
+      const noAnswer = setTimeout(() => showFailed(
+        "Your dashboard didn't answer. Close this window, sign in to Wonni, and try connecting again."), 75000);
+      window.addEventListener("message", (event) => {
+        if (!ALLOWED_OPENER_ORIGINS.includes(event.origin)) return;
+        if (event.data?.type === "TIKTOK_AUTH_SUCCESS") {
+          clearTimeout(noAnswer);
+          showConnected(event.data.username);
+        } else if (event.data?.type === "TIKTOK_AUTH_ERROR") {
+          clearTimeout(noAnswer);
+          showFailed(event.data.error);
         }
-
-        if (auth.currentUser) {
-          handleExchange(auth.currentUser);
-        } else {
-          const unsub = onAuthStateChanged(auth, (user) => {
-            unsub();
-            handleExchange(user);
-          });
-        }
-      }
+      });
+      relayToOpener({ type: "TIKTOK_AUTH_CALLBACK", code, state });
     }
   </script>
 </body>
